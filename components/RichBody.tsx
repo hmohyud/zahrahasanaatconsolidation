@@ -42,6 +42,34 @@ function collectImages(node: any, out: any[] = []): any[] {
 
 const heading = (Tag: any) => (props: any) => <Tag id={slugId(props?.children)}>{props?.children}</Tag>;
 
+/**
+ * Links to the contribution page (contribute.zahrahasanaat.org). Its own
+ * embed.js opens them in a centred pop-up window (a new tab on phones, the same
+ * tab if pop-ups are blocked). That page needs to know which site the visitor
+ * came from, so these links must not carry rel="noreferrer" or be forced into a
+ * new tab like the other external links.
+ */
+const CONTRIBUTE_ORIGIN = 'https://contribute.zahrahasanaat.org';
+const isContributeUrl = (url: string) =>
+  url === CONTRIBUTE_ORIGIN || url.startsWith(`${CONTRIBUTE_ORIGIN}/`) || url.startsWith(`${CONTRIBUTE_ORIGIN}?`);
+
+function ContributeLink({ url, children }: { url: string; children: React.ReactNode }) {
+  useEffect(() => {
+    // One copy of the script per page; it wires every marked link when it loads.
+    if (document.querySelector('script[data-dx-script]')) return;
+    const s = document.createElement('script');
+    s.src = `${CONTRIBUTE_ORIGIN}/embed.js`;
+    s.async = true;
+    s.setAttribute('data-dx-script', '');
+    document.body.appendChild(s);
+  }, []);
+  return (
+    <a href={url} data-dx-contribute="">
+      {children}
+    </a>
+  );
+}
+
 
 /**
  * Sliding gallery. The track is a native scroll-snap container (so touch
@@ -293,7 +321,9 @@ const components = {
   },
   img: (props: any) => <img src={asset(props?.url)} alt={props?.alt || ''} loading="lazy" />,
   a: (props: any) =>
-    /^https?:\/\//.test(props?.url || '') ? (
+    isContributeUrl(props?.url || '') ? (
+      <ContributeLink url={props.url}>{props.children}</ContributeLink>
+    ) : /^https?:\/\//.test(props?.url || '') ? (
       <a href={props.url} target="_blank" rel="noopener noreferrer">
         {props.children}
       </a>
