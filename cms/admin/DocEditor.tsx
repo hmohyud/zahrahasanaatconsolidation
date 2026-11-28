@@ -189,7 +189,7 @@ export function ReviewBar({
   onApprove: () => void;
   onSendBack: () => void;
 }) {
-  const { backend, site, me, role, media } = useCms();
+  const { backend, site, me, role, solo, media } = useCms();
   const [lines, setLines] = useState<{ op: string; text: string }[] | null>(null);
   // '' = compared; 'new' = nothing on the website to compare with; 'failed' = the website's version could not be loaded
   const [compared, setCompared] = useState<'' | 'new' | 'failed'>('');
@@ -231,7 +231,7 @@ export function ReviewBar({
       <div>
         <strong>{mine ? `You asked to ${wants}.` : `${meta.pendingBy} asked to ${wants}.`}</strong>{' '}
         <span className="cms-hint">
-          {timeAgo(meta.pendingAt)}. {mine ? 'A different owner has to approve it before it reaches the website.' : role === 'owner' ? 'Check it, then approve it or send it back.' : 'An owner has to approve it.'}
+          {timeAgo(meta.pendingAt)}. {mine ? (solo ? 'Testing mode: you can approve it yourself.' : 'A different owner has to approve it before it reaches the website.') : role === 'owner' ? 'Check it, then approve it or send it back.' : 'An owner has to approve it.'}
         </span>
       </div>
       <div className="cms-row">
@@ -260,7 +260,7 @@ export function ReviewBar({
             {lines || compared === 'failed' ? 'Hide changes' : 'What would change'}
           </button>
         )}
-        {!mine && role === 'owner' && (
+        {(!mine || solo) && role === 'owner' && (
           <button type="button" className="cms-btn cms-btn--primary" disabled={busy || held} onClick={onApprove}>
             {action === 'publish' ? 'Approve and publish' : 'Approve'}
           </button>

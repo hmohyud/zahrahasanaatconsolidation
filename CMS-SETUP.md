@@ -56,6 +56,12 @@ Besides the deployment above:
 6. **Humrahe Khair is published by hand**, on the computer of the owner of the
    Google project, where one of the safeguards below does not hold ("Humrahe
    Khair").
+7. **Testing mode (temporary).** An owner whose entry in `editors` has
+   `solo: true` can approve their own changes to pages, stories and settings
+   (not to the people list). One owner has it while the editor is being
+   tested. Deleting that field in the Firebase console (Firestore → editors →
+   the owner) ends it at once. Then remove `solo()` and its one use from
+   `cms/firebase/firestore.rules`, and redeploy the rules.
 
 ## Try it now (no accounts needed)
 
