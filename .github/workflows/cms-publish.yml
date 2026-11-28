@@ -1,8 +1,12 @@
 name: Publish edits from the site editor
 
-# Every ten minutes, puts what has been approved in the site editor onto the
-# website: reads the newly published documents, checks every one again, writes
-# them into content/, commits them and starts the site deployment.
+# Puts what has been approved in the site editor onto the website: reads the
+# newly published documents, checks every one again, writes them into content/,
+# commits them and starts the site deployment.
+#
+# Started the moment an edit is approved, by the function in cms/functions
+# (which only the database can start), and once a day by the timer below, as a
+# safety net in case that start was missed.
 #
 # Three jobs, so that no job holds more than it needs:
 #   fetch   reads the published documents with a read-only Google identity
@@ -30,7 +34,7 @@ name: Publish edits from the site editor
 # reads no documents and commits nothing.
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '23 4 * * *' # once a day; approvals start this workflow straight away
   workflow_dispatch:
     inputs:
       rehearse:

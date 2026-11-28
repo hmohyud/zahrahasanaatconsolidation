@@ -50,11 +50,9 @@ Besides the deployment above:
    signs in first with a listed Google account links the app. Recording each
    person's confirmed app, so that the database accepts no other, is designed
    but not built. Until it is, "People" has to be followed to the letter.
-5. **Publishing starts the moment an edit is approved** once the function in
-   `cms/functions/` is deployed. That needs the Google project on the
-   pay-as-you-go plan and a GitHub token in its secret store ("Publishing",
-   "What starts it"). Until then, GitHub's ten-minute timer, which has proved
-   unreliable, or Run workflow by hand starts it.
+5. **Publishing starts the moment an edit is approved.** The function in
+   `cms/functions/` starts the workflow, and a daily run is the safety net
+   ("Publishing", "What starts it").
 6. **Humrahe Khair is published by hand**, on the computer of the owner of the
    Google project, where one of the safeguards below does not hold ("Humrahe
    Khair").
@@ -290,7 +288,8 @@ change is live about six minutes later. The function has no web address and
 reads nothing from the database. Its GitHub token is kept in Google's Secret
 Manager as `GITHUB_PUBLISH_TOKEN`. It is a fine-grained token for this one
 repository with only "Actions: read and write", so it can start workflows but
-cannot change a file. To set it up, once:
+cannot change a file. It is set up. To set it up again, for example in
+another Google project:
 
 1. Put the project on the pay-as-you-go (Blaze) plan: Firebase console → the
    project → Usage and billing → Modify plan. A function this small, started a
@@ -303,8 +302,13 @@ cannot change a file. To set it up, once:
    the token when asked.
 4. `npx firebase-tools deploy --only functions`
 
-The timer is the safety net: if the function cannot reach GitHub, the next
-timed run publishes the edit. GitHub's timer has proved unreliable for this
+To test the whole chain without publishing anything, create the document
+`sites/zh-rehearsal/state/publish` in the Firebase console (any field will
+do). A rehearsal run should appear under GitHub → Actions within a minute.
+Then delete the document.
+
+The timer is the safety net. It runs once a day, so if the function cannot
+reach GitHub, the edit still goes out that day. GitHub's timer has proved unreliable for this
 workflow, and GitHub itself says scheduled runs can be delayed, or dropped,
 when it is busy, so it is not the main way in. The repository's owner can also
 start a run by hand: GitHub → Actions → "Publish edits from the site editor" →
