@@ -1,7 +1,8 @@
 /**
- * Edits one document: the form on the left, a live preview on the right.
- * "Save draft" keeps work in progress. "Publish" checks the document and, if
- * it is sound, marks it for the website; the publish step picks it up from there.
+ * Edits one document on the page itself. Changes are kept on this computer as
+ * they are made, with undo and redo in useful steps. "Send for approval" checks
+ * the document and, if it is sound, asks another owner to approve it; the
+ * publish step picks it up from there.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConflictError, DocMeta, HistoryEntry, Kind, SiteId } from '../backend/types';
@@ -12,10 +13,24 @@ import { applyChange, changeProblem } from '../shared/tagging.mjs';
 import { readBackProblems, render } from '../shared/format';
 import { Dialog, FieldForm, MediaPicker, useCms } from './FieldForm';
 import { dropUnsent, keepUnsent, readUnsent } from './local';
-import { BaselineEntry, checkUploads, loadBaselineIfAny, pendingMedia, previewOrigin, resolveMedia, timeAgo, tooDeep } from './util';
+import { BaselineEntry, checkUploads, historyKey, loadBaselineIfAny, pendingMedia, previewOrigin, resolveMedia, timeAgo, tooDeep } from './util';
 
 /** Where a link or the cog asks the editor to go: another document, perhaps on the other site, in a given view. */
 export type OpenHow = { site?: SiteId; view?: string; menus?: boolean };
+
+/** Undo steps: typing in one place is one step until a pause this long, the end of a sentence, or work somewhere else. */
+export const STEP_PAUSE_MS = 1500;
+const STEPS_KEPT = 100;
+/** Ends of sentences and paragraphs in a document: a step of typing ends once one more of them appears. */
+export function sentenceEnds(data: any): number {
+  const s = JSON.stringify(data) || '';
+  let n = 0;
+  for (let i = 0; i < s.length - 1; i++) {
+    const c = s[i];
+    if ((c === '.' || c === '!' || c === '?') && (s[i + 1] === ' ' || s[i + 1] === '"')) n++;
+  }
+  return n + (s.split('"type":"p"').length - 1) + (s.split('"type":"li"').length - 1);
+}
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
@@ -349,6 +364,7 @@ function PageFrame({
   shared,
   onChange,
   onOpen,
+  onHistory,
 }: {
   kind: Kind;
   docId: string;
@@ -360,8 +376,11 @@ function PageFrame({
   menus: boolean; // opened with the cog: the menus and footer are what is being edited
   phone: boolean;
   shared: { site: any | null; home: any | null };
-  onChange: (next: any) => void;
+  /** A change on the page; `where` names the part of the document it was made in. */
+  onChange: (next: any, where?: string) => void;
   onOpen: (docId: string, how?: OpenHow) => void;
+  /** Undo or redo, asked for with the keyboard on the page. */
+  onHistory: (which: 'undo' | 'redo') => void;
 }) {
   const { index, media, uploaded } = useCms();
   const origin = useMemo(() => previewOrigin(), []);
@@ -389,7 +408,7 @@ function PageFrame({
       // frame never reach this window, so the frame says "active" now and then,
       // and every change, picture choice or link it sends counts too. ("ready"
       // does not: it is sent when the page loads, with nobody there.)
-      if (['active', 'patch', 'list', 'pick', 'open'].includes(m.type)) window.dispatchEvent(new Event('cms-activity'));
+      if (['active', 'patch', 'list', 'pick', 'open', 'undo', 'redo'].includes(m.type)) window.dispatchEvent(new Event('cms-activity'));
       if (m.type === 'ready') {
         ack.current = 0;
         setReady(true);
@@ -401,7 +420,9 @@ function PageFrame({
         }
         const next = applyChange(kind, current.current, m);
         current.current = next;
-        onChange(next);
+        onChange(next, Array.isArray(m.path) ? m.path.map(String).join('.') : 'page');
+      } else if (m.type === 'undo' || m.type === 'redo') {
+        onHistory(m.type);
       } else if (m.type === 'pick' && Number.isInteger(m.id)) {
         setPicking(m.id);
       } else if (m.type === 'open' && typeof m.docId === 'string') {
@@ -414,7 +435,7 @@ function PageFrame({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [origin, kind, locked, onChange, onOpen]);
+  }, [origin, kind, locked, onChange, onOpen, onHistory]);
 
   useEffect(() => {
     if (!ready) return;
@@ -595,6 +616,16 @@ export default function DocEditor({
   dataNow.current = data;
   // the version of the record that the changes kept on this computer were made from
   const fromRev = useRef(meta ? meta.rev : 0);
+  // the document as stored, without this computer's changes: getting back to it means there are no changes
+  const onSite = useRef('');
+  // every change on screen is kept on this computer (false for the moment between a change and keeping it)
+  const [saved, setSaved] = useState(false);
+  // Undo and redo. Each step is the document as it was before a group of changes (see STEP_PAUSE_MS).
+  const past = useRef<any[]>([]);
+  const future = useRef<any[]>([]);
+  const step = useRef<{ where: string; at: number; ends: number; done: boolean } | null>(null);
+  const [steps, setSteps] = useState({ back: 0, forward: 0 });
+  const historyNow = useRef<{ undo: () => void; redo: () => void }>({ undo: () => undefined, redo: () => undefined });
 
   const waiting = !!(state && state.pendingRev > 0);
 
@@ -655,6 +686,11 @@ export default function DocEditor({
       // changes not sent yet are kept on this computer and shown in place of what is stored (never over a waiting request)
       let local = false;
       fromRev.current = m ? m.rev : 0;
+      const storedVersion = d;
+      past.current = [];
+      future.current = [];
+      step.current = null;
+      setSteps({ back: 0, forward: 0 });
       if (!asked) {
         const u = readUnsent(me, site, entry.id);
         if (u && !cannotShow(kind, u.data, false)) {
@@ -666,10 +702,13 @@ export default function DocEditor({
       }
       const problem = cannotShow(kind, d, asked);
       if (problem) throw new Error(problem);
+      // written out only once known to be sound: a document nested without end cannot even be written out
+      onSite.current = !local ? JSON.stringify(d) : cannotShow(kind, storedVersion, false) ? '' : JSON.stringify(storedVersion);
       await resolveMedia(backend, site, d);
       setData(d);
       setFormKey((k) => k + 1);
       setDirty(local);
+      setSaved(local);
       setLoadError('');
     },
     [backend, site, me, entry.id, entry.title, built, kind],
@@ -707,7 +746,8 @@ export default function DocEditor({
     }
     if (!dirtyNow.current || !dataNow.current) return true;
     const ok = keepUnsent(me, site, entry.id, dataNow.current, fromRev.current);
-    if (!ok) setErrors(['Your changes could not be kept on this computer (its storage is full or switched off). Send them for approval before you leave this page.']);
+    if (ok) setSaved(true);
+    else setErrors(['Your changes could not be kept on this computer (its storage is full or switched off). Send them for approval before you leave this page.']);
     return ok;
   }, [me, site, entry.id]);
   const keepSoon = useCallback(() => {
@@ -726,13 +766,27 @@ export default function DocEditor({
       keepNow(); // closed, for another page: its changes are kept too
     };
   }, [keepNow]);
-  /** Forgets the changes kept on this computer: they were sent, or thrown away. */
-  const forget = () => {
+  /** Forgets the changes kept on this computer: they were sent, thrown away, or undone back to what is stored. */
+  const forget = useCallback(() => {
     if (keepTimer.current) clearTimeout(keepTimer.current);
     keepTimer.current = null;
     dirtyNow.current = false;
     dropUnsent(me, site, entry.id);
-  };
+  }, [me, site, entry.id]);
+
+  // Ctrl+Z and Ctrl+Y (Cmd on a Mac) in the editor's own window. A box of the editor's own keeps its own undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const which = historyKey(e);
+      if (!which) return;
+      const t = e.target as Element | null;
+      if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault();
+      historyNow.current[which]();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // The workspace is kept told, because it is the one place every way out of
   // this document passes through, and it keeps unsent work before an idle sign-out.
@@ -748,17 +802,42 @@ export default function DocEditor({
     [],
   );
 
-  const change = useCallback(
+  /** Puts a version of the document on screen, and keeps it on this computer unless it is just what is stored. */
+  const put = useCallback(
     (next: any) => {
       edits.current += 1;
       dataNow.current = next;
-      dirtyNow.current = true;
+      const same = JSON.stringify(next) === onSite.current;
+      dirtyNow.current = !same;
       setData(next);
-      setDirty(true);
+      setDirty(!same);
+      setSaved(false);
       setNotice('');
-      keepSoon();
+      if (same) forget();
+      else keepSoon();
     },
-    [keepSoon],
+    [keepSoon, forget],
+  );
+
+  /** A change made on the page or in the settings. It joins the step under way, or starts a new one. */
+  const change = useCallback(
+    (next: any, where = 'settings') => {
+      const now = Date.now();
+      const s = step.current;
+      const ends = sentenceEnds(next);
+      if (!s || s.done || s.where !== where || now - s.at > STEP_PAUSE_MS) {
+        past.current = [...past.current.slice(-(STEPS_KEPT - 1)), dataNow.current];
+        step.current = { where, at: now, ends, done: false };
+      } else {
+        s.at = now;
+        if (ends > s.ends) s.done = true; // a sentence or paragraph has just been finished: what comes next is a new step
+        s.ends = ends;
+      }
+      future.current = [];
+      setSteps({ back: past.current.length, forward: 0 });
+      put(next);
+    },
+    [put],
   );
 
   const ref = () => ({ id: entry.id, kind, title: titleOf(kind, data, entry.title) });
@@ -843,6 +922,20 @@ export default function DocEditor({
     return run('ask', () => backend.request(site, ref(), 'remove', null, rev), 'Sent for approval. The page stays on the website until another owner approves.');
   };
   const askToRestore = () => run('ask', () => backend.request(site, ref(), 'restore', null, rev), 'Sent for approval. The page will be back once another owner approves.');
+  /** Goes one step back (or forward again): the page is drawn afresh from that version. */
+  const travel = (from: React.MutableRefObject<any[]>, to: React.MutableRefObject<any[]>) => {
+    if (!from.current.length || waiting || busy) return;
+    const version = from.current[from.current.length - 1];
+    from.current = from.current.slice(0, -1);
+    to.current = [...to.current, dataNow.current];
+    step.current = null;
+    setSteps({ back: past.current.length, forward: future.current.length });
+    put(version);
+    setFormKey((k) => k + 1); // the page's text editor starts from what it is given, so it is drawn again
+  };
+  const undo = () => travel(past, future);
+  const redo = () => travel(future, past);
+  historyNow.current = { undo, redo };
 
   if (loadError) {
     return <Recovery entry={entry} meta={state} message={loadError} onSaved={onSaved} onStale={onStale} onReopen={onReopen} />;
@@ -858,16 +951,17 @@ export default function DocEditor({
   const status = waiting
     ? 'Waiting for approval'
     : removed
-      ? 'Removed from the website'
+      ? 'Taken off the website'
       : dirty
-        ? 'Changes kept on this computer, not sent yet'
+        ? saved
+          ? 'Saved on this computer · not sent yet'
+          : 'Saving…'
         : state && state.hasDraft
-          ? `Draft saved ${timeAgo(state.at)}, not sent yet`
-          : state && state.publishedRev > 0
-            ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? `, approved by ${state.publishedBy}` : ''}`
-            : isNew
-              ? 'New: make a change, then send it for approval'
-              : 'As on the website';
+          ? `Draft saved ${timeAgo(state.at)} · not sent yet`
+          : isNew && !(state && state.publishedRev > 0)
+            ? 'New page · nothing written yet'
+            : 'Same as the website';
+  const detail = !dirty && !waiting && !removed && state && state.publishedRev > 0 ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? `, approved by ${state.publishedBy}` : ''}` : '';
   // the text of a page is edited on the page itself, so it is left out of the full list
   const settingsFields = def.fields.filter((f: any) => f.type !== 'richtext');
 
@@ -877,12 +971,19 @@ export default function DocEditor({
         <div className="cms-actions">
           <div className="cms-actions-title">
             <strong>{titleOf(kind, data, entry.title)}</strong>
-            <span className="cms-status">{status}</span>
+            <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`}>{status}</span>
+            {detail && <span className="cms-status-detail">{detail}</span>}
           </div>
           {waiting && state ? (
             <ReviewBar meta={state} kind={kind} busy={!!busy} loadWaiting={() => Promise.resolve(data)} loadCurrent={current} onApprove={approve} onSendBack={sendBack} />
           ) : (
             <div className="cms-row">
+              <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || removed || steps.back === 0} onClick={undo} title="Undo (Ctrl+Z)">
+                ↶ Undo
+              </button>
+              <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || removed || steps.forward === 0} onClick={redo} title="Redo (Ctrl+Y)">
+                ↷ Redo
+              </button>
               <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || removed || (!dirty && !(state && state.hasDraft))} onClick={ask}>
                 {busy === 'ask' ? 'Sending…' : 'Send for approval'}
               </button>
@@ -959,6 +1060,7 @@ export default function DocEditor({
           shared={shared}
           onChange={change}
           onOpen={onOpen}
+          onHistory={(which) => historyNow.current[which]()}
         />
       </div>
       {settings && (
@@ -987,13 +1089,13 @@ export default function DocEditor({
             // the older version takes the place of what is on screen: not over unsaved work without asking
             if (dirty && !window.confirm('Replace your changes with this older version?')) return;
             await resolveMedia(backend, site, old);
-            edits.current += 1;
-            dataNow.current = old;
-            dirtyNow.current = true;
-            setData(old);
+            // a step of its own, so Undo brings back what was on screen
+            past.current = [...past.current.slice(-(STEPS_KEPT - 1)), dataNow.current];
+            future.current = [];
+            step.current = null;
+            setSteps({ back: past.current.length, forward: 0 });
+            put(old);
             setFormKey((k) => k + 1);
-            setDirty(true);
-            keepSoon();
             setShowHistory(false);
             setNotice('That version is loaded as a draft. Send it for approval to put it on the website.');
           }}

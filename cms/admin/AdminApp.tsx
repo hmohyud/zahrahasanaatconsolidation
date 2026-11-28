@@ -16,14 +16,8 @@ import HekEditor from './HekEditor';
 import { css } from './styles';
 import { BaselineEntry, MediaEntry, docIdFor, loadBaselineIndex, loadMediaList, mergeMetas, slugify, slugOf, timeAgo } from './util';
 
-const IDLE_MINUTES = 45;
-/**
- * Work on the page (reported by the page frame) keeps a session going for this
- * long without a single click or key press in the editor's own window. The
- * frame is at another address and is only ever taken at its word for so much:
- * it must not be able to hold an unattended computer signed in for ever.
- */
-const PAGE_ONLY_MINUTES = 120;
+/** A sign-in is remembered on this computer for this long; then Google and the authenticator code are asked for again. */
+const REMEMBER_DAYS = 30;
 /** How often the document list is read again while the editor is in view, so that other people's changes show up. */
 const REFRESH_SECONDS = 60;
 /** Coming back to the editor's window reads it again too, unless it was read this recently. */
@@ -1100,10 +1094,8 @@ export default function AdminApp() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const lastActive = useRef(Date.now());
-  // what the open document's editor last reported (kept up to date by the workspace); the idle sign-out needs it
+  // what the open document's editor last reported (kept up to date by the workspace)
   const openEditor = useRef<OpenEditor>({ ...NOTHING_OPEN });
-  const signingOut = useRef(false);
 
   useEffect(() => {
     if (!backend) return;
@@ -1113,6 +1105,18 @@ export default function AdminApp() {
       setTwo(undefined);
       setNeedCode(false);
       if (u) {
+        // remembered on this computer, but a sign-in older than REMEMBER_DAYS is asked for again
+        if (backend.signedInAt) {
+          backend.signedInAt().then(
+            (at) => {
+              if (at && Date.now() - at > REMEMBER_DAYS * 24 * 60 * 60_000) {
+                setNotice(`For safety, the editor asks you to sign in again every ${REMEMBER_DAYS} days.`);
+                backend.signOut().catch(() => undefined);
+              }
+            },
+            () => undefined,
+          );
+        }
         backend.access().then(setAccess, () => setAccess(null));
         backend.twoStep().then(setTwo, () => setTwo({ required: true, enrolled: false, verified: false }));
       } else {
@@ -1125,57 +1129,6 @@ export default function AdminApp() {
     });
   }, [backend]);
 
-  // sign out after a spell of inactivity, in case the computer is left open
-  useEffect(() => {
-    if (!backend || !user || backend.mode !== 'firebase') return;
-    // Every session starts its count afresh. Without this, someone signing in
-    // again after an idle sign-out (or in a tab that had sat at the sign-in
-    // screen) was signed straight out again at the first check.
-    lastActive.current = Date.now();
-    let lastHere = Date.now(); // the last click or key press in this window itself
-    let lastOnPage = 0; // the last time a page frame reported work
-    const touch = () => (lastActive.current = lastHere = Date.now());
-    // 'cms-activity' is how the editors pass on work done inside the page
-    // frame: its clicks and key presses never reach this window, and without
-    // them someone typing on the page was signed out in the middle of it.
-    const onPage = () => {
-      lastOnPage = Date.now();
-      if (lastOnPage - lastHere < PAGE_ONLY_MINUTES * 60_000) lastActive.current = lastOnPage;
-    };
-    const events = ['pointerdown', 'keydown', 'scroll'];
-    events.forEach((e) => window.addEventListener(e, touch, { passive: true, capture: true }));
-    window.addEventListener('cms-activity', onPage);
-    const idleOut = async () => {
-      if (signingOut.current) return;
-      signingOut.current = true;
-      try {
-        // The sign-out itself is never held back: its whole point is a computer
-        // left unattended. But unsaved work is first saved as a draft, and the
-        // sign-in screen then says what happened to it, either way.
-        const pageOnly = Date.now() - lastOnPage < IDLE_MINUTES * 60_000; // there was work on the page, but for too long nothing outside it
-        let said = pageOnly
-          ? `You were signed out because nothing had been clicked or typed outside the page itself for more than ${PAGE_ONLY_MINUTES / 60} hours.`
-          : `You were signed out after ${IDLE_MINUTES} minutes without any activity.`;
-        const open = openEditor.current;
-        if (open.dirty) {
-          const kept = open.save ? await open.save().catch(() => false) : false;
-          said += kept ? ' Your changes are kept on this computer, ready when you sign in again.' : ' Your latest changes could not be kept on this computer, and are lost.';
-        }
-        setNotice(said);
-        await backend.signOut();
-      } finally {
-        signingOut.current = false;
-      }
-    };
-    const timer = setInterval(() => {
-      if (Date.now() - lastActive.current > IDLE_MINUTES * 60_000) idleOut().catch(() => undefined); // if signing out failed, the next check tries again
-    }, 30_000);
-    return () => {
-      events.forEach((e) => window.removeEventListener(e, touch, { capture: true } as any));
-      window.removeEventListener('cms-activity', onPage);
-      clearInterval(timer);
-    };
-  }, [backend, user]);
 
   let screen: React.ReactNode;
   if (!backend) {

@@ -129,6 +129,8 @@ export interface Backend {
   mode: 'firebase' | 'demo';
   /** Calls back now and whenever someone signs in or out. Returns a function that stops listening. */
   onUser(cb: (user: CmsUser | null) => void): () => void;
+  /** When this person last really signed in (Google and the authenticator code), in milliseconds; null if not known. */
+  signedInAt?(): Promise<number | null>;
   /** Google sign-in. Resolves to 'code' when the authenticator code is needed to finish. */
   signIn(): Promise<'ok' | 'code'>;
   finishSignIn(code: string): Promise<void>;

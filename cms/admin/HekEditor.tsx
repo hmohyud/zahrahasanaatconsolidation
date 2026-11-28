@@ -22,10 +22,10 @@ import { describeDoc, setHekPage } from '../shared/describe.mjs';
 import { HEK_BASE, HEK_KEY } from '../shared/schema.mjs';
 import { urlProblem } from '../shared/urls.mjs';
 import { validateDoc } from '../shared/validate.mjs';
-import { History, OpenHow, Recovery, ReviewBar } from './DocEditor';
+import { History, OpenHow, Recovery, ReviewBar, STEP_PAUSE_MS, sentenceEnds } from './DocEditor';
 import { dropUnsent, keepUnsent, readUnsent } from './local';
 import { Dialog, FieldForm, useCms } from './FieldForm';
-import { BaselineEntry, IMAGE_ACCEPT, MediaEntry, destination, loadBaseline, prepareImage, previewOrigin, timeAgo, tooDeep } from './util';
+import { BaselineEntry, IMAGE_ACCEPT, MediaEntry, destination, historyKey, loadBaseline, prepareImage, previewOrigin, timeAgo, tooDeep } from './util';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 const FILES: Record<string, string> = { 'page.index': 'index.html', 'page.atlas': 'atlas.html' };
@@ -173,7 +173,9 @@ export type FrameSays =
   | { type: 'applied'; shown: Shown }
   | { type: 'shown'; key: string; how: 'ok' | 'missing' | 'refused' }
   | { type: 'text'; key: string; nodes: any[] | undefined }
-  | { type: 'select'; kind: 'link' | 'img' | null; key: string };
+  | { type: 'select'; kind: 'link' | 'img' | null; key: string }
+  | { type: 'undo' }
+  | { type: 'redo' };
 
 /**
  * What a message from the page frame may do. Only the messages the editing
@@ -185,7 +187,7 @@ export type FrameSays =
 export function fromFrame(m: any, page: Page, locked: boolean): FrameSays | null {
   if (!m || typeof m !== 'object' || m.source !== 'hek-frame') return null;
   const keys = (list: any): string[] => (Array.isArray(list) ? [...new Set(list.filter((k: any) => typeof k === 'string' && HEK_KEY.test(k)) as string[])].slice(0, 3000) : []);
-  if (m.type === 'ready' || m.type === 'active') return { type: m.type };
+  if (m.type === 'ready' || m.type === 'active' || m.type === 'undo' || m.type === 'redo') return { type: m.type };
   if (m.type === 'applied') return { type: 'applied', shown: { base: typeof m.base === 'string' && HEK_BASE.test(m.base) ? m.base : '', missing: keys(m.missing), refused: keys(m.refused) } };
   if (m.type === 'shown') return typeof m.key === 'string' && HEK_KEY.test(m.key) && ['ok', 'missing', 'refused'].includes(m.how) ? { type: 'shown', key: m.key, how: m.how } : null;
   if (m.type === 'text') {
@@ -309,6 +311,16 @@ export default function HekEditor({
   const edits = useRef(0);
   // the version of the record that the changes kept on this computer were made from
   const fromRev = useRef(meta ? meta.rev : 0);
+  // the changes as stored, without this computer's: getting back to them means there are no changes
+  const onSite = useRef('');
+  // every change on screen is kept on this computer (false for the moment between a change and keeping it)
+  const [saved, setSaved] = useState(false);
+  // Undo and redo, in steps (see STEP_PAUSE_MS): each step is the set of changes as it was before it
+  const past = useRef<Changes[]>([]);
+  const future = useRef<Changes[]>([]);
+  const step = useRef<{ where: string; at: number; ends: number; done: boolean } | null>(null);
+  const [steps, setSteps] = useState({ back: 0, forward: 0 });
+  const historyNow = useRef<{ undo: () => void; redo: () => void }>({ undo: () => undefined, redo: () => undefined });
   const file = FILES[entry.id];
   const waiting = !!(state && state.pendingRev > 0);
   // while a request, an approval or a discard is on its way nothing is taken either (saving a draft does not stop the typing)
@@ -394,6 +406,11 @@ export default function HekEditor({
       // changes not sent yet are kept on this computer and shown in place of what is stored (never over a waiting request)
       let local = false;
       fromRev.current = m ? m.rev : 0;
+      const storedVersion = d;
+      past.current = [];
+      future.current = [];
+      step.current = null;
+      setSteps({ back: 0, forward: 0 });
       if (!asked) {
         const u = readUnsent(me, site, entry.id);
         if (u && !tooDeep(u.data)) {
@@ -407,6 +424,8 @@ export default function HekEditor({
       // and is not drawn. A draft may be unfinished: it only has to be a set of changes of a sane shape.
       if (asked && found.length) throw new Error(`The waiting request does not pass the editor's checks, so it is not shown (${found.slice(0, 3).join('; ')}).`);
       if (!d || typeof d !== 'object' || Array.isArray(d) || tooDeep(d)) throw new Error('What is stored for this page is damaged.');
+      // written out only once known to be sound: changes nested without end cannot even be written out
+      onSite.current = storedVersion && typeof storedVersion === 'object' && !tooDeep(storedVersion) ? JSON.stringify(onlyChanges(storedVersion)) : '';
       storedFor.current = 0; // nothing can be approved while the screen is between two versions
       await load(d);
       storedFor.current = asked && m ? m.pendingRev : 0;
@@ -415,6 +434,7 @@ export default function HekEditor({
       // made on an earlier copy of the page: shown on the page as it is now, and it has to be sent again
       const moved = count(d) > 0 && d.base !== built.base && !waitingNow;
       setDirty(moved || local);
+      setSaved(local);
       if (moved) {
         edits.current += 1;
         setNotice(
@@ -471,7 +491,8 @@ export default function HekEditor({
     const built = pageRef.current;
     if (!dirtyNow.current || !built) return true;
     const ok = keepUnsent(me, site, entry.id, toStore(changesRef.current, built), fromRev.current);
-    if (!ok) setErrors(['Your changes could not be kept on this computer (its storage is full or switched off). Send them for approval before you leave this page.']);
+    if (ok) setSaved(true);
+    else setErrors(['Your changes could not be kept on this computer (its storage is full or switched off). Send them for approval before you leave this page.']);
     return ok;
   }, [me, site, entry.id]);
   const keepSoon = useCallback(() => {
@@ -491,25 +512,63 @@ export default function HekEditor({
     };
   }, [keepNow]);
   /** Forgets the changes kept on this computer: they were sent, or thrown away. */
-  const forget = () => {
+  const forget = useCallback(() => {
     if (keepTimer.current) clearTimeout(keepTimer.current);
     keepTimer.current = null;
     dirtyNow.current = false;
     dropUnsent(me, site, entry.id);
-  };
+  }, [me, site, entry.id]);
 
-  const update = useCallback(
+  // Ctrl+Z and Ctrl+Y (Cmd on a Mac) in the editor's own window. A box of the editor's own keeps its own undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const which = historyKey(e);
+      if (!which) return;
+      const t = e.target as Element | null;
+      if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault();
+      historyNow.current[which]();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  /** Puts a set of changes in place, and keeps it on this computer unless it is just what is stored. */
+  const put = useCallback(
     (next: Changes) => {
-      if (lockedRef.current) return; // nothing is edited while a change waits for approval
       edits.current += 1;
       changesRef.current = next;
-      dirtyNow.current = true;
+      const same = JSON.stringify(next) === onSite.current;
+      dirtyNow.current = !same;
       setChanges(next);
-      setDirty(true);
+      setDirty(!same);
+      setSaved(false);
       setNotice('');
-      keepSoon();
+      if (same) forget();
+      else keepSoon();
     },
-    [keepSoon],
+    [keepSoon, forget],
+  );
+
+  const update = useCallback(
+    (next: Changes, where = 'panel') => {
+      if (lockedRef.current) return; // nothing is edited while a change waits for approval
+      const now = Date.now();
+      const s = step.current;
+      const ends = sentenceEnds(next);
+      if (!s || s.done || s.where !== where || now - s.at > STEP_PAUSE_MS) {
+        past.current = [...past.current.slice(-99), changesRef.current];
+        step.current = { where, at: now, ends, done: false };
+      } else {
+        s.at = now;
+        if (ends > s.ends) s.done = true; // a sentence has just been finished: what comes next is a new step
+        s.ends = ends;
+      }
+      future.current = [];
+      setSteps({ back: past.current.length, forward: 0 });
+      put(next);
+    },
+    [put],
   );
 
   /** Notes whether the page now shows the stored value of one change. */
@@ -548,8 +607,10 @@ export default function HekEditor({
         noteShown(says.key, says.how);
       } else if (says.type === 'text') {
         const c = changesRef.current;
-        update({ ...c, text: withEntry(c.text, says.key, says.nodes) });
+        update({ ...c, text: withEntry(c.text, says.key, says.nodes) }, `text:${says.key}`);
         noteShown(says.key, 'ok'); // it was read from the page, so the page shows it
+      } else if (says.type === 'undo' || says.type === 'redo') {
+        historyNow.current[says.type]();
       } else if (says.type === 'select') {
         setSelected(says.kind ? { kind: says.kind, key: says.key } : null);
         setTyped(null);
@@ -670,6 +731,10 @@ export default function HekEditor({
   const takeOut = async () => {
     if (lockedRef.current) return;
     const left = without(changesRef.current, notShown(shownRef.current));
+    past.current = [...past.current.slice(-99), changesRef.current];
+    future.current = [];
+    step.current = null;
+    setSteps({ back: past.current.length, forward: 0 });
     edits.current += 1;
     await load({ ...left, base: storedBase });
     dirtyNow.current = true;
@@ -677,6 +742,25 @@ export default function HekEditor({
     setNotice('');
     keepSoon();
   };
+
+  /** Goes one step back (or forward again): the page is drawn afresh with exactly that set of changes. */
+  const travel = (from: React.MutableRefObject<Changes[]>, to: React.MutableRefObject<Changes[]>) => {
+    if (!from.current.length || lockedRef.current || busy) return;
+    const version = from.current[from.current.length - 1];
+    from.current = from.current.slice(0, -1);
+    to.current = [...to.current, changesRef.current];
+    step.current = null;
+    setSteps({ back: past.current.length, forward: future.current.length });
+    put(version);
+    setSelected(null);
+    setTyped(null);
+    setShown(null);
+    setReady(false);
+    setFrameKey((k) => k + 1);
+  };
+  const undo = () => travel(past, future);
+  const redo = () => travel(future, past);
+  historyNow.current = { undo, redo };
 
   const locked = waiting || frozen;
   const piece = selected ? pieceOf(page, selected.kind, selected.key) : undefined;
@@ -691,25 +775,33 @@ export default function HekEditor({
   const status = waiting
     ? 'Waiting for approval'
     : dirty
-      ? 'Changes kept on this computer, not sent yet'
+      ? saved
+        ? 'Saved on this computer · not sent yet'
+        : 'Saving…'
       : state && state.hasDraft
-        ? `Draft saved ${timeAgo(state.at)}, not sent yet`
-        : state && state.publishedRev > 0
-          ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? `, approved by ${state.publishedBy}` : ''}`
-          : 'As on the website';
+        ? `Draft saved ${timeAgo(state.at)} · not sent yet`
+        : 'Same as the website';
+  const detail = !dirty && !waiting && state && state.publishedRev > 0 ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? `, approved by ${state.publishedBy}` : ''}` : '';
 
   return (
     <div className="cms-hek">
       <div className="cms-actions">
         <div className="cms-actions-title">
           <strong>{entry.title}</strong>
-          <span className="cms-status">{status}</span>
+          <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`}>{status}</span>
+          {detail && <span className="cms-status-detail">{detail}</span>}
         </div>
         {waiting && state ? (
           // both sides of the comparison come from storage, never from this screen
           <ReviewBar meta={state} kind="hek" busy={!!busy} {...reviewSources(backend, site, entry.id, state.publishedRev)} onApprove={approve} onSendBack={sendBack} />
         ) : (
           <div className="cms-row">
+            <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || steps.back === 0} onClick={undo} title="Undo (Ctrl+Z)">
+              ↶ Undo
+            </button>
+            <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || steps.forward === 0} onClick={redo} title="Redo (Ctrl+Y)">
+              ↷ Redo
+            </button>
             <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || (!dirty && !(state && state.hasDraft))} onClick={publish}>
               {busy === 'publish' ? 'Sending…' : 'Send for approval'}
             </button>

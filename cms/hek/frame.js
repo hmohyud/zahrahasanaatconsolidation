@@ -282,6 +282,19 @@
       },
       true
     );
+    // Undo and redo belong to the editor, which keeps the page's history in useful steps (not a letter at a time)
+    document.addEventListener(
+      'keydown',
+      function (e) {
+        if (!e.isTrusted || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+        var k = String(e.key || '').toLowerCase();
+        if (k !== 'z' && k !== 'y') return;
+        e.preventDefault();
+        e.stopPropagation();
+        send({ type: k === 'y' || e.shiftKey ? 'redo' : 'undo' });
+      },
+      true
+    );
     // a form in the editor's copy is never sent: not by the browser, and not by the page's own code either
     document.addEventListener('submit', function (e) { e.preventDefault(); e.stopPropagation(); }, true);
     ['pointerdown', 'keydown', 'scroll'].forEach(function (type) {

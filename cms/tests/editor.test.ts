@@ -7,9 +7,9 @@
  *   - the document list keeps itself fresh, so a change someone else made can
  *     be worked with, and unsaved work is never thrown away to do it;
  *   - a draft or request that cannot be opened never locks a document;
- *   - work inside the page frame counts as activity, and an idle sign-out
- *     saves unsaved work first;
- *   - nothing unsaved is dropped without asking, on any way out;
+ *   - work inside the page frame counts as activity, and the editor remembers
+ *     the person (no idle sign-out; a sign-in is asked for again after 30 days);
+ *   - unsent changes are kept on this computer on every way out, without asking;
  *   - a page that is on the website can always be taken off it, and is never
  *     opened as an empty page;
  *   - a new page cannot take a web address that is already used;
@@ -263,7 +263,10 @@ async function main() {
     }
     return null;
   };
-  const CHANGED = 'Changes kept on this computer, not sent yet';
+  const SAVED = 'Saved on this computer · not sent yet';
+  /** The page has changes of its own: just made (being kept), or kept on this computer. */
+  const changed = () => status() === 'Saving…' || status() === SAVED;
+  const detail = () => text($('.cms-status-detail'));
   const status = () => text($('.cms-status'));
   const banner = () => text($('.cms-main .cms-banner'));
   const problems = () => text($('.cms-problems'));
@@ -460,23 +463,23 @@ async function main() {
     check(shownText().includes('What the other owner wrote.') && status().startsWith('Draft saved'), `it opens as the other person left it, not as an empty page that could never be sent ("${status()}")`);
     await typeOnPage('What the other owner wrote.', 'And a line of mine.');
     await happen('pagehide');
-    check(!problems() && kept('page.camp-2027').body.children.length === 2 && status() === CHANGED, `and can be worked on (${problems() || status()})`);
+    check(!problems() && kept('page.camp-2027').body.children.length === 2 && changed(), `and can be worked on (${problems() || status()})`);
   });
 
   await section('reading the list again never throws away unsent work', async () => {
     await start();
     await openDoc('About us');
     await typeOnPage('My own unsent words.');
-    check(status() === CHANGED, `typing on the page marks it changed ("${status()}")`);
+    check(changed(), `typing on the page marks it changed ("${status()}")`);
     await other(() => elsewhere.saveDraft('zh', ref('page.about'), page('About us', 'The other owner got there first.'), 0));
     const theFrame = frame();
     await comeBack();
     await tick(60_000);
-    check(frame() === theFrame && shownText().includes('My own unsent words.') && status() === CHANGED, 'the open page and its unsent words are left exactly as they were');
+    check(frame() === theFrame && shownText().includes('My own unsent words.') && changed(), 'the open page and its unsent words are left exactly as they were');
     check(banner().includes(`${OTHER} changed this after it was opened here`), `a line above it says who changed it meanwhile ("${banner().slice(0, 80)}")`);
     await press('Reload, keeping my changes');
     await frameReady();
-    check(asked.length === 0 && shownText().includes('My own unsent words.') && status() === CHANGED && !banner(), 'reloading asks nothing and keeps my words on top');
+    check(asked.length === 0 && shownText().includes('My own unsent words.') && changed() && !banner(), 'reloading asks nothing and keeps my words on top');
     check(text($('.cms-notice')).includes('changed since you started your changes'), `and says the page changed meanwhile ("${text($('.cms-notice')).slice(0, 80)}")`);
   });
 
@@ -488,7 +491,7 @@ async function main() {
     await press('Send for approval');
     check(problems().includes('Someone else changed this page after you opened it'), `sending over the other change is refused (${problems().slice(0, 80)})`);
     check(stored('page.about').draft.body.children[0].children[0].text === 'The other owner got there first.' && stored('page.about').meta.pendingRev === 0, 'nothing was overwritten');
-    check(shownText().includes('My own unsent words.') && status() === CHANGED, 'and my words are still there');
+    check(shownText().includes('My own unsent words.') && changed(), 'and my words are still there');
     check(banner().includes('changed this after it was opened here'), `the list was read again at once (the line above the page: "${banner().slice(0, 60)}")`);
 
     await press('Reload, keeping my changes');
@@ -502,7 +505,7 @@ async function main() {
   await section('with nothing unsaved, a document someone else changed is simply opened again', async () => {
     await start();
     await openDoc('Contact us');
-    check(status() === 'As on the website' && !$('.cms-review'), 'the page is open, with nothing waiting');
+    check(status() === 'Same as the website' && !$('.cms-review'), 'the page is open, with nothing waiting');
     await other(() => elsewhere.request('zh', ref('page.contact'), 'publish', page('Contact us', 'New opening hours.'), 0));
     await comeBack();
     await frameReady();
@@ -639,7 +642,7 @@ async function main() {
     check(stored('page.about').draft === null && shownText().includes('Original about text.'), 'discarding it brings the page back');
   });
 
-  /* ---- work on the page counts as activity; an idle sign-out saves first (#32, #41) */
+  /* ---- work on the page counts as activity; the editor remembers the person (#32, #41) */
 
   await section('the page frame reports activity, and only for real input', async () => {
     // the real page frame, in a window that has a parent
@@ -716,62 +719,33 @@ async function main() {
     }
   });
 
-  await section('someone working on the page is not signed out; an idle sign-out saves unsaved work first', async () => {
-    await start(() => (backend.mode = 'firebase')); // the idle sign-out only runs against the real store
-    check(timers.some((x) => x.ms === 30_000), 'the idle check is running');
+  await section('the editor remembers the person: being away signs nobody out, and after 30 days it asks again', async () => {
+    await start(() => (backend.mode = 'firebase')); // remembering only matters against the real store
+    check(!timers.some((x) => x.ms === 30_000), 'there is no idle check any more');
     await openDoc('About us');
-
-    ahead += 44 * 60_000;
-    await typeOnPage('Still writing after 44 minutes.'); // the editor's window sees this only as a message from the frame
-    ahead += 2 * 60_000;
+    await typeOnPage('Written before a long break.');
+    ahead += 5 * 60 * 60_000; // five hours away from the computer
     await tick(30_000);
-    check(!!$('.cms-top') && shownText().includes('Still writing after 44 minutes.'), 'typing on the page keeps the session alive past the 45 minutes');
+    await happen('focus');
+    check(!!$('.cms-top') && shownText().includes('Written before a long break.'), 'after hours away the person is still signed in, with their changes');
 
-    ahead += 46 * 60_000;
-    await tick(30_000);
-    check(!$('.cms-top') && !!button('Sign in with Google'), 'with no activity anywhere for 45 minutes the person is signed out');
-    check(JSON.stringify(kept('page.about')).includes('Still writing after 44 minutes.'), 'but the unsent work was kept on this computer first');
-    check(text($('.cms-notice')).includes('signed out after 45 minutes') && text($('.cms-notice')).includes('kept on this computer'), `and the sign-in screen says so ("${text($('.cms-notice'))}")`);
-
-    await press('Sign in with Google');
-    await tick(30_000);
-    check(!!$('.cms-top'), 'after signing in again the session is not ended at the very next check');
-
-    // when the changes cannot be kept (storage full or switched off) the sign-out still happens, and says what was lost
-    await openDoc('Contact us');
-    await typeOnPage('Words that cannot be kept.');
-    const realSet = win.localStorage.setItem;
-    win.localStorage.setItem = (k: string, v: string) => {
-      if (k.startsWith('zh-cms-unsent|')) throw new Error('The storage is full.');
-      return realSet(k, v);
-    };
+    // a sign-in more than 30 days old is asked for again, with Google and the authenticator code
+    const realSignedInAt = backend.signedInAt;
     try {
-      ahead += 46 * 60_000;
-      await tick(30_000);
+      await start(() => {
+        backend.mode = 'firebase';
+        backend.signedInAt = async () => realNow() - 31 * 24 * 60 * 60_000;
+      });
+      check(!$('.cms-top') && !!button('Sign in with Google'), 'a sign-in from 31 days ago is not kept');
+      check(text($('.cms-notice')).includes('every 30 days'), `and the sign-in screen says why ("${text($('.cms-notice'))}")`);
+      await start(() => {
+        backend.mode = 'firebase';
+        backend.signedInAt = async () => realNow() - 29 * 24 * 60 * 60_000;
+      });
+      check(!!$('.cms-top'), 'one from 29 days ago is');
     } finally {
-      win.localStorage.setItem = realSet;
+      backend.signedInAt = realSignedInAt;
     }
-    check(!$('.cms-top'), 'the unattended computer is still signed out');
-    check(text($('.cms-notice')).includes('could not be kept'), `and the person is told the changes could not be kept ("${text($('.cms-notice'))}")`);
-
-    // The page frame is only taken at its word for so long. With nothing clicked or typed in the editor's own
-    // window, what it reports keeps a session going for two hours, not for ever.
-    await press('Sign in with Google');
-    await openDoc('About us');
-    for (const minutes of [40, 80]) {
-      ahead += 40 * 60_000;
-      await typeOnPage(`Still writing at ${minutes} minutes.`);
-      await tick(30_000);
-    }
-    check(!!$('.cms-top'), 'work on the page alone keeps the session going for the first two hours');
-    ahead += 40 * 60_000;
-    await typeOnPage('Still writing at 120 minutes.');
-    await tick(30_000);
-    ahead += 10 * 60_000;
-    await typeOnPage('Still writing at 130 minutes.');
-    await tick(30_000);
-    check(!$('.cms-top') && text($('.cms-notice')).includes('outside the page itself'), `after that it no longer does, and the sign-in screen says why ("${text($('.cms-notice'))}")`);
-    check(JSON.stringify(kept('page.about')).includes('Still writing at 130 minutes.'), 'with the work kept on this computer first');
   });
 
   /* ---- unsent changes are kept on this computer, so nothing needs asking (#42) */
@@ -780,7 +754,7 @@ async function main() {
     await start();
     await openDoc('About us');
     await typeOnPage('My words.');
-    const stillHere = () => !!frame() && shownText().includes('My words.') && status() === CHANGED;
+    const stillHere = () => !!frame() && shownText().includes('My words.') && changed();
     asked = [];
     await click(await listed('Contact us'));
     await frameReady();
@@ -839,7 +813,7 @@ async function main() {
     asked = [];
     await press('Discard changes');
     await frameReady();
-    check(asked.length === 1 && kept('page.about') === null && shownText().includes('Original about text.') && status() === 'As on the website', `Discard changes asks, then forgets them ("${status()}")`);
+    check(asked.length === 1 && kept('page.about') === null && shownText().includes('Original about text.') && status() === 'Same as the website', `Discard changes asks, then forgets them ("${status()}")`);
 
     // a new page opens straight away; nothing is stored until it is sent
     asked = [];
@@ -847,9 +821,50 @@ async function main() {
     await typeInto($('.cms-dialog input'), 'Summer camp');
     await press('Create');
     await frameReady();
-    check(asked.length === 0 && status() === 'New: make a change, then send it for approval', `the new page opens ("${status()}")`);
+    check(asked.length === 0 && status() === 'New page · nothing written yet', `the new page opens ("${status()}")`);
     check(stored('page.summer-camp') === null && stored('page.about') === null, 'and nothing reached the store');
     check(!button('Ask to remove from website'), 'a page that has never been on the website is not offered for removal');
+  });
+
+  await section('undo and redo go back and forth in useful steps', async () => {
+    await start();
+    await openDoc('About us');
+    check(off('↶ Undo') && off('↷ Redo'), 'there is nothing to undo or redo at first');
+    // a sentence typed a few letters at a time is one step; the next sentence is another
+    await typeOnPage('Hello');
+    await typeOnPage('Hello wor');
+    await typeOnPage('Hello world.');
+    await typeOnPage('Hello world. Second');
+    await typeOnPage('Hello world. Second one.');
+    // and a pause in the middle of one ends a step as well
+    await typeOnPage('Hello world. Second one. Third');
+    ahead += 2000;
+    await typeOnPage('Hello world. Second one. Third part');
+
+    await press('↶ Undo');
+    await frameReady();
+    check(shownText().includes('Third') && !shownText().includes('Third part'), 'Undo takes back what was typed after the pause');
+    await press('↶ Undo');
+    await frameReady();
+    check(shownText().includes('Second one.') && !shownText().includes('Third'), 'then the words before it');
+    await press('↶ Undo');
+    await frameReady();
+    check(shownText().includes('Hello world.') && !shownText().includes('Second'), 'then the second sentence, as a whole');
+    await press('↶ Undo');
+    await frameReady();
+    check(shownText().includes('Original about text.') && status() === 'Same as the website' && kept('page.about') === null && off('↶ Undo'), `and all the way back: no changes, nothing kept ("${status()}")`);
+
+    await press('↷ Redo');
+    await frameReady();
+    check(shownText().includes('Hello world.') && changed(), `Redo brings the first sentence back ("${status()}")`);
+    await fromFrame({ type: 'undo' });
+    await frameReady();
+    check(shownText().includes('Original about text.'), 'Ctrl+Z on the page asks the editor to undo a step, the same way');
+    await fromFrame({ type: 'redo' });
+    await frameReady();
+    check(shownText().includes('Hello world.'), 'and Ctrl+Y to redo one');
+    await typeOnPage('Hello world.', 'Something new.');
+    check(off('↷ Redo') && !off('↶ Undo'), 'a new change ends what could be redone');
   });
 
   await section('changes are kept on this computer, and are still there when the editor is opened again', async () => {
@@ -867,7 +882,7 @@ async function main() {
     await reopenTab();
     check(text($('.cms-where')).includes('Homepage'), 'a fresh tab opens on the homepage');
     await openDoc('About us');
-    check(shownText().includes('And more.') && status() === CHANGED, `the changes are still there ("${status()}")`);
+    check(shownText().includes('And more.') && changed(), `the changes are still there ("${status()}")`);
     await press('Send for approval');
     check(JSON.stringify(stored('page.about').pending).includes('And more.') && kept('page.about') === null, 'sending them puts them in the request, and this computer forgets them');
   });
@@ -896,7 +911,7 @@ async function main() {
   await section('a page created in the editor and published can be taken off the website', async () => {
     await start(() => plant('page.summer-camp', { published: page('Summer camp', 'Camp text.'), meta: { title: 'Summer camp', rev: 3, publishedRev: 3, publishedBy: OTHER, publishedAt: realNow(), hasDraft: false } }));
     await openDoc('Summer camp');
-    check(status().startsWith('Published') && shownText().includes('Camp text.'), 'the published page opens with its content');
+    check(detail().startsWith('Published') && shownText().includes('Camp text.'), 'the published page opens with its content');
     check(!!button('Ask to remove from website'), 'and "Ask to remove from website" is offered');
     await press('Ask to remove from website');
     check(stored('page.summer-camp').meta.pendingAction === 'remove', 'the request to remove it is made');
@@ -1098,7 +1113,7 @@ async function main() {
     await frameReady();
     await typeOnPage('Camp text.');
     await happen('pagehide');
-    check(status() === CHANGED && (await badge('Summer camp')) === 'changed', `the new page's text is kept on this computer ("${status()}")`);
+    check(changed() && (await badge('Summer camp')) === 'changed', `the new page's text is kept on this computer ("${status()}")`);
     await click($('.cms-backdrop'));
     await press('Send for approval');
     check(status() === 'Waiting for approval' && (await badge('Summer camp')) === 'to approve' && !problems(), `and sent for approval ("${status()}" ${problems()})`);
@@ -1110,7 +1125,7 @@ async function main() {
     await openDoc('Summer camp');
     await press('Approve and publish');
     await frameReady();
-    check(status().startsWith('Published') && !problems(), `the other owner approves it ("${status()}" ${problems()})`);
+    check(detail().startsWith('Published') && !problems(), `the other owner approves it ("${status()}" ${problems()})`);
     await press('History');
     await press('What changed');
     check($$('.cms-dialog .cms-diff-line').some((l) => text(l).includes('Camp text.')), 'History lists what was published');
@@ -1122,7 +1137,7 @@ async function main() {
     await openDoc('Summer camp');
     await press('Approve');
     await frameReady();
-    check(status() === 'Removed from the website' && !(await listed('Summer camp')), `the first owner approves the removal ("${status()}")`);
+    check(status() === 'Taken off the website' && !(await listed('Summer camp')), `the first owner approves the removal ("${status()}")`);
     await click($('.cms-backdrop'));
     await press('Ask to put back on the website');
     await switchPerson();
@@ -1130,7 +1145,7 @@ async function main() {
     await openDoc('Summer camp');
     await press('Approve');
     await frameReady();
-    check(status().startsWith('Published') && shownText().includes('Camp text.'), `and it is put back with its content ("${status()}")`);
+    check(detail().startsWith('Published') && shownText().includes('Camp text.'), `and it is put back with its content ("${status()}")`);
   });
 
   await section('the homepage: a setting is changed, sent and approved', async () => {
@@ -1139,7 +1154,7 @@ async function main() {
     await press('All settings');
     await click($('.cms-settings button.cms-group-head'));
     await typeInto($('.cms-settings .cms-group-body input'), 'A new line above the headline');
-    check(status() === CHANGED, `changing a setting marks the homepage changed ("${status()}")`);
+    check(changed(), `changing a setting marks the homepage changed ("${status()}")`);
     await press('Send for approval');
     check(status() === 'Waiting for approval' && !problems(), `it is sent ("${status()}" ${problems().slice(0, 160)})`);
     await switchPerson();
@@ -1148,7 +1163,7 @@ async function main() {
     check($$('.cms-diff-line').some((l) => text(l).includes('A new line above the headline')), 'the other owner is shown the change');
     await press('Approve and publish');
     await frameReady();
-    check(status().startsWith('Published') && !problems(), `and approves it ("${status()}" ${problems()})`);
+    check(detail().startsWith('Published') && !problems(), `and approves it ("${status()}" ${problems()})`);
   });
 
   await stop();

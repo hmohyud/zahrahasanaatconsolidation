@@ -26,7 +26,9 @@ node_modules/
 .next/
 /out/
 /tina/__generated__/
-/public/admin/
+# public/admin/index.html sends /admin to the editor; anything else there (an old Tina build) stays out
+/public/admin/*
+!/public/admin/index.html
 *.tsbuildinfo
 
 # The original static site is now the LOCAL conversion source only —

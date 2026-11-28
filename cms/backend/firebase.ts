@@ -22,7 +22,7 @@ import {
   MultiFactorResolver,
   TotpMultiFactorGenerator,
   TotpSecret,
-  browserSessionPersistence,
+  browserLocalPersistence,
   getAuth,
   getMultiFactorResolver,
   multiFactor,
@@ -116,7 +116,8 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
   }
   const auth: Auth = getAuth(app);
   const db: Firestore = getFirestore(app);
-  const ready = setPersistence(auth, browserSessionPersistence);
+  // remembered on this computer until signing out (the editor asks again after 30 days: see AdminApp)
+  const ready = setPersistence(auth, browserLocalPersistence);
   let awaitingCode: MultiFactorResolver | null = null;
   let newSecret: TotpSecret | null = null;
 
@@ -216,6 +217,13 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
       return onAuthStateChanged(auth, (u) => {
         cb(u && u.email ? { email: u.email.toLowerCase(), name: u.displayName || u.email } : null);
       });
+    },
+    async signedInAt() {
+      const u = auth.currentUser;
+      if (!u) return null;
+      const token = await u.getIdTokenResult().catch(() => null);
+      const at = token ? Date.parse(token.authTime) : NaN;
+      return Number.isFinite(at) ? at : null;
     },
     async signIn() {
       await ready;

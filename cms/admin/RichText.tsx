@@ -429,7 +429,7 @@ function insertBlock(editor: any, name: string) {
   editor.chain().focus().insertContentAt(pos, node).run();
 }
 
-function Toolbar({ editor }: { editor: any }) {
+function Toolbar({ editor, history = true }: { editor: any; history?: boolean }) {
   const [linking, setLinking] = useState(false);
   const [picking, setPicking] = useState(false);
   const B = ({ on, active, label, title, disabled }: { on: () => void; active?: boolean; label: React.ReactNode; title: string; disabled?: boolean }) => (
@@ -483,8 +483,12 @@ function Toolbar({ editor }: { editor: any }) {
         ))}
       </select>
       <span className="cms-tool-sep" />
-      <B title="Undo" label="Undo" disabled={!editor.can().undo()} on={() => editor.chain().focus().undo().run()} />
-      <B title="Redo" label="Redo" disabled={!editor.can().redo()} on={() => editor.chain().focus().redo().run()} />
+      {history && (
+        <>
+          <B title="Undo" label="Undo" disabled={!editor.can().undo()} on={() => editor.chain().focus().undo().run()} />
+          <B title="Redo" label="Redo" disabled={!editor.can().redo()} on={() => editor.chain().focus().redo().run()} />
+        </>
+      )}
       {inTable && (
         <div className="cms-toolbar-row">
           <span className="cms-hint">Table:</span>
@@ -544,7 +548,8 @@ export default function RichText({ value, onChange, variant, readOnly }: { value
   if (!editor) return <div className="cms-rich cms-rich--loading">Loading…</div>;
   return (
     <div className={`cms-rich${variant === 'page' ? ' cms-rich--page' : ''}`}>
-      {!readOnly && <Toolbar editor={editor} />}
+      {/* on a page, undo and redo are the editor's own (its steps cover the whole page, not just this text) */}
+      {!readOnly && <Toolbar editor={editor} history={variant !== 'page'} />}
       <EditorContent editor={editor} />
     </div>
   );

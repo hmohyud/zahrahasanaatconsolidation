@@ -294,3 +294,12 @@ export function destination(href: string | null, from: SiteId = 'zh'): { site: S
   if (slug === '404') return { site, docId: 'settings.site', view: 'notfound' };
   return { site, docId: slug.startsWith('story-') ? `story.${slug}` : `page.${slug}` };
 }
+
+/** Ctrl+Z (Cmd+Z on a Mac) is undo; Ctrl+Shift+Z and Ctrl+Y are redo. Anything else is not a history key. */
+export function historyKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): 'undo' | 'redo' | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+  const k = String(e.key || '').toLowerCase();
+  if (k === 'y') return 'redo';
+  if (k === 'z') return e.shiftKey ? 'redo' : 'undo';
+  return null;
+}

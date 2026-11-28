@@ -64,7 +64,9 @@ export const css = `
 .cms-actions { padding:12px 20px; border-bottom:1px solid var(--c-line); background:var(--c-card); flex:none; }
 .cms-actions-title { display:flex; align-items:baseline; gap:12px; margin-bottom:8px; flex-wrap:wrap; }
 .cms-actions-title strong { font-size:16px; }
-.cms-status { color:var(--c-soft); font-size:13px; }
+.cms-status { color:var(--c-soft); font-size:13px; padding:2px 8px; border-radius:999px; background:#eef0ea; }
+.cms-status--changed { color:#7a4b00; background:#fff4dc; }
+.cms-status-detail { color:var(--c-soft); font-size:12px; }
 .cms-notice { background:var(--c-ok-bg); border-radius:6px; padding:8px 10px; margin:10px 0 0; }
 .cms-problems { background:var(--c-warn-bg); color:#6d2314; border-radius:6px; padding:10px 12px; margin-top:10px; max-height:30vh; overflow:auto; }
 .cms-problems ul { margin:6px 0 0; padding-left:18px; }

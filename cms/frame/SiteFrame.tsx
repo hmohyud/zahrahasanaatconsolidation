@@ -23,7 +23,7 @@ import { asset } from '../../lib/url';
 import { CmsContext, CmsContextValue, FieldForm } from '../admin/FieldForm';
 import RichText from '../admin/RichText';
 import { frameCss } from '../admin/styles';
-import { destination, editorOrigin, reportActivity } from '../admin/util';
+import { destination, editorOrigin, historyKey, reportActivity } from '../admin/util';
 import { KINDS } from '../shared/schema.mjs';
 import { applyChange, fieldsAt, harmless, hasMarker, markDocument, markersIn, pathInWords, valueAt } from '../shared/tagging.mjs';
 import { urlProblem } from '../shared/urls.mjs';
@@ -310,6 +310,21 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
   useEffect(() => {
     if (!editor || window.parent === window) return;
     return reportActivity(window, () => post({ type: 'active' }));
+  }, [editor, post]);
+
+  // Undo and redo belong to the editor, which keeps the page's history in useful steps; a key pressed here
+  // (in the text or in a box on the page) is passed on to it instead of undoing one letter at a time.
+  useEffect(() => {
+    if (!editor || window.parent === window) return;
+    const onKey = (e: KeyboardEvent) => {
+      const which = e.isTrusted ? historyKey(e) : null;
+      if (!which) return;
+      e.preventDefault();
+      e.stopPropagation();
+      post({ type: which });
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [editor, post]);
 
   // while editing, nothing on the page does what it normally does: a click selects

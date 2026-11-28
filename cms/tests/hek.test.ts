@@ -789,13 +789,16 @@ async function main() {
     // the screen itself: wired to the above, and locked while a change waits
     const screen = fs.readFileSync(path.join(repo, 'cms', 'admin', 'HekEditor.tsx'), 'utf8');
     check(screen.includes('{...reviewSources(backend, site, entry.id, state.publishedRev)}') && !/loadWaiting=[{]/.test(screen), 'the review bar on the screen gets both sides of the comparison from storage');
-    check(screen.split(SPACE).join(' ').includes('const update = useCallback( (next: Changes) => { if (lockedRef.current) return;') && screen.includes('lockedRef.current = waiting || frozen;'), 'no change is recorded while the page is locked');
+    check(screen.split(SPACE).join(' ').includes("const update = useCallback( (next: Changes, where = 'panel') => { if (lockedRef.current) return;") && screen.includes('lockedRef.current = waiting || frozen;'), 'no change is recorded while the page is locked');
     check(screen.includes("post({ type: 'init', changes: changesRef.current, media: media.current, locked: waitingRef.current })"), 'the page is told when it is locked');
     check(
       (screen.match(/[.]then[(][(]m[)] => m && reload[(]m[)][)]/g) || []).length >= 3 && screen.split(SPACE).join(' ').includes('forget(); // what was kept here is now the request return reload(m);') && screen.includes('return reload(state);'),
       'after sending, approving, sending back or discarding, the screen is loaded again from what is stored',
     );
-    check(screen.includes("window.dispatchEvent(new Event('cms-activity'))"), 'work on the page is passed on to the idle sign-out');
+    check(screen.includes("window.dispatchEvent(new Event('cms-activity'))"), 'work on the page is passed on to the editor as activity');
+    check(screen.includes("historyNow.current[says.type]();") && screen.includes("m.type === 'undo' || m.type === 'redo'"), 'Ctrl+Z and Ctrl+Y on the page undo and redo whole steps in the editor');
+    const pageScript = fs.readFileSync(path.join(repo, 'cms', 'hek', 'frame.js'), 'utf8');
+    check(pageScript.includes("send({ type: k === 'y' || e.shiftKey ? 'redo' : 'undo' });") && pageScript.includes("if (!e.isTrusted || !(e.ctrlKey || e.metaKey) || e.altKey) return;"), 'the page passes real Ctrl+Z and Ctrl+Y presses on, and nothing else');
   }
 
   fs.rmSync(work, { recursive: true, force: true });
