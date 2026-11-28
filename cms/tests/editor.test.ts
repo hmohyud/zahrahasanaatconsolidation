@@ -210,6 +210,8 @@ async function main() {
   const text = (el: any) => (el ? String(el.textContent).split(/[ ]+/).join(' ').trim() : '');
   const pane = () => text($('.cms-main'));
   const button = (label: string) => $$('button').find((b) => text(b) === label) || null;
+  /** A button known by what it is called rather than what it shows (the arrows and icons in the bars). */
+  const labelled = (label: string) => $$('button').find((b) => b.getAttribute('aria-label') === label) || null;
   const off = (label: string) => !!(button(label) && button(label).hasAttribute('disabled'));
   async function click(el: any) {
     if (!el) throw new Error(`nothing to click (the screen says: ${pane().slice(0, 200)})`);
@@ -417,7 +419,7 @@ async function main() {
     check((await badge('About us')) === '', 'nothing has told this window yet (so the next check is a real one)');
     await comeBack();
     check((await badge('About us')) === 'to approve', `coming back to the window shows the new request (badge: "${await badge('About us')}")`);
-    check(text(button('To approve (1)')) === 'To approve (1)', 'and "To approve" counts it');
+    check(text($('.cms-approve')) === 'To approve 1', `and "To approve" counts it ("${text($('.cms-approve'))}")`);
 
     await other(() => elsewhere.saveDraft('zh', ref('page.contact'), page('Contact us', 'A draft by the other owner.'), 0));
     await tick(60_000);
@@ -631,9 +633,9 @@ async function main() {
   await section('a document that fails while being drawn is fenced off, with the way out beside it', async () => {
     await start(() => plant('page.about', { draft: { title: 'Broken list', related: 'not a list', body: body('Text.') } }));
     await openDoc('About us');
-    check(!!frame() && !!button('All settings'), 'the draft opens (its page is drawn in the separate frame)');
+    check(!!frame() && !!button('Settings'), 'the draft opens (its page is drawn in the separate frame)');
     quiet = true;
-    await press('All settings'); // the settings form cannot draw "related"
+    await press('Settings'); // the settings form cannot draw "related"
     check(!!(await listed('Contact us')), 'the list is still there');
     await click($('.cms-backdrop'));
     check(pane().includes('stopped the editor from drawing it') && !!button('Discard draft'), `the failure is fenced off and Discard draft offered (${pane().slice(0, 140)})`);
@@ -762,14 +764,14 @@ async function main() {
     check(JSON.stringify(kept('page.about')).includes('My words.'), 'and the words typed on the first are kept on this computer');
     check((await badge('About us')) === 'changed', `which "All pages" shows (badge: "${await badge('About us')}")`);
     await click($('.cms-backdrop'));
-    await press('← Back');
+    await click(labelled('Back'));
     await frameReady();
     check(stillHere(), `Back returns to it, with the words ("${status()}")`);
 
     await fromFrame({ type: 'open', docId: 'page.contact' });
     await frameReady();
     check(asked.length === 0 && shownText().includes('Original contact text.'), 'a link on the page goes to that page, without a question');
-    await press('← Back');
+    await click(labelled('Back'));
     await frameReady();
     await fromFrame({ type: 'open', docId: 'settings.site', menus: true });
     await frameReady();
@@ -779,9 +781,9 @@ async function main() {
     check(text($('.cms-where')).includes('Stories') && shown().menus === false && shown().view === 'stories', `the Stories tab opens the stories page ("${text($('.cms-where'))}")`);
     await fromFrame({ type: 'open', docId: 'page.nowhere' });
     check(banner().includes('cannot be changed in the editor'), `a link to a page the editor does not have says so ("${banner().slice(0, 60)}")`);
-    await press('← Back');
+    await click(labelled('Back'));
     await frameReady();
-    await press('← Back');
+    await click(labelled('Back'));
     await frameReady();
     check(stillHere() && asked.length === 0, 'and Back finds the way to the first page again');
 
@@ -1151,7 +1153,7 @@ async function main() {
   await section('the homepage: a setting is changed, sent and approved', async () => {
     await start();
     await openDoc('Homepage');
-    await press('All settings');
+    await press('Settings');
     await click($('.cms-settings button.cms-group-head'));
     await typeInto($('.cms-settings .cms-group-body input'), 'A new line above the headline');
     check(changed(), `changing a setting marks the homepage changed ("${status()}")`);

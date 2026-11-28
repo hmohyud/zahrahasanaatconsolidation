@@ -607,6 +607,23 @@ export default function DocEditor({
   const [settings, setSettings] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [phone, setPhone] = useState(false);
+  // how to edit: shown until it is put away (remembered in this browser), and again with ?
+  const [help, setHelp] = useState(() => {
+    try {
+      return !window.localStorage.getItem('zh-cms-help-off');
+    } catch {
+      return true;
+    }
+  });
+  const showHelp = (on: boolean) => {
+    setHelp(on);
+    try {
+      if (on) window.localStorage.removeItem('zh-cms-help-off');
+      else window.localStorage.setItem('zh-cms-help-off', '1');
+    } catch {
+      /* not remembered */
+    }
+  };
   const [view, setView] = useState(initialView || 'home');
   const [shared, setShared] = useState<{ site: any | null; home: any | null }>({ site: null, home: null });
   const [state, setState] = useState<DocMeta | null>(meta);
@@ -969,72 +986,93 @@ export default function DocEditor({
     <div className={`cms-editor${settings ? '' : ' cms-editor--wide'}`}>
       <div className="cms-form">
         <div className="cms-actions">
-          <div className="cms-actions-title">
-            <strong>{titleOf(kind, data, entry.title)}</strong>
-            <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`}>{status}</span>
-            {detail && <span className="cms-status-detail">{detail}</span>}
-          </div>
-          {waiting && state ? (
-            <ReviewBar meta={state} kind={kind} busy={!!busy} loadWaiting={() => Promise.resolve(data)} loadCurrent={current} onApprove={approve} onSendBack={sendBack} />
-          ) : (
-            <div className="cms-row">
-              <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || removed || steps.back === 0} onClick={undo} title="Undo (Ctrl+Z)">
-                ↶ Undo
-              </button>
-              <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || removed || steps.forward === 0} onClick={redo} title="Redo (Ctrl+Y)">
-                ↷ Redo
-              </button>
-              <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || removed || (!dirty && !(state && state.hasDraft))} onClick={ask}>
-                {busy === 'ask' ? 'Sending…' : 'Send for approval'}
-              </button>
-              {(dirty || (state && state.hasDraft)) && (
-                <button type="button" className="cms-btn cms-btn--quiet" disabled={!!busy} onClick={discard}>
-                  Discard changes
-                </button>
+          <div className="cms-bar">
+            <div className="cms-bar-title">
+              <strong title={titleOf(kind, data, entry.title)}>{titleOf(kind, data, entry.title)}</strong>
+              <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`}>{status}</span>
+              {detail && <span className="cms-status-detail">{detail}</span>}
+            </div>
+            <div className="cms-bar-tools">
+              {!waiting && (
+                <div className="cms-group" role="group" aria-label="Undo and redo">
+                  <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || removed || steps.back === 0} onClick={undo} title="Undo (Ctrl+Z)">
+                    ↶ Undo
+                  </button>
+                  <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || removed || steps.forward === 0} onClick={redo} title="Redo (Ctrl+Y)">
+                    ↷ Redo
+                  </button>
+                </div>
               )}
-              {onPage &&
+              <div className="cms-group" role="group" aria-label="How the page is shown">
+                <button type="button" className="cms-btn cms-btn--small" aria-pressed={previewing} onClick={() => setPreviewing(!previewing)} title="The page without the editing outlines">
+                  Preview
+                </button>
+                <button type="button" className="cms-btn cms-btn--small" aria-pressed={phone} onClick={() => setPhone(!phone)} title="The page at the width of a phone">
+                  Phone
+                </button>
+              </div>
+              {kind === 'site' && (
+                <select className="cms-select" value={view} onChange={(e) => setView(e.target.value)} aria-label="Show the menus and footer on">
+                  {SITE_VIEWS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Show on: {v.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <span className="cms-sep" aria-hidden="true" />
+              <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" aria-pressed={settings} onClick={() => setSettings(!settings)} title="Everything about this page, including what does not show on it">
+                Settings
+              </button>
+              <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" onClick={() => setShowHistory(true)} title="Every published version">
+                History
+              </button>
+              {!waiting &&
+                onPage &&
                 (removed ? (
-                  <button type="button" className="cms-btn" disabled={!!busy} onClick={askToRestore}>
+                  <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" disabled={!!busy} onClick={askToRestore}>
                     Ask to put back on the website
                   </button>
                 ) : (
                   // offered for anything that is on the website, whether it began on the site or was created here
                   onWebsite && (
-                    <button type="button" className="cms-btn cms-btn--quiet cms-btn--danger" disabled={!!busy || dirty} onClick={askToRemove}>
+                    <button type="button" className="cms-btn cms-btn--small cms-btn--ghost cms-btn--danger" disabled={!!busy || dirty} onClick={askToRemove}>
                       Ask to remove from website
                     </button>
                   )
                 ))}
+              <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" aria-pressed={help} aria-label="How to edit" title="How to edit" onClick={() => showHelp(!help)}>
+                ?
+              </button>
             </div>
-          )}
-          <div className="cms-row cms-row--tools">
-            {kind === 'site' && (
-              <select className="cms-select" value={view} onChange={(e) => setView(e.target.value)} aria-label="Show the menus and footer on">
-                {SITE_VIEWS.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    Show on: {v.label}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button type="button" className={`cms-btn cms-btn--small${settings ? ' is-active' : ''}`} onClick={() => setSettings(!settings)}>
-              All settings
-            </button>
-            <button type="button" className={`cms-btn cms-btn--small${previewing ? ' is-active' : ''}`} onClick={() => setPreviewing(!previewing)}>
-              {previewing ? 'Back to editing' : 'Preview'}
-            </button>
-            <button type="button" className={`cms-btn cms-btn--small${phone ? ' is-active' : ''}`} onClick={() => setPhone(!phone)}>
-              {phone ? 'Computer size' : 'Phone size'}
-            </button>
-            <button type="button" className="cms-btn cms-btn--small" onClick={() => setShowHistory(true)}>
-              History
-            </button>
-            {!waiting && !previewing && (
-              <span className="cms-hint">
-                {menus ? 'Click a menu or footer item to change it. Back returns to the page you were on.' : 'Click any text or picture to change it. Click a menu tab or link to go to that page; ⚙ Menus changes the menus.'}
-              </span>
+            {!waiting && (
+              <div className="cms-bar-send">
+                {(dirty || (state && state.hasDraft)) && (
+                  <button type="button" className="cms-btn cms-btn--quiet" disabled={!!busy} onClick={discard}>
+                    Discard changes
+                  </button>
+                )}
+                <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || removed || (!dirty && !(state && state.hasDraft))} onClick={ask}>
+                  {busy === 'ask' ? 'Sending…' : 'Send for approval'}
+                </button>
+              </div>
             )}
           </div>
+          {waiting && state && (
+            <div className="cms-bar-review">
+              <ReviewBar meta={state} kind={kind} busy={!!busy} loadWaiting={() => Promise.resolve(data)} loadCurrent={current} onApprove={approve} onSendBack={sendBack} />
+            </div>
+          )}
+          {help && !waiting && (
+            <p className="cms-help">
+              {menus
+                ? 'Click a menu or footer item to change it. ← returns to the page you were on.'
+                : 'Click any text or picture on the page to change it. Click a menu tab or link to go to that page; ⚙ Menus changes the menus. Undo and Redo (Ctrl+Z, Ctrl+Y) go back a sentence or a pause at a time.'}{' '}
+              <button type="button" className="cms-link" onClick={() => showHelp(false)}>
+                Hide
+              </button>
+            </p>
+          )}
           {notice && <p className="cms-notice">{notice}</p>}
           {errors.length > 0 && (
             <div className="cms-problems" role="alert">

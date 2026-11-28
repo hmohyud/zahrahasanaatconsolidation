@@ -786,41 +786,46 @@ export default function HekEditor({
   return (
     <div className="cms-hek">
       <div className="cms-actions">
-        <div className="cms-actions-title">
-          <strong>{entry.title}</strong>
-          <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`}>{status}</span>
-          {detail && <span className="cms-status-detail">{detail}</span>}
-        </div>
-        {waiting && state ? (
-          // both sides of the comparison come from storage, never from this screen
-          <ReviewBar meta={state} kind="hek" busy={!!busy} {...reviewSources(backend, site, entry.id, state.publishedRev)} onApprove={approve} onSendBack={sendBack} />
-        ) : (
-          <div className="cms-row">
-            <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || steps.back === 0} onClick={undo} title="Undo (Ctrl+Z)">
-              ↶ Undo
-            </button>
-            <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || steps.forward === 0} onClick={redo} title="Redo (Ctrl+Y)">
-              ↷ Redo
-            </button>
-            <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || (!dirty && !(state && state.hasDraft))} onClick={publish}>
-              {busy === 'publish' ? 'Sending…' : 'Send for approval'}
-            </button>
-            {(dirty || (state && state.hasDraft)) && (
-              <button type="button" className="cms-btn cms-btn--quiet" disabled={!!busy} onClick={discard}>
-                Discard changes
-              </button>
+        <div className="cms-bar">
+          <div className="cms-bar-title">
+            <strong title={entry.title}>{entry.title}</strong>
+            <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`}>{status}</span>
+            {detail && <span className="cms-status-detail">{detail}</span>}
+          </div>
+          <div className="cms-bar-tools">
+            {!waiting && (
+              <div className="cms-group" role="group" aria-label="Undo and redo">
+                <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || steps.back === 0} onClick={undo} title="Undo (Ctrl+Z)">
+                  ↶ Undo
+                </button>
+                <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || steps.forward === 0} onClick={redo} title="Redo (Ctrl+Y)">
+                  ↷ Redo
+                </button>
+              </div>
             )}
-            <button type="button" className="cms-btn cms-btn--quiet" onClick={() => setShowHistory(true)}>
+            <span className="cms-sep" aria-hidden="true" />
+            <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" onClick={() => setShowHistory(true)} title="Every published version">
               History
             </button>
           </div>
-        )}
-        {waiting && (
-          <div className="cms-row cms-row--tools">
-            <button type="button" className="cms-btn cms-btn--small" onClick={() => setShowHistory(true)}>
-              History
-            </button>
-            <span className="cms-hint">The page shows the request as it is stored, with each changed piece outlined in blue. Nothing can be edited until it is approved or sent back.</span>
+          {!waiting && (
+            <div className="cms-bar-send">
+              {(dirty || (state && state.hasDraft)) && (
+                <button type="button" className="cms-btn cms-btn--quiet" disabled={!!busy} onClick={discard}>
+                  Discard changes
+                </button>
+              )}
+              <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || (!dirty && !(state && state.hasDraft))} onClick={publish}>
+                {busy === 'publish' ? 'Sending…' : 'Send for approval'}
+              </button>
+            </div>
+          )}
+        </div>
+        {waiting && state && (
+          <div className="cms-bar-review">
+            {/* both sides of the comparison come from storage, never from this screen */}
+            <ReviewBar meta={state} kind="hek" busy={!!busy} {...reviewSources(backend, site, entry.id, state.publishedRev)} onApprove={approve} onSendBack={sendBack} />
+            <p className="cms-help">The page shows the request as it is stored, with each changed piece outlined in blue. Nothing can be edited until it is approved or sent back.</p>
           </div>
         )}
         {notice && <p className="cms-notice">{notice}</p>}

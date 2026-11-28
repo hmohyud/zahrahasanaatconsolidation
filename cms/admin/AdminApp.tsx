@@ -273,6 +273,7 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
   const [menus, setMenus] = useState(false);
   const [picker, setPicker] = useState(false);
   const [approvals, setApprovals] = useState(false);
+  const [account, setAccount] = useState(false);
   // requests waiting on the other site (this site's are in the list itself)
   const [elsewhere, setElsewhere] = useState<{ site: SiteId; meta: DocMeta }[]>([]);
   // every site's own list of pages, for "All pages"
@@ -551,6 +552,7 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
       }
       setPicker(false);
       setApprovals(false);
+      setAccount(false);
       if (target.site !== siteNow.current) {
         // the other site's list is loaded first; then this is opened (see where each site is loaded)
         pendingOpen.current = target;
@@ -686,63 +688,126 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
   return (
     <CmsContext.Provider value={ctx}>
       <div className="cms-top" role="banner">
-        <strong className="cms-brand">Site editor</strong>
-        <button type="button" className="cms-btn cms-btn--small" disabled={!trail.length} onClick={back} title="Back to where you were">
-          ← Back
-        </button>
-        <button type="button" className="cms-btn cms-btn--small" onClick={() => go({ site: allowed[0].id, id: HOME[allowed[0].id] })}>
-          Home
-        </button>
-        <button
-          type="button"
-          className={`cms-btn cms-btn--small${picker ? ' is-active' : ''}`}
-          aria-expanded={picker}
-          onClick={() => {
-            setApprovals(false);
-            setPicker(!picker);
-          }}
-        >
-          All pages ▾
-        </button>
-        <span className="cms-where" title={where}>
-          {siteName(site)}
-          {where ? ` › ${where}` : ''}
-        </span>
-        <span className="cms-spacer" />
-        {access.role === 'owner' && (
-          <>
+        <div className="cms-top-left">
+          <strong className="cms-brand">Site editor</strong>
+          <div className="cms-group" role="group" aria-label="Where to go">
+            <button type="button" className="cms-btn cms-btn--small" aria-label="Back" title="Back to where you were" disabled={!trail.length} onClick={back}>
+              ←
+            </button>
+            <button type="button" className="cms-btn cms-btn--small" aria-label="Homepage" title="The homepage" onClick={() => go({ site: allowed[0].id, id: HOME[allowed[0].id] })}>
+              ⌂
+            </button>
+          </div>
+          <button
+            type="button"
+            className={`cms-btn cms-btn--small${picker ? ' is-active' : ''}`}
+            aria-expanded={picker}
+            onClick={() => {
+              setApprovals(false);
+              setAccount(false);
+              setPicker(!picker);
+            }}
+          >
+            All pages ▾
+          </button>
+          <span className="cms-where" title={`${siteName(site)}${where ? ` › ${where}` : ''}`}>
+            {siteName(site)}
+            {where ? (
+              <>
+                {' › '}
+                <b>{where}</b>
+              </>
+            ) : null}
+          </span>
+        </div>
+        <div className="cms-top-right">
+          {access.role === 'owner' && (
             <button
               type="button"
-              className={`cms-btn cms-btn--small${waiting.length ? ' cms-btn--wait' : ''}${approvals ? ' is-active' : ''}`}
+              className={`cms-btn cms-btn--small cms-approve${waiting.length ? ' cms-btn--wait' : ''}${approvals ? ' is-active' : ''}`}
               aria-expanded={approvals}
               onClick={() => {
                 setPicker(false);
+                setAccount(false);
                 if (!approvals) lookElsewhere();
                 setApprovals(!approvals);
               }}
             >
-              To approve ({waiting.length})
+              To approve
+              {waiting.length ? (
+                <>
+                  {' '}
+                  <span className="cms-count">{waiting.length}</span>
+                </>
+              ) : null}
             </button>
-            <button type="button" className="cms-btn cms-btn--small" onClick={() => setActivity(true)}>
-              Activity
-            </button>
-            <button type="button" className="cms-btn cms-btn--small" onClick={() => setPeople(true)}>
-              People
-            </button>
-          </>
-        )}
-        <span className="cms-who">{user.email}</span>
-        <button type="button" className="cms-btn cms-btn--small" onClick={() => leave(() => backend.signOut())}>
-          Sign out
-        </button>
-        {(picker || approvals) && (
+          )}
+          <button
+            type="button"
+            className="cms-avatar"
+            aria-label="Your account"
+            aria-expanded={account}
+            title={user.email}
+            onClick={() => {
+              setPicker(false);
+              setApprovals(false);
+              setAccount(!account);
+            }}
+          >
+            {(user.name || user.email || '?').trim().charAt(0).toUpperCase()}
+          </button>
+        </div>
+        {(picker || approvals || account) && (
           <div
             className="cms-backdrop"
             onClick={() => {
               setPicker(false);
               setApprovals(false);
+              setAccount(false);
             }}
           />
+        )}
+        {account && (
+          <div className="cms-drop cms-drop--right cms-menu" role="menu" aria-label="Your account">
+            <div className="cms-menu-who">{user.email}</div>
+            {access.role === 'owner' && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="cms-menu-item"
+                  onClick={() => {
+                    setAccount(false);
+                    setActivity(true);
+                  }}
+                >
+                  Activity
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="cms-menu-item"
+                  onClick={() => {
+                    setAccount(false);
+                    setPeople(true);
+                  }}
+                >
+                  People
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              className="cms-menu-item"
+              onClick={() => {
+                setAccount(false);
+                leave(() => backend.signOut());
+              }}
+            >
+              Sign out
+            </button>
+          </div>
         )}
         {picker && (
           <div className="cms-drop" role="dialog" aria-label="All pages">
