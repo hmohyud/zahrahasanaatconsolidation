@@ -533,7 +533,9 @@ export default function RichText({ value, onChange, variant, readOnly }: { value
   });
 
   useEffect(() => {
-    if (editor && !initial.error) editor.setEditable(!readOnly);
+    // false: making the text editable is not a change to it (by default the editor reports it as one,
+    // and every page opened looked as if it had been changed)
+    if (editor && !initial.error) editor.setEditable(!readOnly, false);
   }, [editor, readOnly, initial.error]);
 
   if (initial.error) {

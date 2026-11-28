@@ -187,21 +187,28 @@ the menus and footer (all three menu levels), and the stories, search, site
 index and "page not found" pages. Click any text and type; click a picture,
 button or menu item to change it or add, move and remove items.
 
-- **Drafts and requests.** "Save draft" changes nothing on the website. A
-  draft belongs to the page, not to a person: any editor of that site can
-  change it or throw it away. "Send for approval" sets the change aside under
+- **Getting around.** The editor opens on the homepage. Click a menu tab or
+  link to go to that page, as on the website; Back returns. "⚙ Menus" on the
+  page edits the menus and footer. "All pages" lists every page and story of
+  both sites (with "+ New"), and owners see "To approve" with what is waiting.
+- **Changes and requests.** What you change is kept in this browser, on this
+  computer, until you send it: moving to another page, closing the tab or
+  being signed out loses nothing, and nothing is asked first. It reaches the
+  database only with "Send for approval", which sets the change aside under
   your name. From then on the page is locked for everyone until an owner
-  other than you approves it or sends it back, or you withdraw it.
+  other than you approves it or sends it back, or you withdraw it. "Discard
+  changes" forgets what you have not sent. Drafts that earlier versions of
+  the editor saved to the database still open and can still be discarded.
 - **Other people's work shows up by itself**, normally as it happens. A new
-  request gets a "to approve" badge in the list without reloading. If someone
-  changes the page you have open and you have nothing unsaved, it is opened
-  again with a note. If you have unsaved changes they are left alone: a
-  yellow line says who changed the page and offers "show the latest version".
+  request shows under "To approve" and in "All pages" without reloading. If
+  someone changes the page you have open and you have no changes on it, it is
+  opened again with a note. If you have changes they are left alone: a yellow
+  line says who changed the page and offers "Reload, keeping my changes";
+  sending yours then replaces theirs.
 - **Idle sign-out.** The editor (not the demo) signs out after 45 minutes
   without activity. Work on the page counts, but for 2 hours at most without
-  a click or key press outside the page itself. Unsaved changes are saved as
-  a draft first, and the sign-in screen says whether that worked. Closing the
-  tab signs you out too.
+  a click or key press outside the page itself. Your changes stay in this
+  browser, and the sign-in screen says so. Closing the tab signs you out too.
 - **A page that will not open** shows why, with what still works: Send back
   or Withdraw, Discard draft, History and Try again. One bad draft or request
   cannot lock a page for everyone.

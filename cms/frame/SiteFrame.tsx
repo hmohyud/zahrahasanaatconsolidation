@@ -23,7 +23,7 @@ import { asset } from '../../lib/url';
 import { CmsContext, CmsContextValue, FieldForm } from '../admin/FieldForm';
 import RichText from '../admin/RichText';
 import { frameCss } from '../admin/styles';
-import { editorOrigin, reportActivity } from '../admin/util';
+import { destination, editorOrigin, reportActivity } from '../admin/util';
 import { KINDS } from '../shared/schema.mjs';
 import { applyChange, fieldsAt, harmless, hasMarker, markDocument, markersIn, pathInWords, valueAt } from '../shared/tagging.mjs';
 import { urlProblem } from '../shared/urls.mjs';
@@ -38,6 +38,7 @@ type DocMessage = {
   formKey: number;
   locked: boolean;
   view: string;
+  menus: boolean; // opened with the cog: the menus and footer are what is being edited
   site: any | null;
   home: any | null;
   index: { id: string; kind: any; title: string }[];
@@ -45,6 +46,7 @@ type DocMessage = {
   uploaded: string[];
 };
 type Selection = { fieldId: number; nth: number } | null;
+
 
 const KINDS_HERE = ['page', 'story', 'home', 'site'];
 const PICTURE = /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
@@ -277,6 +279,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
           formKey: Number(m.formKey) || 0,
           locked: !!m.locked,
           view: String(m.view || ''),
+          menus: !!m.menus,
           site: m.site && typeof m.site === 'object' ? m.site : null,
           home: m.home && typeof m.home === 'object' ? m.home : null,
           index: Array.isArray(m.index) ? m.index : [],
@@ -320,6 +323,23 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
         setSel(null);
         return;
       }
+      // A link that is not itself being edited takes the editor to that page, as on the website. The menus and
+      // footer always do, unless they are what is being edited (opened with the cog).
+      const link = t.closest('a');
+      const shownDoc = docNow.current;
+      if (link && shownDoc) {
+        const editable = !!link.closest('[data-cms-f], [data-cms-img]') || !!link.querySelector('[data-cms-f], [data-cms-img]');
+        const chrome = !!link.closest('.site-header, .site-footer, footer');
+        if (!editable || (chrome && !shownDoc.menus)) {
+          e.preventDefault();
+          const to = destination(link.getAttribute('href'), 'zh');
+          if (to) {
+            setSel(null);
+            post({ type: 'open', ...to });
+          }
+          return;
+        }
+      }
       if (t.closest('a, button, summary, label, form, video, audio')) e.preventDefault();
       const d = docNow.current;
       if (!d || d.locked || !page.current) return;
@@ -337,7 +357,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('submit', onSubmit, true);
     };
-  }, []);
+  }, [post]);
 
   // a different document: nothing is selected
   const docId = doc ? doc.docId : '';
@@ -486,6 +506,11 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
       <div ref={page}>
         <Guard watch={doc.data}>{drawn}</Guard>
       </div>
+      {!doc.menus && (
+        <button type="button" data-cms-ui="" className="cms-gear" title="Change the menus and footer" onClick={() => post({ type: 'open', docId: 'settings.site', menus: true })}>
+          ⚙ Menus
+        </button>
+      )}
       {sel && place && !doc.locked && fields[sel.fieldId] && <Popover doc={doc} fields={fields} located={located.current} sel={sel} place={place} post={send} onClose={() => setSel(null)} />}
     </CmsContext.Provider>
   );

@@ -9,7 +9,8 @@ import { clearDemoData } from '../backend/demo';
 import { Access, ActivityEntry, Backend, CmsUser, DocMeta, EditorRecord, Kind, PersonRequest, SITES, SiteId, TwoStep } from '../backend/types';
 import { KINDS } from '../shared/schema.mjs';
 import { slugProblem } from '../shared/validate.mjs';
-import DocEditor, { Recovery } from './DocEditor';
+import DocEditor, { OpenHow, Recovery, titleOf } from './DocEditor';
+import { readUnsent, unsentIds } from './local';
 import { CmsContext, Dialog } from './FieldForm';
 import HekEditor from './HekEditor';
 import { css } from './styles';
@@ -244,6 +245,13 @@ class Fence extends React.Component<{ children: React.ReactNode; fallback: (mess
   }
 }
 
+/** Where the editor is: a document of one site, and for the menus and footer, which page they are shown on and whether they are being edited (the cog). */
+type Place = { site: SiteId; id: string; view: string; menus: boolean };
+/** Where each site opens: its homepage. */
+const HOME: Record<SiteId, string> = { zh: 'settings.home', hek: 'page.index' };
+const placeTitle = (kind: Kind, title: string): string => (kind === 'home' ? 'Homepage' : kind === 'site' ? 'Menus and footer' : title);
+const VIEW_NAMES: Record<string, string> = { stories: 'Stories', sitemap: 'Site index', search: 'Search', notfound: 'Page not found' };
+
 function Workspace({ backend, user, access, openEditor }: { backend: Backend; user: CmsUser; access: Access; openEditor: React.MutableRefObject<OpenEditor> }) {
   const allowed = SITES.filter((s) => access.sites.includes(s.id));
   const [site, setSite] = useState<SiteId>(allowed[0].id);
@@ -264,6 +272,21 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
   const [activity, setActivity] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // where the editor has been, for Back
+  const [trail, setTrail] = useState<Place[]>([]);
+  // for the menus and footer: which listing page they are shown on ('' = the homepage), and whether the cog opened them
+  const [view, setView] = useState('');
+  const [menus, setMenus] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [approvals, setApprovals] = useState(false);
+  // requests waiting on the other site (this site's are in the list itself)
+  const [elsewhere, setElsewhere] = useState<{ site: SiteId; meta: DocMeta }[]>([]);
+  // every site's own list of pages, for "All pages"
+  const [indexes, setIndexes] = useState<Partial<Record<SiteId, BaselineEntry[]>>>({});
+  // new pages with changes kept on this computer, not sent yet (so not in the database)
+  const [localOnly, setLocalOnly] = useState<BaselineEntry[]>([]);
+  // where to go once the other site has loaded
+  const pendingOpen = useRef<Place | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   // the same list as `metas`, readable the moment a re-read comes back (state is only seen at the next draw)
@@ -388,7 +411,25 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
         setMetas(metasNow.current);
         readAt.current = Date.now();
         setMedia(mediaList);
+        // new pages that so far exist only as changes kept on this computer
+        const known = new Set([...index.map((b) => b.id), ...docs.map((d) => d.id)]);
+        setLocalOnly(
+          unsentIds(user.email, site)
+            .filter((id) => !known.has(id) && /^(page|story)[.][a-z0-9-]+$/.test(id))
+            .map((id) => {
+              const kind = id.startsWith('story.') ? 'story' : 'page';
+              const u = readUnsent(user.email, site, id);
+              return { id, kind, title: titleOf(kind, u && u.data, slugOf(id)) } as BaselineEntry;
+            }),
+        );
         setLoading(false);
+        // the editor opens on the homepage, or on the page it was on its way to from the other site
+        const want = pendingOpen.current;
+        pendingOpen.current = null;
+        const target = want && want.site === site && (known.has(want.id) || unsentIds(user.email, site).includes(want.id)) ? want : { site, id: HOME[site], view: '', menus: false };
+        setView(target.view);
+        setMenus(target.menus);
+        show(target.id);
       })
       .catch(() => {
         if (!cancelled) {
@@ -401,7 +442,7 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
       watching.current = false;
       if (stopWatching) stopWatching();
     };
-  }, [backend, site, show, take]);
+  }, [backend, site, show, take, user.email]);
 
   // The list is read again whenever the window is come back to, and every
   // minute while it is in view, so an owner who keeps the editor open sees new
@@ -435,13 +476,13 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
     const fromStore: BaselineEntry[] = Object.values(metas)
       .filter((m) => !known.has(m.id))
       .map((m) => ({ id: m.id, kind: m.kind, title: m.title }));
-    const extra = created.filter((c) => !known.has(c.id) && !metas[c.id]);
+    const extra = [...created, ...localOnly.filter((l) => !created.some((c) => c.id === l.id))].filter((c) => !known.has(c.id) && !metas[c.id]);
     return [...baseline.map((b) => ({ ...b, isNew: false })), ...fromStore.map((b) => ({ ...b, isNew: true })), ...extra.map((b) => ({ ...b, isNew: true }))].map((b) => ({
       ...b,
       title: (metas[b.id] && metas[b.id].title) || b.title,
       meta: metas[b.id] || null,
     }));
-  }, [baseline, metas, created]);
+  }, [baseline, metas, created, localOnly]);
   const rowsNow = useRef(rows);
   rowsNow.current = rows;
 
@@ -479,14 +520,8 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
     [openCount, openEditor],
   );
 
-  /** Every way out of the open document passes through here, so unsaved changes are never dropped without asking. */
-  const leave = useCallback(
-    (go: () => void) => {
-      if (openEditor.current.dirty && !window.confirm('Leave this page without saving your changes?')) return;
-      go();
-    },
-    [openEditor],
-  );
+  /** Every way out of the open document passes through here. Nothing needs asking: its changes are kept on this computer. */
+  const leave = useCallback((then: () => void) => then(), []);
 
   const turn = useRef(0);
   /** Reads the list again, then shows the document: nobody is ever started off from an out-of-date record. */
@@ -506,14 +541,52 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
     },
     [refresh, show],
   );
-  const openDoc = useCallback((id: string) => leave(() => fetchAndShow(id)), [leave, fetchAndShow]);
-  /** A link on the page itself ("Open ... to edit it"). */
-  const openLinked = useCallback(
-    (id: string) => {
-      if (rowsNow.current.some((r) => r.id === id)) openDoc(id);
+  const openDoc = useCallback((id: string) => fetchAndShow(id), [fetchAndShow]);
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const menusNow = useRef(menus);
+  menusNow.current = menus;
+  /** Goes to a document on either site, remembering where the editor was, so that Back returns there. */
+  const go = useCallback(
+    (to: { site?: SiteId; id: string; view?: string; menus?: boolean }, remember = true) => {
+      const target: Place = { site: to.site || siteNow.current, id: to.id, view: to.view || '', menus: !!to.menus };
+      if (!access.sites.includes(target.site)) return;
+      if (remember && openNow.current) {
+        const here: Place = { site: siteNow.current, id: openNow.current, view: viewNow.current, menus: menusNow.current };
+        setTrail((t) => [...t.slice(-40), here]);
+      }
+      setPicker(false);
+      setApprovals(false);
+      if (target.site !== siteNow.current) {
+        // the other site's list is loaded first; then this is opened (see where each site is loaded)
+        pendingOpen.current = target;
+        setSite(target.site);
+        return;
+      }
+      setView(target.view);
+      setMenus(target.menus);
+      fetchAndShow(target.id);
     },
-    [openDoc],
+    [access.sites, fetchAndShow],
   );
+  /** A link or button on the page itself, or the cog. */
+  const openLinked = useCallback(
+    (id: string, how?: OpenHow) => {
+      const where = (how && how.site) || siteNow.current;
+      if (where === siteNow.current && !rowsNow.current.some((r) => r.id === id)) {
+        setNote('That page cannot be changed in the editor.');
+        return;
+      }
+      go({ site: where, id, view: how && how.view, menus: how && how.menus });
+    },
+    [go],
+  );
+  const back = () => {
+    const last = trail[trail.length - 1];
+    if (!last) return;
+    setTrail(trail.slice(0, -1));
+    go(last, false);
+  };
   const reopen = useCallback(() => {
     if (openNow.current) openDoc(openNow.current);
   }, [openDoc]);
@@ -558,16 +631,58 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stale, openId]);
 
+  // every site's own list of pages, for "All pages" (this site's also comes with its records, read above)
+  const siteIds = allowed.map((s) => s.id).join(',');
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(allowed.map((s) => loadBaselineIndex(s.id).then((ix) => [s.id, ix] as const).catch(() => [s.id, [] as BaselineEntry[]] as const))).then((pairs) => {
+      if (!cancelled) setIndexes(Object.fromEntries(pairs));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteIds]);
+
+  // Requests waiting on the other site, for owners: read when a site is opened and whenever "To approve" is
+  // opened. (This site's own come with its list, which is kept up to date.)
+  const lookElsewhere = useCallback(() => {
+    if (access.role !== 'owner') return;
+    const others = allowed.map((s) => s.id).filter((s) => s !== siteNow.current);
+    Promise.all(
+      others.map((s) =>
+        backend
+          .listDocs(s)
+          .then((docs) => docs.filter((d) => d.pendingRev > 0).map((meta) => ({ site: s, meta })))
+          .catch(() => [] as { site: SiteId; meta: DocMeta }[]),
+      ),
+    ).then((lists) => setElsewhere(lists.flat()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, access.role, siteIds]);
+  useEffect(() => {
+    lookElsewhere();
+  }, [lookElsewhere, site]);
+
   const q = filter.trim().toLowerCase();
-  const visible = rows.filter((r) => (showRemoved || !(r.meta && r.meta.deleted)) && (!q || r.title.toLowerCase().includes(q) || r.id.includes(q)));
-  const groups: { kind: Kind; label: string; rows: Row[] }[] =
-    site === 'zh'
-      ? [
-          { kind: 'home', label: 'Homepage and menus', rows: visible.filter((r) => r.kind === 'home' || r.kind === 'site') },
-          { kind: 'page', label: 'Pages', rows: visible.filter((r) => r.kind === 'page') },
-          { kind: 'story', label: 'Stories', rows: visible.filter((r) => r.kind === 'story') },
-        ]
-      : [{ kind: 'hek', label: 'Pages', rows: visible }];
+  const waiting = [
+    ...rows.filter((r) => r.meta && r.meta.pendingRev > 0).map((r) => ({ site, id: r.id, title: placeTitle(r.kind, r.title), by: r.meta ? r.meta.pendingBy : '' })),
+    ...elsewhere.map((e) => ({ site: e.site, id: e.meta.id, title: placeTitle(e.meta.kind, e.meta.title), by: e.meta.pendingBy })),
+  ];
+  const unsentHere = new Set(picker ? unsentIds(user.email, site) : []);
+  const siteName = (id: SiteId) => (allowed.find((s) => s.id === id) || { label: id }).label;
+  const where = current ? (current.kind === 'site' ? (menus ? 'Menus and footer' : VIEW_NAMES[view] || 'Menus and footer') : placeTitle(current.kind, current.title)) : '';
+  const badge = (r: { id: string; meta?: DocMeta | null; isNew?: boolean }) =>
+    r.meta && r.meta.pendingRev > 0 ? (
+      <span className="cms-badge cms-badge--wait">to approve</span>
+    ) : r.meta && r.meta.deleted ? (
+      <span className="cms-badge cms-badge--off">removed</span>
+    ) : unsentHere.has(r.id) ? (
+      <span className="cms-badge">changed</span>
+    ) : r.meta && r.meta.hasDraft ? (
+      <span className="cms-badge">draft</span>
+    ) : r.isNew && !(r.meta && r.meta.publishedRev) ? (
+      <span className="cms-badge">new</span>
+    ) : null;
 
   const ctx = useMemo(
     () => ({ backend, site, me: user.email, role: access.role, solo: !!access.solo, index: rows, media, uploaded, addUploaded: (p: string) => setUploaded((u) => (u.includes(p) ? u : [p, ...u])) }),
@@ -578,25 +693,42 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
     <CmsContext.Provider value={ctx}>
       <div className="cms-top" role="banner">
         <strong className="cms-brand">Site editor</strong>
-        <div className="cms-tabs" role="tablist">
-          {allowed.map((s) => (
-            <button
-              type="button"
-              key={s.id}
-              role="tab"
-              aria-selected={site === s.id}
-              className={`cms-tab${site === s.id ? ' is-active' : ''}`}
-              onClick={() => {
-                if (s.id !== site) leave(() => setSite(s.id));
-              }}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
+        <button type="button" className="cms-btn cms-btn--small" disabled={!trail.length} onClick={back} title="Back to where you were">
+          ← Back
+        </button>
+        <button type="button" className="cms-btn cms-btn--small" onClick={() => go({ site: allowed[0].id, id: HOME[allowed[0].id] })}>
+          Home
+        </button>
+        <button
+          type="button"
+          className={`cms-btn cms-btn--small${picker ? ' is-active' : ''}`}
+          aria-expanded={picker}
+          onClick={() => {
+            setApprovals(false);
+            setPicker(!picker);
+          }}
+        >
+          All pages ▾
+        </button>
+        <span className="cms-where" title={where}>
+          {siteName(site)}
+          {where ? ` › ${where}` : ''}
+        </span>
         <span className="cms-spacer" />
         {access.role === 'owner' && (
           <>
+            <button
+              type="button"
+              className={`cms-btn cms-btn--small${waiting.length ? ' cms-btn--wait' : ''}${approvals ? ' is-active' : ''}`}
+              aria-expanded={approvals}
+              onClick={() => {
+                setPicker(false);
+                if (!approvals) lookElsewhere();
+                setApprovals(!approvals);
+              }}
+            >
+              To approve ({waiting.length})
+            </button>
             <button type="button" className="cms-btn cms-btn--small" onClick={() => setActivity(true)}>
               Activity
             </button>
@@ -609,6 +741,90 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
         <button type="button" className="cms-btn cms-btn--small" onClick={() => leave(() => backend.signOut())}>
           Sign out
         </button>
+        {(picker || approvals) && (
+          <div
+            className="cms-backdrop"
+            onClick={() => {
+              setPicker(false);
+              setApprovals(false);
+            }}
+          />
+        )}
+        {picker && (
+          <div className="cms-drop" role="dialog" aria-label="All pages">
+            <input className="cms-input" autoFocus placeholder="Find a page" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            {allowed.map((s) => {
+              const list: { id: string; kind: Kind; title: string; meta?: DocMeta | null; isNew?: boolean }[] = s.id === site ? rows : indexes[s.id] || [];
+              const shown = list.filter((r) => (showRemoved || !(r.meta && r.meta.deleted)) && (!q || placeTitle(r.kind, r.title).toLowerCase().includes(q) || r.id.includes(q)));
+              const groups: { label: string; rows: typeof shown; add?: 'page' | 'story' }[] =
+                s.id === 'zh'
+                  ? [
+                      { label: 'Main', rows: shown.filter((r) => r.kind === 'home' || r.kind === 'site') },
+                      { label: 'Pages', rows: shown.filter((r) => r.kind === 'page'), add: 'page' },
+                      { label: 'Stories', rows: shown.filter((r) => r.kind === 'story'), add: 'story' },
+                    ]
+                  : [{ label: 'Pages', rows: shown }];
+              return (
+                <div key={s.id} className="cms-drop-site">
+                  <div className="cms-drop-title">{s.label}</div>
+                  {groups.map((g) => (
+                    <div key={g.label} className="cms-nav-group">
+                      <div className="cms-nav-title">
+                        <span>{g.label}</span>
+                        {g.add && s.id === site && (
+                          <button
+                            type="button"
+                            className="cms-btn cms-btn--small"
+                            onClick={() => {
+                              setPicker(false);
+                              setCreating(g.add || null);
+                            }}
+                          >
+                            + New
+                          </button>
+                        )}
+                      </div>
+                      {g.rows
+                        .slice()
+                        .sort((a, b) => placeTitle(a.kind, a.title).localeCompare(placeTitle(b.kind, b.title)))
+                        .map((r) => (
+                          <button
+                            type="button"
+                            key={r.id}
+                            className={`cms-nav-item${s.id === site && (wanted || openId) === r.id ? ' is-active' : ''}`}
+                            title={`${slugOf(r.id)}.html`}
+                            onClick={() => go({ site: s.id, id: r.id, menus: r.kind === 'site' })}
+                          >
+                            <span className="cms-nav-name">{placeTitle(r.kind, r.title)}</span>
+                            {s.id === site ? badge(r) : null}
+                          </button>
+                        ))}
+                      {!g.rows.length && <p className="cms-hint">{loading && s.id === site ? 'Loading…' : 'None'}</p>}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+            <label className="cms-check cms-hint">
+              <input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} /> Show pages taken off the website
+            </label>
+          </div>
+        )}
+        {approvals && (
+          <div className="cms-drop cms-drop--right" role="dialog" aria-label="Waiting for approval">
+            <div className="cms-drop-title">Waiting for approval</div>
+            {waiting.map((w) => (
+              <button type="button" key={`${w.site}:${w.id}`} className="cms-nav-item" onClick={() => go({ site: w.site, id: w.id })}>
+                <span className="cms-nav-name">{w.title}</span>
+                <span className="cms-hint">
+                  {allowed.length > 1 ? `${siteName(w.site)}, ` : ''}
+                  {w.by === user.email ? 'you' : w.by}
+                </span>
+              </button>
+            ))}
+            {!waiting.length && <p className="cms-hint">Nothing is waiting.</p>}
+          </div>
+        )}
       </div>
       {backend.mode === 'demo' && (
         <div className="cms-banner">
@@ -632,61 +848,26 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
         </div>
       )}
       <div className="cms-body">
-        <div className="cms-nav" role="navigation" aria-label="Documents">
-          <input className="cms-input" placeholder="Search" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          {loading && <p className="cms-hint">Loading…</p>}
-          {error && <p className="cms-error">{error}</p>}
-          {groups.map((g) => (
-            <div key={g.label} className="cms-nav-group">
-              <div className="cms-nav-title">
-                <span>{g.label}</span>
-                {site === 'zh' && (g.kind === 'page' || g.kind === 'story') && (
-                  <button type="button" className="cms-btn cms-btn--small" onClick={() => setCreating(g.kind as 'page' | 'story')}>
-                    + New
-                  </button>
-                )}
-              </div>
-              {g.rows
-                .slice()
-                .sort((a, b) => a.title.localeCompare(b.title))
-                .map((r) => (
-                  <button type="button" key={r.id} className={`cms-nav-item${(wanted || openId) === r.id ? ' is-active' : ''}`} onClick={() => openDoc(r.id)} title={`${slugOf(r.id)}.html`}>
-                    <span className="cms-nav-name">{r.kind === 'home' || r.kind === 'site' ? (KINDS as any)[r.kind].label : r.title}</span>
-                    {r.meta && r.meta.pendingRev > 0 ? (
-                      <span className="cms-badge cms-badge--wait">to approve</span>
-                    ) : r.meta && r.meta.deleted ? (
-                      <span className="cms-badge cms-badge--off">removed</span>
-                    ) : r.meta && r.meta.hasDraft ? (
-                      <span className="cms-badge">draft</span>
-                    ) : r.isNew && !(r.meta && r.meta.publishedRev) ? (
-                      <span className="cms-badge">new</span>
-                    ) : null}
-                  </button>
-                ))}
-            </div>
-          ))}
-          <label className="cms-check cms-hint">
-            <input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} /> Show removed
-          </label>
-        </div>
         <div className="cms-main" role="main">
-          {!current && !loading && (
-            <div className="cms-welcome">
-              <h1>Choose something to edit</h1>
-              <p>
-                Pick a page on the left; it opens as it looks on the website, and you click anything on it to change it. <strong>Save draft</strong> keeps your work without changing the website. <strong>Send for approval</strong> asks another owner to check it; once they approve, it
-                appears on the website within a few minutes.
-              </p>
-              <p className="cms-hint">Every published version is kept, so anything can be brought back from History.</p>
-            </div>
-          )}
+          {loading && !current && <p className="cms-hint cms-pad">Opening…</p>}
+          {error && <p className="cms-error cms-pad">{error}</p>}
           {current && stale && (!changedByMe || mineElsewhere) && (
             <div className="cms-banner" role="status">
-              {changer} changed this after it was opened here, so what is shown is not the latest version and cannot be saved over it. Copy anything you still need, then{' '}
-              <button type="button" className="cms-link" onClick={reopen}>
-                show the latest version
-              </button>
-              .
+              {openEditor.current.dirty ? (
+                <>
+                  {changer} changed this after it was opened here. Your changes are kept on this computer, and sending them will replace that change (to see it instead, discard yours).{' '}
+                  <button type="button" className="cms-link" onClick={reopen}>
+                    Reload, keeping my changes
+                  </button>
+                </>
+              ) : (
+                <>
+                  {changer} changed this after it was opened here, so what is shown is not the latest version.{' '}
+                  <button type="button" className="cms-link" onClick={reopen}>
+                    Show the latest version
+                  </button>
+                </>
+              )}
             </div>
           )}
           {current && !stale && note && (
@@ -700,9 +881,20 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
               fallback={(message) => <Recovery entry={current} meta={current.meta} message={`Something in it stopped the editor from drawing it (${message}).`} onSaved={saved} onStale={refused} onReopen={reopen} />}
             >
               {current.kind === 'hek' ? (
-                <HekEditor entry={current} meta={current.meta} onSaved={saved} onDirty={report} onStale={refused} onReopen={reopen} />
+                <HekEditor entry={current} meta={current.meta} onSaved={saved} onOpen={openLinked} onDirty={report} onStale={refused} onReopen={reopen} />
               ) : (
-                <DocEditor entry={current} meta={current.meta} isNew={current.isNew} onSaved={saved} onOpen={openLinked} onDirty={report} onStale={refused} onReopen={reopen} />
+                <DocEditor
+                  entry={current}
+                  meta={current.meta}
+                  isNew={current.isNew}
+                  initialView={view || undefined}
+                  menus={menus}
+                  onSaved={saved}
+                  onOpen={openLinked}
+                  onDirty={report}
+                  onStale={refused}
+                  onReopen={reopen}
+                />
               )}
             </Fence>
           )}
@@ -713,13 +905,11 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
           kind={creating}
           taken={rows.map((r) => r.id)}
           onClose={() => setCreating(null)}
-          onCreate={(entry) =>
-            leave(() => {
-              setCreated((c) => [...c, entry]);
-              setCreating(null);
-              fetchAndShow(entry.id);
-            })
-          }
+          onCreate={(entry) => {
+            setCreated((c) => [...c, entry]);
+            setCreating(null);
+            go({ id: entry.id });
+          }}
         />
       )}
       {people && <People backend={backend} me={user.email} onClose={() => setPeople(false)} />}
@@ -969,7 +1159,7 @@ export default function AdminApp() {
         const open = openEditor.current;
         if (open.dirty) {
           const kept = open.save ? await open.save().catch(() => false) : false;
-          said += kept ? ' Your unsaved changes were saved as a draft first.' : ' Your unsaved changes could not be saved as a draft first, and are lost.';
+          said += kept ? ' Your changes are kept on this computer, ready when you sign in again.' : ' Your latest changes could not be kept on this computer, and are lost.';
         }
         setNotice(said);
         await backend.signOut();

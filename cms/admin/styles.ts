@@ -29,7 +29,14 @@ export const css = `
 .cms-pad { padding:24px; }
 .cms-caret { display:inline-block; width:14px; color:var(--c-soft); }
 
-.cms-top { display:flex; align-items:center; gap:12px; padding:8px 16px; background:var(--c-card); border-bottom:1px solid var(--c-line); flex:none; }
+.cms-top { position:relative; display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; padding:8px 16px; background:var(--c-card); border-bottom:1px solid var(--c-line); flex:none; }
+.cms-where { color:var(--c-soft); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; max-width:40vw; }
+.cms-backdrop { position:fixed; inset:0; z-index:40; }
+.cms-drop { position:absolute; top:calc(100% + 4px); left:16px; z-index:50; width:400px; max-width:calc(100vw - 32px); max-height:75vh; overflow-y:auto; overflow-x:hidden; padding:12px; background:var(--c-card); border:1px solid var(--c-line); border-radius:10px; box-shadow:0 12px 40px rgba(0,0,0,.18); }
+.cms-drop--right { left:auto; right:16px; }
+.cms-drop-site + .cms-drop-site { margin-top:14px; padding-top:12px; border-top:1px solid var(--c-line); }
+.cms-drop-title { font-weight:700; font-size:14px; margin:2px 0 4px; }
+.cms-btn--wait { background:#fff4dc; border-color:#e2b65a; }
 .cms-brand { font-size:15px; }
 .cms-tabs { display:flex; gap:4px; }
 .cms-tab { border:0; background:transparent; padding:8px 12px; border-radius:6px; color:var(--c-soft); font-weight:600; }
@@ -244,4 +251,7 @@ html.cms-frame .cms-rich--page { margin:0; }
 .cms-pop-body { padding:12px; display:flex; flex-direction:column; gap:4px; }
 .cms-pop-body .cms-field { margin-bottom:10px; }
 .cms-pop-foot { padding:8px 12px; border-top:1px solid var(--c-line); display:flex; flex-direction:column; gap:6px; background:#fafaf7; border-radius:0 0 10px 10px; }
+/* the cog that opens the menus and footer for editing (clicking the menus themselves goes to their pages) */
+html.cms-frame .cms-gear { position:fixed; top:calc(var(--cms-top, 0px) + 10px); right:14px; z-index:2147482000; padding:8px 14px; border-radius:999px; border:1px solid var(--c-line); background:#fff; color:var(--c-ink); font:600 13px/1 Inter,system-ui,sans-serif; box-shadow:0 4px 14px rgba(0,0,0,.18); cursor:pointer; }
+html.cms-frame .cms-gear:hover { background:var(--c-ok-bg); color:var(--c-accent); }
 `;

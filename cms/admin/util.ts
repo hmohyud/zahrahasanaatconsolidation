@@ -269,3 +269,28 @@ export function reportActivity(target: Pick<Window, 'addEventListener' | 'remove
   events.forEach((name) => target.addEventListener(name, seen, { passive: true, capture: true }));
   return () => events.forEach((name) => target.removeEventListener(name, seen, { capture: true }));
 }
+
+/**
+ * Where a link takes the editor, from a page of either site: a page or story,
+ * the homepage, one of the site's listing pages, or a Humrahe Khair page.
+ * Relative links stay on the site they are on. Null for anywhere else.
+ */
+export function destination(href: string | null, from: SiteId = 'zh'): { site: SiteId; docId: string; view?: string } | null {
+  if (!href) return null;
+  const h = href.trim();
+  if (!h || h.startsWith('#')) return null;
+  const hek = /^https?:[/][/]humrahekhair[.]zahrahasanaat[.]org(?:[/](?:([a-z0-9-]+)[.]html)?)?(?:[?#].*)?$/i.exec(h);
+  if (hek) return { site: 'hek', docId: hek[1] && hek[1].toLowerCase() === 'atlas' ? 'page.atlas' : 'page.index' };
+  const local = h.replace(/^https?:[/][/](www[.])?zahrahasanaat[.]org(?=[/?#]|$)/i, '').replace(/^https?:[/][/]hmohyud[.]github[.]io[/]zahrahasanaatconsolidation(?=[/?#]|$)/i, '');
+  const site: SiteId = local !== h ? 'zh' : from;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(local) || local.startsWith('//')) return null; // another website, mail, phone
+  if (local === '' || local === '/' || local === './') return site === 'zh' ? { site, docId: 'settings.home' } : { site, docId: 'page.index' };
+  const m = /^(?:[.]?[/])?([a-z0-9-]+)[.]html(?:[?#].*)?$/.exec(local);
+  if (!m) return null;
+  const slug = m[1];
+  if (site === 'hek') return slug === 'index' || slug === 'atlas' ? { site, docId: `page.${slug}` } : null;
+  if (slug === 'index') return { site, docId: 'settings.home' };
+  if (slug === 'stories' || slug === 'sitemap' || slug === 'search') return { site, docId: 'settings.site', view: slug };
+  if (slug === '404') return { site, docId: 'settings.site', view: 'notfound' };
+  return { site, docId: slug.startsWith('story-') ? `story.${slug}` : `page.${slug}` };
+}

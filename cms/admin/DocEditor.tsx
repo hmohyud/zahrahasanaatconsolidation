@@ -4,14 +4,18 @@
  * it is sound, marks it for the website; the publish step picks it up from there.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConflictError, DocMeta, HistoryEntry, Kind } from '../backend/types';
+import { ConflictError, DocMeta, HistoryEntry, Kind, SiteId } from '../backend/types';
 import { KINDS } from '../shared/schema.mjs';
 import { describeDoc, diffLines, summariseDiff } from '../shared/describe.mjs';
 import { validateDoc } from '../shared/validate.mjs';
 import { applyChange, changeProblem } from '../shared/tagging.mjs';
 import { readBackProblems, render } from '../shared/format';
 import { Dialog, FieldForm, MediaPicker, useCms } from './FieldForm';
+import { dropUnsent, keepUnsent, readUnsent } from './local';
 import { BaselineEntry, checkUploads, loadBaselineIfAny, pendingMedia, previewOrigin, resolveMedia, timeAgo, tooDeep } from './util';
+
+/** Where a link or the cog asks the editor to go: another document, perhaps on the other site, in a given view. */
+export type OpenHow = { site?: SiteId; view?: string; menus?: boolean };
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
@@ -340,6 +344,7 @@ function PageFrame({
   locked,
   frozen,
   view,
+  menus,
   phone,
   shared,
   onChange,
@@ -352,10 +357,11 @@ function PageFrame({
   locked: boolean; // nothing can be changed: changes the page sends are refused
   frozen: boolean; // the page is asked not to take changes for a moment, but any that still arrive are kept
   view: string;
+  menus: boolean; // opened with the cog: the menus and footer are what is being edited
   phone: boolean;
   shared: { site: any | null; home: any | null };
   onChange: (next: any) => void;
-  onOpen: (docId: string) => void;
+  onOpen: (docId: string, how?: OpenHow) => void;
 }) {
   const { index, media, uploaded } = useCms();
   const origin = useMemo(() => previewOrigin(), []);
@@ -399,7 +405,11 @@ function PageFrame({
       } else if (m.type === 'pick' && Number.isInteger(m.id)) {
         setPicking(m.id);
       } else if (m.type === 'open' && typeof m.docId === 'string') {
-        onOpen(m.docId);
+        onOpen(m.docId, {
+          site: m.site === 'zh' || m.site === 'hek' ? m.site : undefined,
+          view: typeof m.view === 'string' ? m.view : undefined,
+          menus: m.menus === true,
+        });
       }
     };
     window.addEventListener('message', onMessage);
@@ -408,8 +418,8 @@ function PageFrame({
 
   useEffect(() => {
     if (!ready) return;
-    send({ type: 'doc', kind, docId, data, formKey, locked: locked || frozen, view, ack: ack.current, site: shared.site, home: shared.home, index, media, uploaded, pending: pendingMedia() });
-  }, [ready, send, kind, docId, data, formKey, locked, frozen, view, shared, index, media, uploaded, tick]);
+    send({ type: 'doc', kind, docId, data, formKey, locked: locked || frozen, view, menus, ack: ack.current, site: shared.site, home: shared.home, index, media, uploaded, pending: pendingMedia() });
+  }, [ready, send, kind, docId, data, formKey, locked, frozen, view, menus, shared, index, media, uploaded, tick]);
 
   if (!origin) return <p className="cms-preview-note cms-pad">The page view is not set up for this copy of the editor (see CMS-SETUP.md).</p>;
   return (
@@ -537,6 +547,8 @@ export default function DocEditor({
   entry,
   meta,
   isNew,
+  initialView,
+  menus,
   onSaved,
   onOpen,
   onDirty,
@@ -546,8 +558,12 @@ export default function DocEditor({
   entry: BaselineEntry;
   meta: DocMeta | null;
   isNew: boolean;
+  /** For the menus and footer: which of the site's pages to show them on. */
+  initialView?: string;
+  /** Opened with the cog: the menus and footer are what is being edited, so clicking them selects them. */
+  menus?: boolean;
   onSaved: (meta: DocMeta) => void;
-  onOpen: (docId: string) => void;
+  onOpen: (docId: string, how?: OpenHow) => void;
   /** Told whether there are unsaved changes, with a way to save them as a draft (true when that worked). */
   onDirty: (dirty: boolean, saveDraft?: () => Promise<boolean>) => void;
   /** Told when a change was refused because someone else changed the document first. */
@@ -555,7 +571,7 @@ export default function DocEditor({
   /** Opens this document afresh, from its newest record. */
   onReopen: () => void;
 }) {
-  const { backend, site } = useCms();
+  const { backend, site, me, solo } = useCms();
   const kind = entry.kind;
   const def = (KINDS as any)[kind];
   const [data, setData] = useState<any>(null);
@@ -570,13 +586,15 @@ export default function DocEditor({
   const [settings, setSettings] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [phone, setPhone] = useState(false);
-  const [view, setView] = useState('home');
+  const [view, setView] = useState(initialView || 'home');
   const [shared, setShared] = useState<{ site: any | null; home: any | null }>({ site: null, home: null });
   const [state, setState] = useState<DocMeta | null>(meta);
   // every change made here is counted, so an action can tell whether anything was changed while it was on its way
   const edits = useRef(0);
   const dataNow = useRef<any>(null);
   dataNow.current = data;
+  // the version of the record that the changes kept on this computer were made from
+  const fromRev = useRef(meta ? meta.rev : 0);
 
   const waiting = !!(state && state.pendingRev > 0);
 
@@ -634,15 +652,27 @@ export default function DocEditor({
         if (m && m.publishedRev > 0) throw new Error('What the website has for this could not be loaded, so it is not opened: an empty page here could replace the real one.');
         d = blank(kind, entry.title);
       }
+      // changes not sent yet are kept on this computer and shown in place of what is stored (never over a waiting request)
+      let local = false;
+      fromRev.current = m ? m.rev : 0;
+      if (!asked) {
+        const u = readUnsent(me, site, entry.id);
+        if (u && !cannotShow(kind, u.data, false)) {
+          d = u.data;
+          local = true;
+          fromRev.current = u.from;
+          if (m && u.from !== m.rev) setNotice('This page has been changed since you started your changes here. Check them before sending: sending them replaces that change.');
+        } else if (u) dropUnsent(me, site, entry.id);
+      }
       const problem = cannotShow(kind, d, asked);
       if (problem) throw new Error(problem);
       await resolveMedia(backend, site, d);
       setData(d);
       setFormKey((k) => k + 1);
-      setDirty(false);
+      setDirty(local);
       setLoadError('');
     },
-    [backend, site, entry.id, entry.title, built, kind],
+    [backend, site, me, entry.id, entry.title, built, kind],
   );
   /** Loads the document again after its record changed. If that fails, the recovery view takes over. */
   const reload = (m: DocMeta | null) => open(m).catch((e: any) => setLoadError(e?.message || 'This document could not be opened.'));
@@ -665,19 +695,47 @@ export default function DocEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site, entry.id]);
 
+  // Changes are kept on this computer as they are made (a moment after the last one), and at once when the
+  // document is closed or the tab is hidden, so nothing is lost by moving away and nobody is asked first.
+  const keepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirtyNow = useRef(false);
+  dirtyNow.current = dirty;
+  const keepNow = useCallback((): boolean => {
+    if (keepTimer.current) {
+      clearTimeout(keepTimer.current);
+      keepTimer.current = null;
+    }
+    if (!dirtyNow.current || !dataNow.current) return true;
+    const ok = keepUnsent(me, site, entry.id, dataNow.current, fromRev.current);
+    if (!ok) setErrors(['Your changes could not be kept on this computer (its storage is full or switched off). Send them for approval before you leave this page.']);
+    return ok;
+  }, [me, site, entry.id]);
+  const keepSoon = useCallback(() => {
+    if (keepTimer.current) clearTimeout(keepTimer.current);
+    keepTimer.current = setTimeout(keepNow, 400);
+  }, [keepNow]);
   useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') keepNow();
     };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+    window.addEventListener('pagehide', keepNow);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('pagehide', keepNow);
+      document.removeEventListener('visibilitychange', hidden);
+      keepNow(); // closed, for another page: its changes are kept too
+    };
+  }, [keepNow]);
+  /** Forgets the changes kept on this computer: they were sent, or thrown away. */
+  const forget = () => {
+    if (keepTimer.current) clearTimeout(keepTimer.current);
+    keepTimer.current = null;
+    dirtyNow.current = false;
+    dropUnsent(me, site, entry.id);
+  };
 
   // The workspace is kept told, because it is the one place every way out of
-  // this document passes through (another document, the other site, New, Sign
-  // out), and it saves unsaved work before an idle sign-out.
+  // this document passes through, and it keeps unsent work before an idle sign-out.
   const saveNow = useRef<() => Promise<boolean>>(async () => false);
   useEffect(() => {
     onDirty(dirty, () => saveNow.current());
@@ -690,12 +748,18 @@ export default function DocEditor({
     [],
   );
 
-  const change = useCallback((next: any) => {
-    edits.current += 1;
-    setData(next);
-    setDirty(true);
-    setNotice('');
-  }, []);
+  const change = useCallback(
+    (next: any) => {
+      edits.current += 1;
+      dataNow.current = next;
+      dirtyNow.current = true;
+      setData(next);
+      setDirty(true);
+      setNotice('');
+      keepSoon();
+    },
+    [keepSoon],
+  );
 
   const ref = () => ({ id: entry.id, kind, title: titleOf(kind, data, entry.title) });
 
@@ -715,7 +779,7 @@ export default function DocEditor({
       return next;
     } catch (e: any) {
       if (e instanceof ConflictError) {
-        setErrors(['Someone else has changed this since you opened it. Copy anything you need, then reopen it from the list to get the latest version.']);
+        setErrors(['Someone else changed this page after you opened it. Your changes are kept: use "Reload, keeping my changes" above the page, check them, then send them again.']);
         onStale(); // the list is read again, so that reopening really does bring the latest version
       } else {
         setErrors([e?.message || 'That did not work. Check your connection and try again.']);
@@ -726,8 +790,7 @@ export default function DocEditor({
     }
   }
 
-  const saveDraft = () => run('save', () => backend.saveDraft(site, ref(), data, rev), 'Draft saved. It is not on the website yet.');
-  saveNow.current = async () => !busy && !!(await saveDraft());
+  saveNow.current = async () => keepNow();
   const ask = () => {
     // the publish step makes these same checks, but it can only tell a log; here the person who can fix it is told
     const found = wouldBeRefused(kind, data);
@@ -737,7 +800,8 @@ export default function DocEditor({
       return;
     }
     const sent = data;
-    return run('ask', () => backend.request(site, ref(), 'publish', sent, rev), 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => {
+    return run('ask', () => backend.request(site, ref(), 'publish', sent, rev), solo ? 'Sent. You can approve it yourself (testing mode).' : 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => {
+      if (m) forget(); // what was kept here is now the request
       // What is waiting is exactly what was sent. If something was still changed while it was on its way, the
       // page goes back to what was sent, and says so, rather than showing words that are not in the request.
       if (m && dataNow.current !== sent) {
@@ -767,8 +831,12 @@ export default function DocEditor({
   };
   const sendBack = () => run('back', () => backend.sendBack(site, ref(), rev), 'It is a draft again and can be edited.').then((m) => m && reload(m));
   const discard = () => {
-    if (!window.confirm('Throw away the unpublished changes to this document?')) return;
-    return run('discard', () => backend.discardDraft(site, ref(), rev), 'Unpublished changes thrown away.').then((m) => m && reload(m));
+    if (!window.confirm('Throw away your changes to this page? The website keeps what it has now.')) return;
+    forget();
+    // a draft an earlier version of the editor saved to the database goes too
+    if (state && state.hasDraft) return run('discard', () => backend.discardDraft(site, ref(), rev), 'Your changes were thrown away.').then((m) => m && reload(m));
+    setNotice('Your changes were thrown away.');
+    return reload(state);
   };
   const askToRemove = () => {
     if (!window.confirm(`Ask to take "${titleOf(kind, data, entry.title)}" off the website? Another owner has to approve it, and it can be put back later.`)) return;
@@ -792,13 +860,13 @@ export default function DocEditor({
     : removed
       ? 'Removed from the website'
       : dirty
-        ? 'Unsaved changes'
+        ? 'Changes kept on this computer, not sent yet'
         : state && state.hasDraft
-          ? `Draft saved ${timeAgo(state.at)}, not published`
+          ? `Draft saved ${timeAgo(state.at)}, not sent yet`
           : state && state.publishedRev > 0
             ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? `, approved by ${state.publishedBy}` : ''}`
             : isNew
-              ? 'New, not saved yet'
+              ? 'New: make a change, then send it for approval'
               : 'As on the website';
   // the text of a page is edited on the page itself, so it is left out of the full list
   const settingsFields = def.fields.filter((f: any) => f.type !== 'richtext');
@@ -815,15 +883,12 @@ export default function DocEditor({
             <ReviewBar meta={state} kind={kind} busy={!!busy} loadWaiting={() => Promise.resolve(data)} loadCurrent={current} onApprove={approve} onSendBack={sendBack} />
           ) : (
             <div className="cms-row">
-              <button type="button" className="cms-btn" disabled={!!busy || !dirty} onClick={saveDraft}>
-                {busy === 'save' ? 'Saving…' : 'Save draft'}
-              </button>
               <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || removed || (!dirty && !(state && state.hasDraft))} onClick={ask}>
                 {busy === 'ask' ? 'Sending…' : 'Send for approval'}
               </button>
-              {state && state.hasDraft && !dirty && (
+              {(dirty || (state && state.hasDraft)) && (
                 <button type="button" className="cms-btn cms-btn--quiet" disabled={!!busy} onClick={discard}>
-                  Discard draft
+                  Discard changes
                 </button>
               )}
               {onPage &&
@@ -863,7 +928,11 @@ export default function DocEditor({
             <button type="button" className="cms-btn cms-btn--small" onClick={() => setShowHistory(true)}>
               History
             </button>
-            {!waiting && !previewing && <span className="cms-hint">Click anything on the page to change it. Hover over the menu to reach the dropdowns.</span>}
+            {!waiting && !previewing && (
+              <span className="cms-hint">
+                {menus ? 'Click a menu or footer item to change it. Back returns to the page you were on.' : 'Click any text or picture to change it. Click a menu tab or link to go to that page; ⚙ Menus changes the menus.'}
+              </span>
+            )}
           </div>
           {notice && <p className="cms-notice">{notice}</p>}
           {errors.length > 0 && (
@@ -885,6 +954,7 @@ export default function DocEditor({
           locked={waiting || previewing}
           frozen={frozen}
           view={view}
+          menus={!!menus}
           phone={phone}
           shared={shared}
           onChange={change}
@@ -915,12 +985,15 @@ export default function DocEditor({
           onRestore={async (old) => {
             if (waiting) return;
             // the older version takes the place of what is on screen: not over unsaved work without asking
-            if (dirty && !window.confirm('Replace your unsaved changes with this older version?')) return;
+            if (dirty && !window.confirm('Replace your changes with this older version?')) return;
             await resolveMedia(backend, site, old);
             edits.current += 1;
+            dataNow.current = old;
+            dirtyNow.current = true;
             setData(old);
             setFormKey((k) => k + 1);
             setDirty(true);
+            keepSoon();
             setShowHistory(false);
             setNotice('That version is loaded as a draft. Send it for approval to put it on the website.');
           }}

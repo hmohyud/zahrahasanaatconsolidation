@@ -22,9 +22,10 @@ import { describeDoc, setHekPage } from '../shared/describe.mjs';
 import { HEK_BASE, HEK_KEY } from '../shared/schema.mjs';
 import { urlProblem } from '../shared/urls.mjs';
 import { validateDoc } from '../shared/validate.mjs';
-import { History, Recovery, ReviewBar } from './DocEditor';
+import { History, OpenHow, Recovery, ReviewBar } from './DocEditor';
+import { dropUnsent, keepUnsent, readUnsent } from './local';
 import { Dialog, FieldForm, useCms } from './FieldForm';
-import { BaselineEntry, IMAGE_ACCEPT, MediaEntry, loadBaseline, prepareImage, previewOrigin, timeAgo, tooDeep } from './util';
+import { BaselineEntry, IMAGE_ACCEPT, MediaEntry, destination, loadBaseline, prepareImage, previewOrigin, timeAgo, tooDeep } from './util';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 const FILES: Record<string, string> = { 'page.index': 'index.html', 'page.atlas': 'atlas.html' };
@@ -254,6 +255,7 @@ export default function HekEditor({
   entry,
   meta,
   onSaved,
+  onOpen,
   onDirty,
   onStale,
   onReopen,
@@ -261,6 +263,8 @@ export default function HekEditor({
   entry: BaselineEntry;
   meta: DocMeta | null;
   onSaved: (meta: DocMeta) => void;
+  /** Goes to another page (from a link's "Go to this page"). */
+  onOpen?: (docId: string, how?: OpenHow) => void;
   /** Told whether there are unsaved changes, with a way to save them as a draft (true when that worked). */
   onDirty?: (dirty: boolean, saveDraft?: () => Promise<boolean>) => void;
   /** Told when a change was refused because someone else changed the page first. */
@@ -268,7 +272,7 @@ export default function HekEditor({
   /** Opens this page afresh, from its newest record. */
   onReopen?: () => void;
 }) {
-  const { backend, site } = useCms();
+  const { backend, site, me, solo } = useCms();
   const origin = useMemo(() => previewOrigin(), []);
   const frame = useRef<HTMLIFrameElement>(null);
   const [page, setPage] = useState<Page | null>(null);
@@ -303,6 +307,8 @@ export default function HekEditor({
   const [frameKey, setFrameKey] = useState(0);
   // every change made here is counted, so an action can tell whether anything was changed while it was on its way
   const edits = useRef(0);
+  // the version of the record that the changes kept on this computer were made from
+  const fromRev = useRef(meta ? meta.rev : 0);
   const file = FILES[entry.id];
   const waiting = !!(state && state.pendingRev > 0);
   // while a request, an approval or a discard is on its way nothing is taken either (saving a draft does not stop the typing)
@@ -385,6 +391,17 @@ export default function HekEditor({
         what = 'published';
       }
       if (!d) d = {};
+      // changes not sent yet are kept on this computer and shown in place of what is stored (never over a waiting request)
+      let local = false;
+      fromRev.current = m ? m.rev : 0;
+      if (!asked) {
+        const u = readUnsent(me, site, entry.id);
+        if (u && !tooDeep(u.data)) {
+          d = u.data;
+          local = true;
+          fromRev.current = u.from;
+        } else if (u) dropUnsent(me, site, entry.id);
+      }
       const found = storedProblems(d);
       // A request passed the full check when it was sent, so one that fails now did not come from the editor
       // and is not drawn. A draft may be unfinished: it only has to be a set of changes of a sane shape.
@@ -397,7 +414,7 @@ export default function HekEditor({
       const waitingNow = !!(m && m.pendingRev > 0);
       // made on an earlier copy of the page: shown on the page as it is now, and it has to be sent again
       const moved = count(d) > 0 && d.base !== built.base && !waitingNow;
-      setDirty(moved);
+      setDirty(moved || local);
       if (moved) {
         edits.current += 1;
         setNotice(
@@ -405,7 +422,7 @@ export default function HekEditor({
         );
       }
     },
-    [backend, site, entry.id, load],
+    [backend, site, me, entry.id, load],
   );
   /**
    * Loads the page again after its record changed, from what is stored. Nothing
@@ -441,14 +458,59 @@ export default function HekEditor({
     return () => setHekPage(null);
   }, [page]);
 
-  const update = useCallback((next: Changes) => {
-    if (lockedRef.current) return; // nothing is edited while a change waits for approval
-    edits.current += 1;
-    changesRef.current = next;
-    setChanges(next);
-    setDirty(true);
-    setNotice('');
-  }, []);
+  // Changes are kept on this computer as they are made (a moment after the last one), and at once when the
+  // page is closed or the tab is hidden, so nothing is lost by moving away and nobody is asked first.
+  const keepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirtyNow = useRef(false);
+  dirtyNow.current = dirty;
+  const keepNow = useCallback((): boolean => {
+    if (keepTimer.current) {
+      clearTimeout(keepTimer.current);
+      keepTimer.current = null;
+    }
+    const built = pageRef.current;
+    if (!dirtyNow.current || !built) return true;
+    const ok = keepUnsent(me, site, entry.id, toStore(changesRef.current, built), fromRev.current);
+    if (!ok) setErrors(['Your changes could not be kept on this computer (its storage is full or switched off). Send them for approval before you leave this page.']);
+    return ok;
+  }, [me, site, entry.id]);
+  const keepSoon = useCallback(() => {
+    if (keepTimer.current) clearTimeout(keepTimer.current);
+    keepTimer.current = setTimeout(keepNow, 400);
+  }, [keepNow]);
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') keepNow();
+    };
+    window.addEventListener('pagehide', keepNow);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('pagehide', keepNow);
+      document.removeEventListener('visibilitychange', hidden);
+      keepNow(); // closed, for another page: its changes are kept too
+    };
+  }, [keepNow]);
+  /** Forgets the changes kept on this computer: they were sent, or thrown away. */
+  const forget = () => {
+    if (keepTimer.current) clearTimeout(keepTimer.current);
+    keepTimer.current = null;
+    dirtyNow.current = false;
+    dropUnsent(me, site, entry.id);
+  };
+
+  const update = useCallback(
+    (next: Changes) => {
+      if (lockedRef.current) return; // nothing is edited while a change waits for approval
+      edits.current += 1;
+      changesRef.current = next;
+      dirtyNow.current = true;
+      setChanges(next);
+      setDirty(true);
+      setNotice('');
+      keepSoon();
+    },
+    [keepSoon],
+  );
 
   /** Notes whether the page now shows the stored value of one change. */
   const noteShown = useCallback((key: string, how: 'ok' | 'missing' | 'refused') => {
@@ -498,18 +560,8 @@ export default function HekEditor({
     return () => window.removeEventListener('message', onMessage);
   }, [origin, post, update, noteShown]);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-
-  // The workspace is kept told (when it asks to be), so that leaving the page asks first and an idle
-  // sign-out can save unsaved work as a draft.
+  // The workspace is kept told (when it asks to be), so that it knows about unsent changes and an idle
+  // sign-out keeps them first.
   const saveNow = useRef<() => Promise<boolean>>(async () => false);
   saveNow.current = async () => false; // until the page is open and drawn (set further down)
   useEffect(() => {
@@ -543,7 +595,7 @@ export default function HekEditor({
       return next;
     } catch (e: any) {
       if (e instanceof ConflictError) {
-        setErrors(['Someone else has changed this page since you opened it. Reopen it from the list to get the latest version.']);
+        setErrors(['Someone else changed this page after you opened it. Your changes are kept: use "Reload, keeping my changes" above the page, check them, then send them again.']);
         if (onStale) onStale();
       } else {
         setErrors([e?.message || 'That did not work. Check your connection and try again.']);
@@ -576,12 +628,7 @@ export default function HekEditor({
   }
   if (!changes || !page) return <p className="cms-hint cms-pad">Opening…</p>;
 
-  const saveDraft = () =>
-    run('save', () => backend.saveDraft(site, ref(), toStore(changesRef.current, page), rev), 'Draft saved. It is not on the website yet.').then((m) => {
-      if (m) setStoredBase(page.base);
-      return m;
-    });
-  saveNow.current = async () => !busy && !!(await saveDraft());
+  saveNow.current = async () => keepNow();
   const publish = () => {
     // what is sent is the change set as it stands, with the copy of the page it was made on
     const sent = toStore(changesRef.current, page);
@@ -592,7 +639,11 @@ export default function HekEditor({
       return;
     }
     // afterwards the screen shows the stored request itself, not what happened to be on it
-    return run('publish', () => backend.request(site, ref(), 'publish', sent, rev), 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => m && reload(m));
+    return run('publish', () => backend.request(site, ref(), 'publish', sent, rev), solo ? 'Sent. You can approve it yourself (testing mode).' : 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => {
+      if (!m) return;
+      forget(); // what was kept here is now the request
+      return reload(m);
+    });
   };
   const approve = () => {
     // decided on the request as it is stored and as the page showed it: never on anything typed here
@@ -608,8 +659,12 @@ export default function HekEditor({
   };
   const sendBack = () => run('back', () => backend.sendBack(site, ref(), rev), 'It is a draft again and can be edited.').then((m) => m && reload(m));
   const discard = () => {
-    if (!window.confirm('Throw away the unpublished changes to this page?')) return;
-    return run('discard', () => backend.discardDraft(site, ref(), rev), 'Unpublished changes thrown away.').then((m) => m && reload(m));
+    if (!window.confirm('Throw away your changes to this page? The website keeps what it has now.')) return;
+    forget();
+    // a draft an earlier version of the editor saved to the database goes too
+    if (state && state.hasDraft) return run('discard', () => backend.discardDraft(site, ref(), rev), 'Your changes were thrown away.').then((m) => m && reload(m));
+    setNotice('Your changes were thrown away.');
+    return reload(state);
   };
   /** Takes out every change the page does not show, and starts the page again from what is left. */
   const takeOut = async () => {
@@ -617,8 +672,10 @@ export default function HekEditor({
     const left = without(changesRef.current, notShown(shownRef.current));
     edits.current += 1;
     await load({ ...left, base: storedBase });
+    dirtyNow.current = true;
     setDirty(true);
     setNotice('');
+    keepSoon();
   };
 
   const locked = waiting || frozen;
@@ -634,9 +691,9 @@ export default function HekEditor({
   const status = waiting
     ? 'Waiting for approval'
     : dirty
-      ? 'Unsaved changes'
+      ? 'Changes kept on this computer, not sent yet'
       : state && state.hasDraft
-        ? `Draft saved ${timeAgo(state.at)}, not published`
+        ? `Draft saved ${timeAgo(state.at)}, not sent yet`
         : state && state.publishedRev > 0
           ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? `, approved by ${state.publishedBy}` : ''}`
           : 'As on the website';
@@ -653,15 +710,12 @@ export default function HekEditor({
           <ReviewBar meta={state} kind="hek" busy={!!busy} {...reviewSources(backend, site, entry.id, state.publishedRev)} onApprove={approve} onSendBack={sendBack} />
         ) : (
           <div className="cms-row">
-            <button type="button" className="cms-btn" disabled={!!busy || !dirty} onClick={saveDraft}>
-              {busy === 'save' ? 'Saving…' : 'Save draft'}
-            </button>
             <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || (!dirty && !(state && state.hasDraft))} onClick={publish}>
               {busy === 'publish' ? 'Sending…' : 'Send for approval'}
             </button>
-            {state && state.hasDraft && !dirty && (
+            {(dirty || (state && state.hasDraft)) && (
               <button type="button" className="cms-btn cms-btn--quiet" disabled={!!busy} onClick={discard}>
-                Discard draft
+                Discard changes
               </button>
             )}
             <button type="button" className="cms-btn cms-btn--quiet" onClick={() => setShowHistory(true)}>
@@ -729,6 +783,18 @@ export default function HekEditor({
               <p>
                 <strong>Link:</strong> {(piece && piece.label) || '(no text)'}
               </p>
+              {onOpen && destination(linkNow, 'hek') && (
+                <button
+                  type="button"
+                  className="cms-btn cms-btn--small"
+                  onClick={() => {
+                    const to = destination(linkNow, 'hek');
+                    if (to) onOpen(to.docId, { site: to.site, view: to.view });
+                  }}
+                >
+                  Go to this page
+                </button>
+              )}
               <FieldForm
                 key={selected.key}
                 fields={[{ type: 'link', name: 'href', label: 'Where it goes' }]}
