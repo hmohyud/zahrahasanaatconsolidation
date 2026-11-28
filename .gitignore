@@ -32,3 +32,19 @@ node_modules/
 # The original static site is now the LOCAL conversion source only —
 # content/ is the source of truth; out/ is what deploys.
 /preview/
+
+# ---- Site editor (cms/) ----
+# The editor's pages are copied into pages/ only while it runs or builds;
+# they must never be committed or they would ship with the public website.
+/pages/cms.tsx
+/pages/cms-preview.tsx
+/pages/cms-frame.tsx
+/public/cms-data/
+/out-cms/
+# Firebase project settings for the editor (not secret, but not for this public repo)
+.env*.local
+.firebase/
+.firebaserc
+/firebase.json
+# Emulator logs from npm run cms:test:rules
+*-debug.log

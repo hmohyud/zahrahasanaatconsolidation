@@ -11,7 +11,18 @@
  */
 export function asset(src?: string | null): string | undefined {
   if (!src) return undefined;
-  if (/^(https?:)?\/\//.test(src) || src.startsWith('data:')) return src;
+  if (/^(https?:)?\/\//.test(src) || src.startsWith('data:') || src.startsWith('blob:')) return src;
+  // Editor builds only. NEXT_PUBLIC_CMS_BUILD is never set for the public site,
+  // so this block is compiled out of it entirely. In the editor's preview it
+  // shows pictures that have been uploaded but not published yet, and loads
+  // the rest from the live site rather than bundling the media with the editor.
+  if (process.env.NEXT_PUBLIC_CMS_BUILD === '1') {
+    const key = src.replace(/^\//, '');
+    const pending = typeof window !== 'undefined' ? (window as any).__cmsMedia : null;
+    if (pending && pending[key]) return pending[key];
+    const base = process.env.NEXT_PUBLIC_CMS_ASSET_BASE;
+    if (base) return `${base}/${key}`;
+  }
   const bp = process.env.NEXT_PUBLIC_BASE_PATH || '';
   return src.startsWith('/') ? `${bp}${src}` : `${bp}/${src}`;
 }

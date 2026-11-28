@@ -1,0 +1,214 @@
+name: Publish edits from the site editor
+
+# Every ten minutes, puts what has been approved in the site editor onto the
+# website: reads the newly published documents, checks every one again, writes
+# them into content/, commits them and starts the site deployment.
+#
+# Three jobs, so that no job holds more than it needs:
+#   fetch   reads the published documents with a read-only Google identity
+#           (Workload Identity Federation: no key is stored anywhere). It runs
+#           only cms/pipeline/fetch.mjs, which uses Node's own modules, so no
+#           installed package ever runs while the database access exists.
+#   apply   checks every document again and writes the files
+#           (cms/pipeline/publish.ts). It installs packages, but it has no
+#           database access and cannot change the repository.
+#   commit  commits the result and starts the deployment. It installs and runs
+#           no packages, and refuses any file outside the content folders.
+#
+# Needs the repository variables CMS_FIREBASE_PROJECT, CMS_WIF_PROVIDER and
+# CMS_SERVICE_ACCOUNT (see CMS-SETUP.md); without them it does nothing.
+# Actions > this workflow > Run workflow, with "rehearse" ticked, runs all
+# three jobs on a made-up page: it checks that the database can be read, but
+# reads no documents and commits nothing.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      rehearse:
+        description: Rehearse with a made-up page (reads no documents, commits nothing)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: cms-publish
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    if: vars.CMS_FIREBASE_PROJECT != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # sign in to Google without a stored key
+    outputs:
+      changed: ${{ steps.fetch.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Sign in to Google (read-only, for five minutes)
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.CMS_WIF_PROVIDER }}
+          service_account: ${{ vars.CMS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 300s
+          access_token_scopes: https://www.googleapis.com/auth/datastore
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Read what has been published
+        id: fetch
+        env:
+          CMS_FIREBASE_PROJECT: ${{ vars.CMS_FIREBASE_PROJECT }}
+          CMS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          REHEARSE: ${{ inputs.rehearse == true }}
+        run: |
+          if [ "$REHEARSE" = "true" ]; then
+            node cms/pipeline/fetch.mjs --check
+            node cms/tests/rehearsal.mjs --out "$RUNNER_TEMP/published.json"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            node cms/pipeline/fetch.mjs --out "$RUNNER_TEMP/published.json"
+          fi
+
+      - name: Hand it to the next job
+        if: steps.fetch.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published
+          path: ${{ runner.temp }}/published.json
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    needs: fetch
+    if: needs.fetch.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.apply.outputs.changed }}
+      refused: ${{ steps.apply.outputs.refused }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: published
+          path: ${{ runner.temp }}/published
+
+      - name: Check every document again and write the files
+        id: apply
+        run: |
+          set +e
+          npx tsx cms/pipeline/publish.ts --from "$RUNNER_TEMP/published/published.json"
+          code=$?
+          set -e
+          # 2 = some documents were refused and left out; everything sound is still written
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+          if [ "$code" -eq 2 ]; then echo "refused=true" >> "$GITHUB_OUTPUT"; else echo "refused=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Check the whole site's content once more
+        if: steps.apply.outputs.changed == 'true'
+        run: npx tsx cms/tests/content.test.mjs
+
+      - name: Package the changes for the commit job
+        run: |
+          git add -A -- content public/assets/uploads/cms
+          git diff --cached --no-renames --binary > "$RUNNER_TEMP/changes.patch"
+          git diff --cached --no-renames --stat
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: changes
+          path: ${{ runner.temp }}/changes.patch
+          retention-days: 1
+          if-no-files-found: error
+
+  commit:
+    needs: apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # commit the published content
+      actions: write # start the site deployment
+    env:
+      REHEARSE: ${{ inputs.rehearse == true }}
+      CHANGED: ${{ needs.apply.outputs.changed }}
+      REFUSED: ${{ needs.apply.outputs.refused }}
+    steps:
+      # Nothing from npm runs in this job: only these two actions, git and gh.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: changes
+          path: ${{ runner.temp }}/changes
+
+      - name: Apply the changes, refusing anything outside the content folders
+        run: |
+          patch="$RUNNER_TEMP/changes/changes.patch"
+          if [ ! -s "$patch" ]; then echo "Nothing to commit."; exit 0; fi
+          git apply --index "$patch"
+          # every changed path must be one the publish step may write...
+          allowed='^(content/(pages|stories)/[a-z0-9-]+[.]mdx|content/[.]removed/(pages|stories)/[a-z0-9-]+[.]mdx|content/settings/(home|site)[.]json|content/[.]cms-manifest[.]json|public/assets/uploads/cms/[a-f0-9]{40}[.](webp|jpg))$'
+          bad=$(git diff --cached --no-renames --name-only | grep -v -E "$allowed" || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Refused: the changes touch files outside the content folders"
+            echo "$bad"
+            exit 1
+          fi
+          # ...and an ordinary file: no links, no programs
+          odd=$(git diff --cached --no-renames --raw | awk '$2 != "100644" && $2 != "000000"')
+          if [ -n "$odd" ]; then
+            echo "::error::Refused: the changes contain something other than ordinary files"
+            echo "$odd"
+            exit 1
+          fi
+          git diff --cached --no-renames --stat
+
+      - name: Commit and start the deployment
+        if: env.REHEARSE != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --cached --quiet; then echo "Nothing to commit."; exit 0; fi
+          git config user.name "Site editor"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Publish edits approved in the site editor"
+          if ! git push origin HEAD:main; then
+            echo "::error::The site changed while this ran; the next run will try again."
+            exit 1
+          fi
+          if [ "$CHANGED" = "true" ]; then gh workflow run pages.yml --ref main; fi
+
+      - name: Rehearsal finished
+        if: env.REHEARSE == 'true'
+        run: |
+          echo "Rehearsal: every step worked. Nothing was committed."
+
+      - name: Flag edits that were refused
+        if: env.REFUSED == 'true'
+        run: |
+          echo "::error::Some approved edits were refused and left off the website. The apply job's log says which, and why."
+          exit 1

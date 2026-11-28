@@ -1,0 +1,167 @@
+/** Small helpers shared by the editor screens. */
+import { useEffect, useState } from 'react';
+import { asset } from '../../lib/url';
+import { Backend, Kind, SiteId, UPLOAD_PATH } from '../backend/types';
+
+const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
+
+async function fetchJson(path: string): Promise<any> {
+  const res = await fetch(`${BASE}${path}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Could not load ${path}`);
+  return res.json();
+}
+
+/** The site as it stood when this editor was built: the starting point for anything not yet edited here. */
+export type BaselineEntry = { id: string; kind: Kind; title: string };
+export const loadBaselineIndex = (site: SiteId): Promise<BaselineEntry[]> => fetchJson(`/cms-data/${site}/index.json`).catch(() => []);
+export const loadBaseline = (site: SiteId, id: string): Promise<any> => fetchJson(`/cms-data/${site}/${id}.json`);
+export type MediaEntry = { path: string; bytes: number };
+export const loadMediaList = (site: SiteId): Promise<MediaEntry[]> => fetchJson(`/cms-data/${site}/media.json`).catch(() => []);
+
+/* ----------------------------------------------------------------- origins */
+
+/**
+ * The preview is served from a different address than the editor, so the
+ * browser itself keeps the two apart: nothing shown in the preview can reach
+ * the editor, its sign-in or the database. On a developer's machine the pair
+ * is localhost and 127.0.0.1, which browsers treat as two separate sites.
+ */
+function counterpart(configured: string | undefined): string | null {
+  if (configured) return configured.endsWith('/') ? configured.slice(0, -1) : configured;
+  if (typeof window === 'undefined' || process.env.NODE_ENV === 'production') return null;
+  const { protocol, hostname, port } = window.location;
+  const other = hostname === 'localhost' ? '127.0.0.1' : hostname === '127.0.0.1' ? 'localhost' : null;
+  return other ? `${protocol}//${other}${port ? `:${port}` : ''}` : null;
+}
+/** Called in the editor: the address of the preview. Null means the preview is not set up. */
+export const previewOrigin = () => counterpart(process.env.NEXT_PUBLIC_CMS_PREVIEW_ORIGIN);
+/** Called in the preview: the only address it will take content from. */
+export const editorOrigin = () => counterpart(process.env.NEXT_PUBLIC_CMS_EDITOR_ORIGIN);
+
+/* ------------------------------------------------------------------ images */
+
+/** Pictures uploaded in the editor that the website does not have yet: path → address that works now. */
+export function pendingMedia(): Record<string, string> {
+  const w = window as any;
+  if (!w.__cmsMedia) w.__cmsMedia = {};
+  return w.__cmsMedia;
+}
+
+/** Makes sure every editor-uploaded picture mentioned in a document can be shown. */
+export async function resolveMedia(backend: Backend, site: SiteId, data: any): Promise<void> {
+  const found = new Set<string>();
+  const walk = (v: any) => {
+    if (typeof v === 'string') {
+      if (UPLOAD_PATH.test(v)) found.add(v.replace(/^\//, ''));
+    } else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk(data);
+  const pending = pendingMedia();
+  await Promise.all(
+    [...found]
+      .filter((p) => !pending[p])
+      .map(async (p) => {
+        const url = await backend.imageUrl(site, p).catch(() => null);
+        if (url) pending[p] = url;
+      }),
+  );
+}
+
+/** The address to show a picture from, inside the editor. */
+export function imageSrc(path?: string | null): string | undefined {
+  if (!path) return undefined;
+  return asset(path);
+}
+
+const MAX_EDGE = 2400;
+const MAX_BYTES = 900_000;
+const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
+export const IMAGE_ACCEPT = ACCEPTED.join(',');
+
+function canvasBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+/**
+ * Turns a chosen file into a web-sized picture. The file is decoded and drawn
+ * afresh, so nothing but pixels survives: no hidden data, no location tags, and
+ * a file that is not really a picture simply fails here.
+ */
+export async function prepareImage(file: File): Promise<{ bytes: Uint8Array; type: 'image/webp' | 'image/jpeg'; width: number; height: number; name: string }> {
+  if (!ACCEPTED.includes(file.type)) throw new Error('Choose a JPG, PNG, WebP, GIF or AVIF picture.');
+  if (file.size > 40_000_000) throw new Error('That picture is over 40 MB. Choose a smaller one.');
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error('That file could not be read as a picture.');
+  }
+  let scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('This browser cannot prepare pictures.');
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    const quality = attempt < 3 ? 0.86 - attempt * 0.08 : 0.7;
+    let blob = await canvasBlob(canvas, 'image/webp', quality);
+    if (!blob || blob.type !== 'image/webp') {
+      // browsers that cannot write WebP: flatten onto white and write a JPEG
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      blob = await canvasBlob(canvas, 'image/jpeg', quality);
+    }
+    if (!blob) throw new Error('This browser cannot prepare pictures.');
+    if (blob.size <= MAX_BYTES) {
+      bitmap.close();
+      return {
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+        type: blob.type === 'image/webp' ? 'image/webp' : 'image/jpeg',
+        width,
+        height,
+        name: file.name,
+      };
+    }
+    if (attempt >= 2) scale *= 0.8;
+  }
+  bitmap.close();
+  throw new Error('That picture is too detailed to shrink to a web size. Try a smaller one.');
+}
+
+/* ------------------------------------------------------------------- misc */
+
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+    .slice(0, 80);
+}
+
+export function timeAgo(ms?: number): string {
+  if (!ms) return '';
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** Re-renders when the value settles, so the preview is not rebuilt on every keystroke. */
+export function useDebounced<T>(value: T, delay: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), delay);
+    return () => clearTimeout(t);
+  }, [value, delay]);
+  return settled;
+}
+
+export const docIdFor = (kind: Kind, slug: string) => (kind === 'page' || kind === 'story' ? `${kind}.${slug}` : `settings.${slug}`);
+export const slugOf = (id: string) => id.slice(id.indexOf('.') + 1);

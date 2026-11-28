@@ -10,6 +10,7 @@
 
   /* ---------- mobile drawer ---------- */
   function openNav() {
+    if (!toggle || !nav || !overlay) return;
     toggle.classList.add('active');
     toggle.setAttribute('aria-expanded', 'true');
     toggle.setAttribute('aria-label', 'Close menu');
@@ -19,6 +20,7 @@
   }
 
   function closeNav() {
+    if (!toggle || !nav || !overlay) return;
     toggle.classList.remove('active');
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-label', 'Open menu');

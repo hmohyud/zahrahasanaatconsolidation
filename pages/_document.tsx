@@ -6,8 +6,9 @@ export default function Document() {
   return (
     <Html lang="en">
       <Head>
-        {/* keep the private preview out of search engines */}
-        <meta name="robots" content="noindex, nofollow" />
+        {/* Kept out of search engines unless the build says otherwise
+            (SITE_INDEXABLE=1, set when the site goes live on its own domain). */}
+        {process.env.NEXT_PUBLIC_SITE_INDEXABLE !== '1' && <meta name="robots" content="noindex, nofollow" />}
         {/* ZH monogram, in the display face and primary green. Without these the
             browser asks for /favicon.ico at the domain root, which 404s. */}
         <link rel="icon" type="image/png" sizes="32x32" href={`${bp}/favicon-32.png`} />

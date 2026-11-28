@@ -4,11 +4,9 @@
  * `useTina` makes the page live-editable inside /admin once Tina Cloud is
  * connected; regular visitors just get the build-time content.
  */
-import Head from 'next/head';
 import { useTina } from 'tinacms/dist/react';
-import Layout, { SiteSettings } from '../components/Layout';
-import PageHero from '../components/PageHero';
-import RichBody from '../components/RichBody';
+import { SiteSettings } from '../components/Layout';
+import ContentView from '../components/ContentView';
 import {
   getPage,
   getStory,
@@ -35,67 +33,7 @@ export default function ContentPage(props: Props) {
     data: props.data,
   });
   const doc = props.kind === 'page' ? data.page : data.story;
-  const site = props.site;
-  const labels = site.labels || {};
-
-  return (
-    <>
-      <Head>
-        <title>{`${doc.title} — ${site.siteTitle}`}</title>
-      </Head>
-      <Layout site={site}>
-        <PageHero
-          eyebrow={doc.eyebrow}
-          title={doc.title}
-          subtitle={props.kind === 'story' ? doc.date : doc.subtitle}
-          heroImage={doc.heroImage}
-          heroFocus={props.kind === 'page' ? doc.heroFocus : null}
-          // programme pages show their banner photo; stories, and old 1024px
-          // WordPress derivatives (name-1024x683.jpg), keep the dark wash
-          vivid={props.kind === 'page' && !/-\d+x\d+\.(jpe?g|png)$/i.test(doc.heroImage || '')}
-        />
-        <main className="page-main">
-          <div className="container container-narrow">
-            <article className="page-content reveal">
-              {props.kind === 'story' && (
-                <p className="story-back">
-                  <a href="stories.html">&larr; {labels.backToStories}</a>
-                </p>
-              )}
-              <RichBody content={doc.body} />
-              {props.kind === 'story' && doc.tags?.length > 0 && (
-                <div className="story-tags">
-                  {doc.tags.map((t: string) => (
-                    <span className="story-tag" key={t}>
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </article>
-            {props.kind === 'page' &&
-              doc.related?.map(
-                (section: any, si: number) =>
-                  section?.links?.length > 0 && (
-                    <div className="related" key={si}>
-                      <h3 className="related-title">
-                        {section.title || labels.relatedDefault}
-                      </h3>
-                      <div className="related-links">
-                        {section.links.map((r: any, i: number) => (
-                          <a href={r.href} key={i}>
-                            {r.label}
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  ),
-              )}
-          </div>
-        </main>
-      </Layout>
-    </>
-  );
+  return <ContentView kind={props.kind} doc={doc} site={props.site} />;
 }
 
 export async function getStaticPaths() {

@@ -1,0 +1,412 @@
+rules_version = '2';
+
+// Database rules for the Zahra Hasanaat / Humrahe Khair editor.
+//
+// The short version:
+//   * Nobody can read or write anything unless they are signed in with a
+//     Google account whose address is in the `editors` list AND that session
+//     was signed in with the second step, a code from an authenticator app.
+//     There is no public access of any kind; the websites never read this
+//     database.
+//   * An editor can only touch the sites they have been given.
+//   * NOTHING REACHES A WEBSITE ON ONE PERSON'S SAY-SO. A change is first
+//     requested by one person, then approved by a different person who is an
+//     owner. The approver can only publish exactly what was requested.
+//   * The same goes for the list of people: one owner asks to add or remove
+//     someone, a different owner approves. (The first two owners are created
+//     in the Firebase console, by whoever owns the project.)
+//   * Every change records who made it and when, and neither can be faked.
+//   * Every change to a document must arrive together with a line in the
+//     activity log. A change without its log line is refused.
+//   * The activity log, the published versions and the history are
+//     write-once: they can be added to, never altered or erased.
+//   * Uploaded pictures are write-once and stored under their own fingerprint.
+//
+// What these rules cannot do is read inside a document. That check is made by
+// the publish step (cms/pipeline), which refuses anything that is not plain,
+// well-formed content before it reaches a website.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // step one: a Google account
+    function googleUser() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    // step two: this session was signed in with an authenticator-app code
+    function verified() {
+      return googleUser()
+        && request.auth.token.firebase.sign_in_second_factor == 'totp';
+    }
+
+    function me() {
+      return request.auth.token.email;
+    }
+
+    function myRecord() {
+      return get(/databases/$(database)/documents/editors/$(me())).data;
+    }
+
+    function listed() {
+      return verified()
+        && exists(/databases/$(database)/documents/editors/$(me()));
+    }
+
+    function isOwner() {
+      return listed() && myRecord().role == 'owner';
+    }
+
+    function canEdit(site) {
+      return site in ['zh', 'hek'] && listed() && site in myRecord().sites;
+    }
+
+    // who and when, set by the server and checked here
+    function stamped() {
+      return request.resource.data.by == me()
+        && request.resource.data.at == request.time;
+    }
+
+    // ---- who may use the editor: one owner asks, a different owner approves
+    match /peopleRequests/{email} {
+      allow read: if isOwner();
+      allow create, update: if isOwner()
+        && email == email.lower()
+        && email.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$')
+        && request.resource.data.keys().hasOnly(['name', 'role', 'sites', 'action', 'by', 'at'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.role in ['owner', 'editor']
+        && request.resource.data.sites is list
+        && request.resource.data.sites.size() <= 2
+        && request.resource.data.sites.hasOnly(['zh', 'hek'])
+        && request.resource.data.action in ['add', 'remove']
+        // nobody can ask to remove themselves, so there is always an owner
+        && (request.resource.data.action == 'add' || email != me())
+        && stamped();
+      // declined by any owner, or cleared as part of an approval
+      allow delete: if isOwner();
+    }
+
+    match /editors/{email} {
+      // the request this change answers: made by someone else, and removed in the same step
+      function asked(action) {
+        let r = get(/databases/$(database)/documents/peopleRequests/$(email)).data;
+        return r.by != me()
+          && r.action == action
+          && !existsAfter(/databases/$(database)/documents/peopleRequests/$(email));
+      }
+      function asAsked() {
+        let r = get(/databases/$(database)/documents/peopleRequests/$(email)).data;
+        return request.resource.data.keys().hasOnly(['name', 'role', 'sites', 'by', 'at'])
+          && request.resource.data.name == r.name
+          && request.resource.data.role == r.role
+          && request.resource.data.sites == r.sites
+          && stamped();
+      }
+
+      // anyone signed in may see whether they themselves are on the list
+      // (so the editor can say "no access" before asking them to set up step two)
+      allow get: if googleUser() && me() == email;
+      allow get, list: if isOwner();
+
+      allow create, update: if isOwner() && asked('add') && asAsked();
+      allow delete: if isOwner() && email != me() && asked('remove');
+    }
+
+    // ---- the activity log: who did what, when, and from which device
+    match /activity/{id} {
+      function validLine() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['action', 'site', 'doc', 'rev', 'title', 'detail', 'device', 'zone', 'by', 'at'])
+          && d.device is string && d.device.size() <= 200
+          && d.zone is string && d.zone.size() <= 80
+          && (!('title' in d) || (d.title is string && d.title.size() <= 400))
+          && (!('detail' in d) || (d.detail is string && d.detail.size() <= 400))
+          && stamped();
+      }
+      // a line about a document can only be written together with that very
+      // change to the document, under the one name reserved for it
+      function documentLine() {
+        let d = request.resource.data;
+        return d.action in ['save', 'discard', 'request', 'approve', 'send-back']
+          && canEdit(d.site)
+          && d.rev is int
+          && id == d.site + '.' + d.doc + '.' + string(d.rev)
+          && getAfter(/databases/$(database)/documents/sites/$(d.site)/docs/$(d.doc)).data.rev == d.rev
+          && getAfter(/databases/$(database)/documents/sites/$(d.site)/docs/$(d.doc)).data.at == request.time;
+      }
+      function otherLine() {
+        let d = request.resource.data;
+        return d.action in ['sign-in', 'upload', 'person-requested', 'person-approved', 'person-declined']
+          && !('doc' in d) && !('rev' in d)
+          && id.matches('^[A-Za-z0-9]{20}$')
+          && (d.action in ['sign-in', 'upload'] || isOwner());
+      }
+
+      allow read: if isOwner();
+      allow create: if listed() && validLine() && (documentLine() || otherLine());
+      allow update, delete: if false;
+    }
+
+    // ---- documents
+    match /sites/{site}/docs/{docId} {
+
+      function validMeta() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['kind', 'title', 'rev', 'publishedRev', 'hasDraft', 'deleted',
+                                 'publishedBy', 'publishedAt', 'pendingRev', 'pendingBy', 'pendingAt', 'pendingAction', 'by', 'at'])
+          && d.kind in ['page', 'story', 'home', 'site', 'hek']
+          && d.title is string && d.title.size() <= 400
+          && d.rev is int && d.rev >= 1
+          && d.publishedRev is int && d.publishedRev >= 0 && d.publishedRev <= d.rev
+          && d.pendingRev is int && d.pendingRev >= 0 && d.pendingRev <= d.rev
+          && d.hasDraft is bool
+          && d.deleted is bool
+          && stamped();
+      }
+
+      // -- what the website shows
+      function publishUnchanged() {
+        let d = request.resource.data;
+        return d.publishedRev == resource.data.publishedRev
+          && d.deleted == resource.data.deleted
+          && d.get('publishedBy', null) == resource.data.get('publishedBy', null)
+          && d.get('publishedAt', null) == resource.data.get('publishedAt', null);
+      }
+      function neverPublished() {
+        let d = request.resource.data;
+        return d.publishedRev == 0 && d.deleted == false && !('publishedBy' in d) && !('publishedAt' in d);
+      }
+
+      // -- a request waiting for approval
+      function noRequest() {
+        let d = request.resource.data;
+        return d.pendingRev == 0 && !('pendingBy' in d) && !('pendingAt' in d) && !('pendingAction' in d);
+      }
+      function requestUnchanged() {
+        let d = request.resource.data;
+        return d.pendingRev == resource.data.pendingRev
+          && d.get('pendingBy', null) == resource.data.get('pendingBy', null)
+          && d.get('pendingAt', null) == resource.data.get('pendingAt', null)
+          && d.get('pendingAction', null) == resource.data.get('pendingAction', null);
+      }
+      // whether the page is off the website right now (before this change)
+      function removedNow() {
+        return resource != null && resource.data.deleted == true;
+      }
+      // asking: the request is made now, in the asker's own name. Only pages
+      // and stories can be taken off the website, only while they are on it,
+      // and only a removed one can be put back.
+      function asking() {
+        let d = request.resource.data;
+        return d.pendingRev == d.rev
+          && d.pendingBy == me()
+          && d.pendingAt == request.time
+          && d.pendingAction in ['publish', 'remove', 'restore']
+          && (d.pendingAction == 'publish'
+              ? getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/pending).data.rev == d.rev
+              : d.kind in ['page', 'story'] && (d.pendingAction == 'remove') != removedNow());
+      }
+      // approving: by an owner who is NOT the person who asked, publishing
+      // exactly what was asked for and nothing else
+      function approving() {
+        let d = request.resource.data;
+        let was = resource.data;
+        return isOwner()
+          && was.pendingRev > 0
+          && was.pendingBy != me()
+          && noRequest()
+          && d.publishedRev == d.rev
+          && d.publishedBy == me()
+          && d.publishedAt == request.time
+          && (
+            (was.pendingAction == 'publish'
+              && d.deleted == false
+              && get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/pending).data.rev == was.pendingRev
+              && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/published).data.json
+                 == get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/pending).data.json)
+            || (was.pendingAction == 'remove' && d.deleted == true && was.kind in ['page', 'story'])
+            || (was.pendingAction == 'restore' && d.deleted == false)
+          );
+      }
+      // sending back: by the person who asked, or by an owner declining it
+      function sendingBack() {
+        return resource.data.pendingRev > 0
+          && noRequest()
+          && publishUnchanged()
+          && (resource.data.pendingBy == me() || isOwner());
+      }
+
+      // the change is refused unless a matching line in the activity log is written with it
+      function logged(action) {
+        let d = request.resource.data;
+        let line = getAfter(/databases/$(database)/documents/activity/$(site + '.' + docId + '.' + string(d.rev))).data;
+        return line.by == me()
+          && line.at == request.time
+          && line.site == site
+          && line.doc == docId
+          && line.rev == d.rev
+          && line.action in action;
+      }
+
+      // each kind of document has its own names, on its own site
+      function kindFits(kind) {
+        return (site == 'zh'
+                && ((kind == 'page' && docId.matches('^page[.].+'))
+                    || (kind == 'story' && docId.matches('^story[.].+'))
+                    || (kind == 'home' && docId == 'settings.home')
+                    || (kind == 'site' && docId == 'settings.site')))
+          || (site == 'hek' && kind == 'hek' && docId in ['page.index', 'page.atlas']);
+      }
+
+      allow read: if canEdit(site);
+
+      // a new document starts as a draft or as a request; never as published
+      allow create: if canEdit(site)
+        && docId.matches('^(page|story|settings)[.][a-z0-9]+(-[a-z0-9]+)*$')
+        && docId.size() <= 180
+        && validMeta()
+        && kindFits(request.resource.data.kind)
+        && request.resource.data.rev == 1
+        && neverPublished()
+        && ((noRequest() && logged(['save'])) || (asking() && logged(['request'])));
+
+      // a change must be exactly one step on from what is there now, so two
+      // people cannot silently overwrite each other, and it must be one of
+      // exactly four things
+      allow update: if canEdit(site)
+        && validMeta()
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.rev == resource.data.rev + 1
+        && (
+          (publishUnchanged() && requestUnchanged() && logged(['save', 'discard']))
+          || (publishUnchanged() && asking() && logged(['request']))
+          || (sendingBack() && logged(['send-back']))
+          || (approving() && logged(['approve']))
+        );
+
+      allow delete: if false;
+
+      match /content/{which} {
+        function metaAfter() {
+          return getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data;
+        }
+        function validContent() {
+          return request.resource.data.keys().hasOnly(['json', 'rev', 'by', 'at'])
+            && request.resource.data.json is string
+            && request.resource.data.json.size() <= 800000
+            && request.resource.data.rev is int
+            && stamped();
+        }
+        allow read: if canEdit(site);
+
+        function metaBefore() {
+          return get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data;
+        }
+
+        // the working copy: written or removed only together with the
+        // document's record, so always with a new revision and a log line
+        allow create, update: if which == 'draft' && canEdit(site) && validContent()
+          && metaAfter().rev == request.resource.data.rev
+          && metaAfter().by == me()
+          && metaAfter().at == request.time
+          && metaAfter().hasDraft == true;
+        allow delete: if which == 'draft' && canEdit(site)
+          && metaAfter().at == request.time;
+
+        // what someone has asked to publish: written only as part of asking,
+        // in the asker's name, and removed only when the request is settled
+        allow create, update: if which == 'pending' && canEdit(site) && validContent()
+          && metaAfter().pendingRev == request.resource.data.rev
+          && metaAfter().pendingBy == me()
+          && metaAfter().at == request.time;
+        allow delete: if which == 'pending' && canEdit(site)
+          && (metaAfter().pendingRev == 0 || metaAfter().pendingAction != 'publish')
+          && metaAfter().at == request.time;
+
+        // what the website shows: written only as part of approving a request
+        // to publish (approving a removal or a put-back changes no content)
+        allow create, update: if which == 'published' && canEdit(site) && validContent()
+          && metaBefore().pendingAction == 'publish'
+          && metaAfter().publishedRev == request.resource.data.rev
+          && metaAfter().publishedBy == me()
+          && metaAfter().publishedAt == request.time;
+      }
+
+      // every published version, kept for good; written only as part of an approval
+      match /versions/{rev} {
+        allow read: if canEdit(site);
+        allow create: if canEdit(site)
+          && rev.matches('^[0-9]{1,9}$')
+          && request.resource.data.keys().hasOnly(['json', 'by', 'at'])
+          && request.resource.data.json is string
+          && request.resource.data.json.size() <= 800000
+          && stamped()
+          && get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data.pendingAction == 'publish'
+          && request.resource.data.json == getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/published).data.json
+          && string(getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data.publishedRev) == rev
+          && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data.publishedAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // the record of who asked for and who approved each published change, kept for good
+      match /history/{rev} {
+        allow read: if canEdit(site);
+        allow create: if canEdit(site)
+          && rev.matches('^[0-9]{1,9}$')
+          && request.resource.data.keys().hasOnly(['rev', 'action', 'title', 'author', 'by', 'at'])
+          && request.resource.data.rev is int
+          && string(request.resource.data.rev) == rev
+          && request.resource.data.action in ['publish', 'remove', 'restore']
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 400
+          // "author" is whoever asked, and "action" what they asked for: both read
+          // from the document as it stood before this approval
+          && request.resource.data.author == get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data.pendingBy
+          && request.resource.data.action == get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data.pendingAction
+          && stamped()
+          && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data.publishedRev == request.resource.data.rev
+          && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data.publishedAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- uploaded pictures (re-checked and re-encoded by the publish step)
+    match /sites/{site}/media/{hash} {
+      allow read: if canEdit(site);
+      allow create: if canEdit(site)
+        && hash.matches('^[a-f0-9]{40}$')
+        && request.resource.data.keys().hasOnly(['bytes', 'type', 'width', 'height', 'size', 'name', 'by', 'at'])
+        && request.resource.data.bytes is bytes
+        && request.resource.data.bytes.size() <= 950000
+        && request.resource.data.type in ['image/webp', 'image/jpeg']
+        && request.resource.data.width is int && request.resource.data.width > 0 && request.resource.data.width <= 6000
+        && request.resource.data.height is int && request.resource.data.height > 0 && request.resource.data.height <= 6000
+        && request.resource.data.size is int
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200
+        && stamped();
+      allow update, delete: if false;
+    }
+
+    // ---- "something was published" counter that the publish step watches;
+    //      it only moves as part of an approval
+    match /sites/{site}/state/publish {
+      function validState() {
+        return request.resource.data.keys().hasOnly(['seq', 'doc', 'by', 'at'])
+          && request.resource.data.seq is int
+          && request.resource.data.doc is string
+          && request.resource.data.doc.size() <= 180
+          && stamped()
+          && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(request.resource.data.doc)).data.publishedAt == request.time;
+      }
+      allow read: if canEdit(site);
+      allow create: if canEdit(site) && validState() && request.resource.data.seq == 1;
+      allow update: if canEdit(site) && validState() && request.resource.data.seq == resource.data.seq + 1;
+      allow delete: if false;
+    }
+  }
+}

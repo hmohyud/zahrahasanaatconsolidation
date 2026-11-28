@@ -330,8 +330,10 @@ const components = {
     ) : (
       <a href={props?.url}>{props.children}</a>
     ),
-  html: (props: any) => <div dangerouslySetInnerHTML={{ __html: props?.value || '' }} />,
-  html_inline: (props: any) => <span dangerouslySetInnerHTML={{ __html: props?.value || '' }} />,
+  // Raw HTML in content is never rendered. No page uses it, the editor cannot
+  // produce it, and the publish check refuses it; this is the last line of defence.
+  html: () => null,
+  html_inline: () => null,
 };
 
 export default function RichBody({ content }: { content: TinaMarkdownContent }) {
