@@ -21,7 +21,7 @@ export function sitemapColumns(nav: any[]): SitemapColumn[] {
     // de-dup hrefs (parent links often repeat as first child)
     const seen = new Set<string>();
     return {
-      title: item.label,
+      title: item.label || '', // a menu item saved without a label must not stop the site build
       links: links.filter((l) => (seen.has(l.href) ? false : (seen.add(l.href), true))),
     };
   });

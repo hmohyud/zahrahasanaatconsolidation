@@ -152,11 +152,16 @@ export const KINDS = {
       f('richtext', 'body', 'Story', { blocks: 'all' }),
     ],
   },
+  // `required` on a group or list below means the site's own page code reads it
+  // without checking that it is there (components/HomeView.tsx, Layout.tsx). A
+  // settings file without it would stop the whole site from building, so the
+  // check refuses one before it can be approved.
   home: {
     label: 'Homepage',
     single: true,
     fields: [
       f('object', 'hero', 'Hero', {
+        required: true,
         fields: [
           f('string', 'eyebrow', 'Eyebrow'),
           f('text', 'title', 'Headline'),
@@ -214,6 +219,7 @@ export const KINDS = {
       }),
       f('slugs', 'featuredStories', 'Featured stories'),
       f('object', 'feature', 'Feature band', {
+        required: true,
         fields: [
           f('string', 'eyebrow', 'Eyebrow'),
           f('string', 'title', 'Title'),
@@ -224,6 +230,7 @@ export const KINDS = {
         ],
       }),
       f('object', 'cta', 'Bottom call-to-action', {
+        required: true,
         fields: [
           f('string', 'title', 'Title'),
           f('text', 'text', 'Text'),
@@ -236,8 +243,9 @@ export const KINDS = {
     label: 'Menus & footer',
     single: true,
     fields: [
-      f('string', 'siteTitle', 'Site title'),
+      f('string', 'siteTitle', 'Site title', { required: true }), // part of every page's title
       f('list', 'nav', 'Main menu', {
+        required: true,
         itemLabel: 'label',
         fields: linkItem([
           f('list', 'children', 'Dropdown items', {
@@ -247,6 +255,7 @@ export const KINDS = {
         ]),
       }),
       f('object', 'footer', 'Footer', {
+        required: true,
         fields: [
           f('text', 'brandText', 'Brand paragraph'),
           f('string', 'contactEmail', 'Contact email', { pattern: 'email' }),
@@ -286,6 +295,8 @@ export const KINDS = {
 export const HEK_INLINE = ['b', 'strong', 'i', 'em', 'u', 'small', 'sup', 'sub'];
 /** How a changed piece of a Humrahe Khair page is labelled: t = text, l = link, i = picture. */
 export const HEK_KEY = /^[tli]-[a-f0-9]{10}(-[0-9]{1,3})?$/;
+/** The fingerprint (sha256, written in hex) of the page a set of Humrahe Khair changes was made against. */
+export const HEK_BASE = /^[a-f0-9]{64}$/;
 
 /** Limits that keep a document a sensible size (and a hostile one harmless). */
 export const LIMITS = {
@@ -297,8 +308,38 @@ export const LIMITS = {
   richDepth: 14,
   richChars: 400000,
   docBytes: 600000,
+  // The publish step writes a page out as a file and reads it back, and the
+  // code that reads it takes far longer than usual on three kinds of text:
+  // twice as much of it takes four times as long, so a page stuffed with it
+  // could hold up publishing for everyone. Real pages come nowhere near these
+  // (the longest paragraph on the site is under 2,000 characters; no page has
+  // a "]" or a line break inside its text at all).
+  richBlockChars: 20000, // the text of one paragraph, heading, list item, quote or table cell
+  richBrackets: 1000, // "]" characters in the text of one page
+  richLines: 2000, // line breaks inside text, picture descriptions and block settings on one page
 };
 
 /** A page or story file name: lower-case letters, digits and hyphens. */
 export const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-export const RESERVED_SLUGS = ['index', 'stories', 'search', 'sitemap', '404', 'cms', 'cms-preview', 'cms-frame', 'cms-data', 'admin', '_next', 'assets'];
+// Names the site uses itself. The last four are hand-written files in public/
+// (gate.html and so on): a page with the same name would silently replace them.
+export const RESERVED_SLUGS = [
+  'index',
+  'stories',
+  'search',
+  'sitemap',
+  '404',
+  'cms',
+  'cms-preview',
+  'cms-frame',
+  'cms-data',
+  'admin',
+  '_next',
+  'assets',
+  'gate',
+  'taqreeb-about',
+  'taqreeb-overview',
+  'taqreeb-stories',
+];
+/** Stories are published as story-<name>.html, so no page may take a name that starts this way. */
+export const STORY_PREFIX = 'story-';

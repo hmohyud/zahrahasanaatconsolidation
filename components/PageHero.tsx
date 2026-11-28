@@ -1,5 +1,5 @@
 import React from 'react';
-import { asset } from '../lib/url';
+import { cssUrl } from '../lib/url';
 
 export default function PageHero({
   eyebrow,
@@ -23,7 +23,8 @@ export default function PageHero({
     : 'page-hero';
   const style = heroImage
     ? ({
-        ['--hero-img' as any]: `url("${asset(heroImage)}")`,
+        // cssUrl keeps the address inside its own url("..."): it can never add CSS to the page
+        ['--hero-img' as any]: cssUrl(heroImage),
         ...(heroFocus ? { ['--hero-pos' as any]: heroFocus } : {}),
       } as React.CSSProperties)
     : undefined;

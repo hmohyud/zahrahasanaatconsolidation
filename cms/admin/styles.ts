@@ -142,6 +142,11 @@ textarea.cms-input { resize:vertical; }
 .cms-img-panel { display:flex; flex-direction:column; gap:6px; padding:8px; border:1px solid var(--c-line); border-radius:6px; background:#fff; margin-top:4px; min-width:280px; font:14px/1.45 Inter,system-ui,sans-serif; }
 
 .cms-review { background:#eef4ff; border:1px solid #c7d7f5; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+.cms-review p { margin:0; }
+/* the pictures a waiting change would add to the website, so that whoever approves it has seen each one */
+.cms-shots { display:flex; flex-direction:column; gap:6px; }
+.cms-shots img { height:120px; max-width:260px; object-fit:contain; border:1px solid var(--c-line); border-radius:6px; background:#fff; }
+.cms-actions .cms-recover-hint { margin:10px 0; }
 .cms-row--tools { margin-top:8px; }
 .cms-fields--locked { opacity:.75; }
 .cms-fields--locked * { pointer-events:none; }

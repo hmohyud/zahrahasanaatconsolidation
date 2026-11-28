@@ -42,6 +42,7 @@ import {
   getFirestore,
   increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -65,6 +66,7 @@ import {
   UPLOAD_PATH,
   deviceInfo,
   fingerprint,
+  personChange,
   uploadPath,
 } from './types';
 
@@ -76,7 +78,12 @@ export type FirebaseConfig = {
   appCheckSiteKey?: string;
 };
 
-const ms = (t: any): number | undefined => (t instanceof Timestamp ? t.toMillis() : undefined);
+/**
+ * A time from the database, in whole milliseconds, rounded down exactly as the
+ * database rules count them (the log line for a change to the list of people
+ * is named after the moment the request was made).
+ */
+const ms = (t: any): number | undefined => (t instanceof Timestamp ? t.seconds * 1000 + Math.floor(t.nanoseconds / 1e6) : undefined);
 
 /** A picture as a self-contained address, so the separate preview frame can show it too. */
 function dataUrl(bytes: Uint8Array, type: string): string {
@@ -142,6 +149,15 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
   });
   /** Removes a waiting request from a document's record (the fields are deleted, not blanked). */
   const NO_PENDING = { pendingRev: 0, pendingBy: undefined, pendingAt: undefined, pendingAction: undefined };
+  /** Someone's entry on the list of people: null if they are not on it, undefined if it could not be read. */
+  async function entryOf(address: string): Promise<Record<string, any> | null | undefined> {
+    try {
+      const snap = await getDoc(doc(db, 'editors', address));
+      return snap.exists() ? snap.data() : null;
+    } catch {
+      return undefined; // only owners may look other people up
+    }
+  }
 
   /** One all-or-nothing change to a document, refused if someone else got there first. */
   async function change(
@@ -277,6 +293,19 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
       const snap = await getDocs(collection(db, 'sites', site, 'docs'));
       return snap.docs.map((d) => toMeta(d.id, d.data()));
     },
+    // Told of changes as they happen. After the first answer this costs one database read for each document
+    // that changes, where listDocs costs one for every document each time it is called.
+    watchDocs(site, onDocs, onError) {
+      return onSnapshot(
+        collection(db, 'sites', site, 'docs'),
+        (snap) => {
+          // a change this window has sent but the database has not confirmed yet has no time on it: wait for the confirmed one
+          if (snap.metadata.hasPendingWrites) return;
+          onDocs(snap.docs.map((d) => toMeta(d.id, d.data())));
+        },
+        () => onError(),
+      );
+    },
     async loadContent(site, id, which) {
       const snap = await getDoc(doc(metaRef(site, id), 'content', which));
       return snap.exists() ? JSON.parse(snap.data().json) : null;
@@ -298,6 +327,9 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
     async request(site, ref, action, data, expectRev) {
       const json = action === 'publish' ? JSON.stringify(data) : null;
       return change(site, ref, expectRev, 'request', (tx, docRef, _cur, rev) => {
+        // While a request waits, only the person who made it can put another in its
+        // place: anyone else would be wiping what waits. The database refuses it too.
+        if (_cur && _cur.pendingRev && _cur.pendingBy !== email()) throw new Error('A change by someone else is already waiting for approval here. It has to be approved or sent back first.');
         if (json !== null) {
           // the draft becomes the request
           tx.set(doc(docRef, 'content', 'pending'), { json, rev, ...stamp() });
@@ -313,29 +345,47 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
       });
     },
     // Approving: a different person, an owner, publishes exactly what was set aside.
-    // The database refuses this if it is the same person, or if the content differs.
+    // The database refuses this if it is the same person, if the content differs,
+    // if the history line or the kept version is left out, or if the person who
+    // asked can no longer edit this site.
     async approve(site, ref, expectRev) {
       const docRef0 = metaRef(site, ref.id);
       const pendingSnap = await getDoc(doc(docRef0, 'content', 'pending'));
-      return change(site, ref, expectRev, 'approve', (tx, docRef, cur, rev) => {
-        if (!cur || !cur.pendingRev) throw new Error('There is nothing waiting for approval here.');
-        if (cur.pendingBy === email()) throw new Error('A change cannot be approved by the person who asked for it.');
-        const action = cur.pendingAction || 'publish';
-        if (action === 'publish') {
-          if (!pendingSnap.exists() || pendingSnap.data().rev !== cur.pendingRev) throw new ConflictError();
-          const json = pendingSnap.data().json;
-          tx.set(doc(docRef, 'content', 'published'), { json, rev, ...stamp() });
-          tx.set(doc(docRef, 'versions', String(rev)), { json, ...stamp() });
+      try {
+        return await change(site, ref, expectRev, 'approve', (tx, docRef, cur, rev) => {
+          if (!cur || !cur.pendingRev) throw new Error('There is nothing waiting for approval here.');
+          if (cur.pendingBy === email()) throw new Error('A change cannot be approved by the person who asked for it.');
+          const action = cur.pendingAction || 'publish';
+          if (action === 'publish') {
+            if (!pendingSnap.exists() || pendingSnap.data().rev !== cur.pendingRev) throw new ConflictError();
+            const json = pendingSnap.data().json;
+            tx.set(doc(docRef, 'content', 'published'), { json, rev, ...stamp() });
+            tx.set(doc(docRef, 'versions', String(rev)), { json, ...stamp() });
+          }
+          tx.set(doc(docRef, 'history', String(rev)), { rev, action, title: ref.title, author: cur.pendingBy, ...stamp() });
+          tx.delete(doc(docRef, 'content', 'pending'));
+          announce(tx, site, ref.id);
+          return {
+            meta: { deleted: action === 'remove', publishedRev: rev, publishedBy: email(), publishedAt: serverTimestamp(), ...NO_PENDING },
+            detail: `asked for by ${cur.pendingBy}`,
+          };
+        });
+      } catch (e: any) {
+        if (e && e.code === 'permission-denied') {
+          // A request stops counting once the person who made it can no longer edit
+          // this site. Say so, instead of a bare "not allowed".
+          const now = await getDoc(docRef0).catch(() => null);
+          const asker = now && now.exists() ? String(now.data().pendingBy || '') : '';
+          const entry = asker ? await entryOf(asker) : undefined;
+          if (entry === null || (entry && !(Array.isArray(entry.sites) && entry.sites.includes(site)))) {
+            throw new Error(`${asker} asked for this but can no longer edit this site, so it cannot be approved. Send it back instead.`);
+          }
         }
-        tx.set(doc(docRef, 'history', String(rev)), { rev, action, title: ref.title, author: cur.pendingBy, ...stamp() });
-        tx.delete(doc(docRef, 'content', 'pending'));
-        announce(tx, site, ref.id);
-        return {
-          meta: { deleted: action === 'remove', publishedRev: rev, publishedBy: email(), publishedAt: serverTimestamp(), ...NO_PENDING },
-          detail: `asked for by ${cur.pendingBy}`,
-        };
-      });
+        throw e;
+      }
     },
+    // Sending back: what was waiting becomes the draft again, in the same step.
+    // The database refuses a send-back that would lose it.
     async sendBack(site, ref, expectRev) {
       const docRef0 = metaRef(site, ref.id);
       const pendingSnap = await getDoc(doc(docRef0, 'content', 'pending'));
@@ -402,7 +452,7 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
       const snap = await getDocs(query(collection(db, 'activity'), orderBy('at', 'desc'), limit(max)));
       return snap.docs.map((d) => {
         const x = d.data();
-        return { id: d.id, action: x.action, site: x.site, doc: x.doc, rev: x.rev, title: x.title, detail: x.detail, by: x.by || '', at: ms(x.at) || 0, device: x.device || '', zone: x.zone || '' } as ActivityEntry;
+        return { id: d.id, action: x.action, site: x.site, doc: x.doc, rev: x.rev, title: x.title, detail: x.detail, person: x.person, by: x.by || '', at: ms(x.at) || 0, device: x.device || '', zone: x.zone || '' } as ActivityEntry;
       });
     },
     async noteSignIn() {
@@ -423,36 +473,51 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
         return { email: d.id, name: x.name || '', role: x.role === 'owner' ? 'owner' : 'editor', sites: x.sites || [], action: x.action === 'remove' ? 'remove' : 'add', by: x.by || '', at: ms(x.at) || 0 } as PersonRequest;
       });
     },
+    // Nobody can ask for a change to their own access (the database refuses it):
+    // otherwise someone could swap a request to remove them for one of their own.
     async requestPerson(request) {
       const id = request.email.trim().toLowerCase();
+      if (id === email()) throw new Error('You cannot ask for a change to your own access. Another owner has to ask for it.');
+      if (id.length > 150) throw new Error('That address is too long.');
       const batch = writeBatch(db);
       batch.set(doc(db, 'peopleRequests', id), { name: request.name.slice(0, 100), role: request.role, sites: request.sites, action: request.action, ...stamp() });
       batch.set(doc(collection(db, 'activity')), logLine({ action: 'person-requested', detail: `${request.action} ${id} (${request.role}: ${request.sites.join(', ')})`.slice(0, 380) }));
       await batch.commit();
     },
     // The database only accepts this from a different owner than the one who asked,
-    // and only with exactly the access that was asked for.
+    // only while the one who asked is still an owner, and only with exactly the
+    // access that was asked for.
     // `r` is the request exactly as the approver saw it. It is written as shown,
     // never re-read, so if the request was changed in the meantime the database
     // refuses the approval instead of granting something nobody looked at.
     async approvePerson(r) {
       const id = r.email.trim().toLowerCase();
       if (r.by === email()) throw new Error('A change of access cannot be approved by the person who asked for it.');
+      if (id === email()) throw new Error('A change to your own access has to be approved by another owner.');
       const batch = writeBatch(db);
       if (r.action === 'remove') batch.delete(doc(db, 'editors', id));
       else batch.set(doc(db, 'editors', id), { name: r.name, role: r.role, sites: r.sites, ...stamp() });
       batch.delete(doc(db, 'peopleRequests', id));
-      const what = r.action === 'remove' ? `remove ${id}` : `add ${id} as ${r.role} for ${r.sites.join(', ')}`;
-      batch.set(doc(collection(db, 'activity')), logLine({ action: 'person-approved', detail: `${what}, asked for by ${r.by}`.slice(0, 380) }));
+      // The database refuses the change without this line. Its name is fixed (the
+      // person, and the moment the request was made, in whole milliseconds) and so
+      // are its words, so the log cannot be skipped or made to say something else.
+      batch.set(doc(db, 'activity', `person.${id}.${Math.floor(r.at)}`), logLine({ action: 'person-approved', person: id, detail: personChange({ ...r, email: id }) }));
       try {
         await batch.commit();
       } catch (e: any) {
-        if (e && e.code === 'permission-denied') throw new Error('The request has changed or gone since you opened this list. Close it and look again.');
+        if (e && e.code === 'permission-denied') {
+          const asker = r.by ? await entryOf(r.by) : undefined;
+          if (asker === null || (asker && asker.role !== 'owner')) throw new Error(`${r.by} asked for this but is no longer an owner, so it cannot be approved. Decline it, and ask again if it is still wanted.`);
+          throw new Error('The request has changed or gone since you opened this list. Close it and look again.');
+        }
         throw e;
       }
     },
+    // Declined by any owner except the person it is about (the database refuses
+    // that: nobody may stand in the way of their own removal).
     async declinePerson(address) {
       const id = address.trim().toLowerCase();
+      if (id === email()) throw new Error('A request about your own access can only be declined by another owner.');
       const batch = writeBatch(db);
       batch.delete(doc(db, 'peopleRequests', id));
       batch.set(doc(collection(db, 'activity')), logLine({ action: 'person-declined', detail: id.slice(0, 380) }));

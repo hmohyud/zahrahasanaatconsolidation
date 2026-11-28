@@ -12,7 +12,7 @@
     "prebuild": "node cms/scripts/clean.mjs && node scripts/build-search-index.mjs",
     "cms:dev": "node cms/scripts/with-cms.mjs dev",
     "cms:build": "node cms/scripts/with-cms.mjs build",
-    "cms:test": "tsx cms/tests/content.test.mjs && tsx cms/tests/pipeline.test.ts && tsx cms/tests/hek.test.ts && tsx cms/tests/tools.test.mjs",
+    "cms:test": "tsx cms/tests/content.test.mjs && tsx cms/tests/pipeline.test.ts && tsx cms/tests/hek.test.ts && tsx cms/tests/tools.test.mjs && tsx cms/tests/editor.test.ts && node cms/scripts/self-test.mjs",
     "cms:fetch": "node cms/pipeline/fetch.mjs",
     "cms:publish": "tsx cms/pipeline/publish.ts",
     "cms:test:rules": "firebase emulators:exec --only firestore --project demo-zh-editor --config cms/firebase/emulator.json \"node cms/tests/database.mjs\""

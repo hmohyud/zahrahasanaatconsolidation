@@ -3,19 +3,30 @@
  * Nothing on this screen is reachable without a signed-in Google account that
  * is on the editors list, and that is enforced by the database, not by this page.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { getBackend } from '../backend';
 import { clearDemoData } from '../backend/demo';
 import { Access, ActivityEntry, Backend, CmsUser, DocMeta, EditorRecord, Kind, PersonRequest, SITES, SiteId, TwoStep } from '../backend/types';
 import { KINDS } from '../shared/schema.mjs';
 import { slugProblem } from '../shared/validate.mjs';
-import DocEditor from './DocEditor';
+import DocEditor, { Recovery } from './DocEditor';
 import { CmsContext, Dialog } from './FieldForm';
 import HekEditor from './HekEditor';
 import { css } from './styles';
-import { BaselineEntry, MediaEntry, docIdFor, loadBaselineIndex, loadMediaList, slugify, slugOf, timeAgo } from './util';
+import { BaselineEntry, MediaEntry, docIdFor, loadBaselineIndex, loadMediaList, mergeMetas, slugify, slugOf, timeAgo } from './util';
 
 const IDLE_MINUTES = 45;
+/**
+ * Work on the page (reported by the page frame) keeps a session going for this
+ * long without a single click or key press in the editor's own window. The
+ * frame is at another address and is only ever taken at its word for so much:
+ * it must not be able to hold an unattended computer signed in for ever.
+ */
+const PAGE_ONLY_MINUTES = 120;
+/** How often the document list is read again while the editor is in view, so that other people's changes show up. */
+const REFRESH_SECONDS = 60;
+/** Coming back to the editor's window reads it again too, unless it was read this recently. */
+const FRESH_ENOUGH_SECONDS = 15;
 
 /* ----------------------------------------------------------------- people */
 
@@ -40,13 +51,23 @@ function People({ backend, me, onClose }: { backend: Backend; me: string; onClos
     }
     load();
   };
-  const valid = /^[^@ /]+@[^@ /]+[.][^@ /]+$/.test(form.email.trim()) && form.sites.length > 0;
+  // the database refuses a request about oneself and an over-long address; say so before it is sent
+  const address = form.email.trim().toLowerCase();
+  const valid = /^[^@ /]+@[^@ /]+[.][^@ /]+$/.test(address) && address.length <= 150 && address !== me.toLowerCase() && form.sites.length > 0;
+  const owners = list ? list.filter((p) => p.role === 'owner').length : 0;
   const siteNames = (sites: SiteId[]) => sites.map((s) => SITES.find((x) => x.id === s)?.label).join(', ');
   return (
     <Dialog title="People who can edit" onClose={onClose}>
       <p className="cms-hint">
-        Only the Google accounts listed here can open the editor. Changing the list takes two owners: one asks, a different one approves. Removing someone takes effect the moment it is approved.
+        Only the Google accounts listed here can open the editor. Changing the list takes two owners: one asks, a different one approves, and nobody can ask for or approve a change to their own access. Removing someone takes
+        effect the moment it is approved.
       </p>
+      {list && owners < 3 && (
+        <p className="cms-hint">
+          <strong>Add a third owner soon.</strong> With {owners === 2 ? 'only two owners' : 'fewer than three owners'}, an owner can never be removed (it takes two other owners), and if one of you loses access nobody can
+          change this list.
+        </p>
+      )}
       {error && <p className="cms-error">{error}</p>}
       {requests.length > 0 && (
         <div className="cms-review">
@@ -65,9 +86,11 @@ function People({ backend, me, onClose }: { backend: Backend; me: string; onClos
                     Approve
                   </button>
                 )}
-                <button type="button" className="cms-btn cms-btn--small" onClick={() => attempt(() => backend.declinePerson(r.email))}>
-                  {r.by === me ? 'Withdraw' : 'Decline'}
-                </button>
+                {r.email !== me && (
+                  <button type="button" className="cms-btn cms-btn--small" onClick={() => attempt(() => backend.declinePerson(r.email))}>
+                    {r.by === me ? 'Withdraw' : 'Decline'}
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -144,13 +167,26 @@ function People({ backend, me, onClose }: { backend: Backend; me: string; onClos
 
 /* --------------------------------------------------------------- new page */
 
+/**
+ * Why a new page or story cannot be created under this name, or null when it
+ * can. Pages and stories share one set of web addresses (name.html), so a name
+ * is taken if EITHER kind already has it: two documents at one address would
+ * leave only one of them on the website, without any error.
+ */
+export function newDocProblem(kind: 'page' | 'story', title: string, name: string, taken: string[]): string | null {
+  if (!title.trim()) return 'Give it a title';
+  const refused = slugProblem(name, kind);
+  if (refused) return refused;
+  return taken.includes(docIdFor('page', name)) || taken.includes(docIdFor('story', name)) ? 'That web address is already used' : null;
+}
+
 function NewDoc({ kind, taken, onCreate, onClose }: { kind: 'page' | 'story'; taken: string[]; onCreate: (entry: BaselineEntry) => void; onClose: () => void }) {
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [touched, setTouched] = useState(false);
   const name = touched ? slug : (kind === 'story' ? 'story-' : '') + slugify(title);
   const id = docIdFor(kind, name);
-  const problem = !title.trim() ? 'Give it a title' : slugProblem(name) || (taken.includes(id) ? 'That file name is already used' : null);
+  const problem = newDocProblem(kind, title, name, taken);
   return (
     <Dialog title={kind === 'page' ? 'New page' : 'New story'} onClose={onClose}>
       <div className="cms-field">
@@ -185,7 +221,30 @@ function NewDoc({ kind, taken, onCreate, onClose }: { kind: 'page' | 'story'; ta
 
 type Row = BaselineEntry & { meta: DocMeta | null; isNew: boolean };
 
-function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser; access: Access }) {
+/**
+ * What the open document's editor last said about itself: whether it holds
+ * unsaved changes, and how to save them as a draft. `told` stays false until
+ * an editor has said anything, so "nothing unsaved" is never merely assumed.
+ */
+export type OpenEditor = { told: boolean; dirty: boolean; save: null | (() => Promise<boolean>) };
+const NOTHING_OPEN: OpenEditor = { told: false, dirty: false, save: null };
+
+/**
+ * If a document's editor fails while it is being drawn, the rest of the editor
+ * stays up and `fallback` is shown in its place. Without this, one document
+ * that cannot be drawn would take the whole screen down, list and all.
+ */
+class Fence extends React.Component<{ children: React.ReactNode; fallback: (message: string) => React.ReactNode }, { failed: string | null }> {
+  state = { failed: null as string | null };
+  static getDerivedStateFromError(e: any) {
+    return { failed: String((e && e.message) || e).slice(0, 200) };
+  }
+  render() {
+    return this.state.failed === null ? this.props.children : this.props.fallback(this.state.failed);
+  }
+}
+
+function Workspace({ backend, user, access, openEditor }: { backend: Backend; user: CmsUser; access: Access; openEditor: React.MutableRefObject<OpenEditor> }) {
   const allowed = SITES.filter((s) => access.sites.includes(s.id));
   const [site, setSite] = useState<SiteId>(allowed[0].id);
   const [baseline, setBaseline] = useState<BaselineEntry[]>([]);
@@ -194,6 +253,10 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
   const [media, setMedia] = useState<MediaEntry[]>([]);
   const [uploaded, setUploaded] = useState<string[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
+  // goes up every time a document is opened, so that opening one again loads it afresh instead of reusing what was on screen
+  const [openCount, setOpenCount] = useState(0);
+  const [wanted, setWanted] = useState<string | null>(null); // clicked, and waiting for the list to be read again
+  const [note, setNote] = useState(''); // one line above the open document, when it was reopened for the person
   const [filter, setFilter] = useState('');
   const [showRemoved, setShowRemoved] = useState(false);
   const [creating, setCreating] = useState<'page' | 'story' | null>(null);
@@ -201,6 +264,16 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
   const [activity, setActivity] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+
+  // the same list as `metas`, readable the moment a re-read comes back (state is only seen at the next draw)
+  const metasNow = useRef<Record<string, DocMeta>>({});
+  const siteNow = useRef(site);
+  siteNow.current = site;
+  const openNow = useRef(openId);
+  openNow.current = openId;
+  const countNow = useRef(openCount);
+  countNow.current = openCount;
 
   // one line in the activity log per visit
   useEffect(() => {
@@ -213,17 +286,107 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
     backend.noteSignIn().catch(() => undefined);
   }, [backend]);
 
+  /** Folds newly read records into the list. A record is only ever replaced by a newer one. */
+  const take = useCallback((docs: DocMeta[]) => {
+    const next = mergeMetas(metasNow.current, docs);
+    if (next === metasNow.current) return;
+    metasNow.current = next;
+    setMetas(next);
+  }, []);
+
+  /** Shows a document (or none), always in a fresh editor that starts from the newest record the list has. */
+  const show = useCallback((id: string | null) => {
+    setOpenId(id);
+    setOpenCount((n) => n + 1);
+    setWanted(null);
+    setNote('');
+  }, []);
+
+  const reading = useRef<{ site: SiteId; done: Promise<void> } | null>(null);
+  const readAt = useRef(0);
+  // true while the database itself keeps the list up to date (Backend.watchDocs), so it need not be read again
+  const watching = useRef(false);
+  /**
+   * Reads the document list again, so that what other people have done shows
+   * up without reloading the page: new requests to approve, and the newer
+   * record of anything they changed (without it, every save on such a document
+   * would be refused for ever). A read already on its way is waited for, not
+   * doubled, and with `unlessReadWithin` (milliseconds) a list read that
+   * recently is left as it is. It never touches the open document: what
+   * happens to that is decided where the list is drawn.
+   */
+  const refresh = useCallback(
+    (unlessReadWithin = 0): Promise<void> => {
+      const forSite = siteNow.current;
+      // the database is already telling this window about every change as it happens: nothing to read
+      if (watching.current) return Promise.resolve();
+      if (reading.current && reading.current.site === forSite) return reading.current.done;
+      if (unlessReadWithin && Date.now() - readAt.current < unlessReadWithin) return Promise.resolve();
+      const mine: { site: SiteId; done: Promise<void> } = { site: forSite, done: Promise.resolve() };
+      mine.done = backend
+        .listDocs(forSite)
+        .then((docs) => {
+          if (siteNow.current !== forSite) return; // the other site's tab was chosen meanwhile
+          readAt.current = Date.now();
+          take(docs);
+        })
+        .finally(() => {
+          if (reading.current === mine) reading.current = null;
+        });
+      reading.current = mine;
+      return mine.done;
+    },
+    [backend, take],
+  );
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setOpenId(null);
+    show(null);
     setCreated([]);
     setError('');
-    Promise.all([loadBaselineIndex(site), backend.listDocs(site), loadMediaList(site)])
+    // nothing of the site just left may be listed, opened or mixed into this site's records
+    setBaseline([]);
+    metasNow.current = {};
+    setMetas(metasNow.current);
+    readAt.current = 0;
+    watching.current = false;
+    // Where the database can tell the editor about changes as they happen, it does. After the first answer that
+    // costs one database read for each document that changes; reading the whole list again costs one for every
+    // document every time, which, done every minute by a few people, would use up the free daily allowance.
+    let stopWatching: (() => void) | null = null;
+    const firstDocs: Promise<DocMeta[]> = backend.watchDocs
+      ? new Promise((resolve) => {
+          let first = true;
+          stopWatching = backend.watchDocs!(
+            site,
+            (docs) => {
+              if (cancelled) return;
+              watching.current = true;
+              readAt.current = Date.now();
+              if (first) {
+                first = false;
+                resolve(docs);
+              } else take(docs);
+            },
+            () => {
+              // it cannot go on: back to reading the list (on opening, after each change, and every minute)
+              watching.current = false;
+              if (first) {
+                first = false;
+                resolve(backend.listDocs(site));
+              }
+            },
+          );
+        })
+      : backend.listDocs(site);
+    Promise.all([loadBaselineIndex(site), firstDocs, loadMediaList(site)])
       .then(([index, docs, mediaList]) => {
         if (cancelled) return;
         setBaseline(index);
-        setMetas(Object.fromEntries(docs.map((d) => [d.id, d])));
+        metasNow.current = Object.fromEntries(docs.map((d) => [d.id, d]));
+        setMetas(metasNow.current);
+        readAt.current = Date.now();
         setMedia(mediaList);
         setLoading(false);
       })
@@ -235,8 +398,37 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
       });
     return () => {
       cancelled = true;
+      watching.current = false;
+      if (stopWatching) stopWatching();
     };
-  }, [backend, site]);
+  }, [backend, site, show, take]);
+
+  // The list is read again whenever the window is come back to, and every
+  // minute while it is in view, so an owner who keeps the editor open sees new
+  // requests arrive. (After every save, request, approval, send-back and
+  // discard, and after a refused change, it is read again too: see below.)
+  // "Come back to" includes every click from the page frame back onto the
+  // editor's own buttons, which happens all the time while editing, so a list
+  // read in the last few seconds is not read again for that alone: each read
+  // costs one database read for every document in the list.
+  useEffect(() => {
+    const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    const failed = () => undefined; // a failed re-read changes nothing; the next one will do
+    const back = () => {
+      if (visible()) refresh(FRESH_ENOUGH_SECONDS * 1000).catch(failed);
+    };
+    const minute = () => {
+      if (visible()) refresh().catch(failed);
+    };
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    const timer = setInterval(minute, REFRESH_SECONDS * 1000);
+    return () => {
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+      clearInterval(timer);
+    };
+  }, [refresh]);
 
   const rows: Row[] = useMemo(() => {
     const known = new Set(baseline.map((b) => b.id));
@@ -250,8 +442,122 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
       meta: metas[b.id] || null,
     }));
   }, [baseline, metas, created]);
+  const rowsNow = useRef(rows);
+  rowsNow.current = rows;
 
   const current = rows.find((r) => r.id === openId) || null;
+  const liveRev = current && current.meta ? current.meta.rev : 0;
+  // The version of its record the open editor is working from: the one it was
+  // opened with, then each one its own changes produced. Noted as the editor
+  // is first drawn, so it is exactly the record that editor was handed.
+  const openFrom = useRef({ count: -1, rev: 0 });
+  if (openFrom.current.count !== openCount) {
+    openFrom.current = { count: openCount, rev: liveRev };
+    openEditor.current = { ...NOTHING_OPEN };
+  }
+  // the list now has a newer record than the open editor started from: what it shows is no longer the latest
+  const stale = !!current && liveRev > openFrom.current.rev;
+  const changedByMe = !!(current && current.meta && current.meta.by === user.email);
+  const changer = current && current.meta && current.meta.by ? (changedByMe ? 'You (in another window, or on another device)' : current.meta.by) : 'Someone else';
+  // A newer record of the person's own is nearly always this window's own
+  // change, read back a moment before its answer arrived. Only if it is still
+  // newer a few seconds on was it made somewhere else, and worth a line.
+  const [mineElsewhere, setMineElsewhere] = useState(false);
+  useEffect(() => {
+    setMineElsewhere(false);
+    if (!stale || !changedByMe) return;
+    const later = setTimeout(() => setMineElsewhere(true), 4000);
+    return () => clearTimeout(later);
+  }, [stale, changedByMe, openCount]);
+
+  /** What the open document's editor reports. Reports from an editor that has since been closed are ignored. */
+  const report = useCallback(
+    (dirty: boolean, save?: () => Promise<boolean>) => {
+      if (countNow.current !== openCount) return;
+      openEditor.current = { told: true, dirty, save: save || null };
+    },
+    [openCount, openEditor],
+  );
+
+  /** Every way out of the open document passes through here, so unsaved changes are never dropped without asking. */
+  const leave = useCallback(
+    (go: () => void) => {
+      if (openEditor.current.dirty && !window.confirm('Leave this page without saving your changes?')) return;
+      go();
+    },
+    [openEditor],
+  );
+
+  const turn = useRef(0);
+  /** Reads the list again, then shows the document: nobody is ever started off from an out-of-date record. */
+  const fetchAndShow = useCallback(
+    (id: string) => {
+      const mine = ++turn.current;
+      const forSite = siteNow.current;
+      setWanted(id);
+      // a read that was already on its way may have started before someone else's change: wait for it, then read once more
+      const wait = reading.current ? reading.current.done.catch(() => undefined) : Promise.resolve();
+      wait
+        .then(() => refresh())
+        .catch(() => undefined) // offline: open it from what is known; its own loading will say what is wrong
+        .then(() => {
+          if (turn.current === mine && siteNow.current === forSite) show(id);
+        });
+    },
+    [refresh, show],
+  );
+  const openDoc = useCallback((id: string) => leave(() => fetchAndShow(id)), [leave, fetchAndShow]);
+  /** A link on the page itself ("Open ... to edit it"). */
+  const openLinked = useCallback(
+    (id: string) => {
+      if (rowsNow.current.some((r) => r.id === id)) openDoc(id);
+    },
+    [openDoc],
+  );
+  const reopen = useCallback(() => {
+    if (openNow.current) openDoc(openNow.current);
+  }, [openDoc]);
+
+  const refusedAt = useRef(0);
+  /** An editor's own change went through: its record is now the newest, and the list is read again to see what else has changed. */
+  const saved = useCallback(
+    (m: DocMeta) => {
+      take([m]);
+      // only the open editor's own changes move the version it works from on (not those of an editor already closed)
+      if (countNow.current === openCount && m.id === openNow.current && m.rev > openFrom.current.rev) {
+        openFrom.current.rev = m.rev;
+        redraw();
+      }
+      refusedAt.current = 0;
+      setNote('');
+      refresh().catch(() => undefined);
+    },
+    [take, refresh, openCount],
+  );
+  /** An editor's change was refused because someone else got there first: read the list again, so the newer record is known. */
+  const refused = useCallback(() => {
+    refusedAt.current = Date.now();
+    refresh().catch(() => undefined);
+  }, [refresh]);
+
+  // When someone else changes the open document and nothing is unsaved in it,
+  // it is simply opened again, so a request that has just arrived is there to
+  // approve and nobody starts typing into an old copy. Unsaved changes are
+  // never touched: then (and when the editor has not said whether it has any,
+  // or the newer record is the person's own) a line above the document says
+  // what happened, and the person decides. Done before the screen is painted,
+  // so the line does not flash up first.
+  useLayoutEffect(() => {
+    if (!stale || !openId) return;
+    const editor = openEditor.current;
+    if (!editor.told || editor.dirty || changedByMe) return;
+    const justRefused = Date.now() - refusedAt.current < 15000;
+    refusedAt.current = 0;
+    show(openId);
+    setNote(justRefused ? `That was not done, because ${changer} changed this first. It has been opened again as it stands now.` : `${changer} has just changed this, so it has been opened again to show it as it stands now.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stale, openId]);
+
   const q = filter.trim().toLowerCase();
   const visible = rows.filter((r) => (showRemoved || !(r.meta && r.meta.deleted)) && (!q || r.title.toLowerCase().includes(q) || r.id.includes(q)));
   const groups: { kind: Kind; label: string; rows: Row[] }[] =
@@ -274,7 +580,16 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
         <strong className="cms-brand">Site editor</strong>
         <div className="cms-tabs" role="tablist">
           {allowed.map((s) => (
-            <button type="button" key={s.id} role="tab" aria-selected={site === s.id} className={`cms-tab${site === s.id ? ' is-active' : ''}`} onClick={() => setSite(s.id)}>
+            <button
+              type="button"
+              key={s.id}
+              role="tab"
+              aria-selected={site === s.id}
+              className={`cms-tab${site === s.id ? ' is-active' : ''}`}
+              onClick={() => {
+                if (s.id !== site) leave(() => setSite(s.id));
+              }}
+            >
               {s.label}
             </button>
           ))}
@@ -291,14 +606,14 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
           </>
         )}
         <span className="cms-who">{user.email}</span>
-        <button type="button" className="cms-btn cms-btn--small" onClick={() => backend.signOut()}>
+        <button type="button" className="cms-btn cms-btn--small" onClick={() => leave(() => backend.signOut())}>
           Sign out
         </button>
       </div>
       {backend.mode === 'demo' && (
         <div className="cms-banner">
           Demo on this computer only. Nothing here is saved to the cloud or published to a website. You are <strong>{user.name}</strong>.{' '}
-          <button type="button" className="cms-link" onClick={() => (backend as any).switchPerson()}>
+          <button type="button" className="cms-link" onClick={() => leave(() => (backend as any).switchPerson())}>
             Switch person
           </button>{' '}
           (to try approving a change).{' '}
@@ -335,7 +650,7 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
                 .slice()
                 .sort((a, b) => a.title.localeCompare(b.title))
                 .map((r) => (
-                  <button type="button" key={r.id} className={`cms-nav-item${openId === r.id ? ' is-active' : ''}`} onClick={() => setOpenId(r.id)} title={`${slugOf(r.id)}.html`}>
+                  <button type="button" key={r.id} className={`cms-nav-item${(wanted || openId) === r.id ? ' is-active' : ''}`} onClick={() => openDoc(r.id)} title={`${slugOf(r.id)}.html`}>
                     <span className="cms-nav-name">{r.kind === 'home' || r.kind === 'site' ? (KINDS as any)[r.kind].label : r.title}</span>
                     {r.meta && r.meta.pendingRev > 0 ? (
                       <span className="cms-badge cms-badge--wait">to approve</span>
@@ -365,21 +680,32 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
               <p className="cms-hint">Every published version is kept, so anything can be brought back from History.</p>
             </div>
           )}
-          {current &&
-            (current.kind === 'hek' ? (
-              <HekEditor key={`${site}:${current.id}`} entry={current} meta={current.meta} onSaved={(m) => setMetas((all) => ({ ...all, [m.id]: m }))} />
-            ) : (
-              <DocEditor
-                key={`${site}:${current.id}`}
-                entry={current}
-                meta={current.meta}
-                isNew={current.isNew}
-                onSaved={(m) => setMetas((all) => ({ ...all, [m.id]: m }))}
-                onOpen={(id) => {
-                  if (rows.some((r) => r.id === id)) setOpenId(id);
-                }}
-              />
-            ))}
+          {current && stale && (!changedByMe || mineElsewhere) && (
+            <div className="cms-banner" role="status">
+              {changer} changed this after it was opened here, so what is shown is not the latest version and cannot be saved over it. Copy anything you still need, then{' '}
+              <button type="button" className="cms-link" onClick={reopen}>
+                show the latest version
+              </button>
+              .
+            </div>
+          )}
+          {current && !stale && note && (
+            <div className="cms-banner" role="status">
+              {note}
+            </div>
+          )}
+          {current && (
+            <Fence
+              key={`${site}:${current.id}:${openCount}`}
+              fallback={(message) => <Recovery entry={current} meta={current.meta} message={`Something in it stopped the editor from drawing it (${message}).`} onSaved={saved} onStale={refused} onReopen={reopen} />}
+            >
+              {current.kind === 'hek' ? (
+                <HekEditor entry={current} meta={current.meta} onSaved={saved} onDirty={report} onStale={refused} onReopen={reopen} />
+              ) : (
+                <DocEditor entry={current} meta={current.meta} isNew={current.isNew} onSaved={saved} onOpen={openLinked} onDirty={report} onStale={refused} onReopen={reopen} />
+              )}
+            </Fence>
+          )}
         </div>
       </div>
       {creating && (
@@ -387,11 +713,13 @@ function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser;
           kind={creating}
           taken={rows.map((r) => r.id)}
           onClose={() => setCreating(null)}
-          onCreate={(entry) => {
-            setCreated((c) => [...c, entry]);
-            setOpenId(entry.id);
-            setCreating(null);
-          }}
+          onCreate={(entry) =>
+            leave(() => {
+              setCreated((c) => [...c, entry]);
+              setCreating(null);
+              fetchAndShow(entry.id);
+            })
+          }
         />
       )}
       {people && <People backend={backend} me={user.email} onClose={() => setPeople(false)} />}
@@ -583,6 +911,9 @@ export default function AdminApp() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const lastActive = useRef(Date.now());
+  // what the open document's editor last reported (kept up to date by the workspace); the idle sign-out needs it
+  const openEditor = useRef<OpenEditor>({ ...NOTHING_OPEN });
+  const signingOut = useRef(false);
 
   useEffect(() => {
     if (!backend) return;
@@ -607,14 +938,51 @@ export default function AdminApp() {
   // sign out after a spell of inactivity, in case the computer is left open
   useEffect(() => {
     if (!backend || !user || backend.mode !== 'firebase') return;
-    const touch = () => (lastActive.current = Date.now());
+    // Every session starts its count afresh. Without this, someone signing in
+    // again after an idle sign-out (or in a tab that had sat at the sign-in
+    // screen) was signed straight out again at the first check.
+    lastActive.current = Date.now();
+    let lastHere = Date.now(); // the last click or key press in this window itself
+    let lastOnPage = 0; // the last time a page frame reported work
+    const touch = () => (lastActive.current = lastHere = Date.now());
+    // 'cms-activity' is how the editors pass on work done inside the page
+    // frame: its clicks and key presses never reach this window, and without
+    // them someone typing on the page was signed out in the middle of it.
+    const onPage = () => {
+      lastOnPage = Date.now();
+      if (lastOnPage - lastHere < PAGE_ONLY_MINUTES * 60_000) lastActive.current = lastOnPage;
+    };
     const events = ['pointerdown', 'keydown', 'scroll'];
     events.forEach((e) => window.addEventListener(e, touch, { passive: true, capture: true }));
+    window.addEventListener('cms-activity', onPage);
+    const idleOut = async () => {
+      if (signingOut.current) return;
+      signingOut.current = true;
+      try {
+        // The sign-out itself is never held back: its whole point is a computer
+        // left unattended. But unsaved work is first saved as a draft, and the
+        // sign-in screen then says what happened to it, either way.
+        const pageOnly = Date.now() - lastOnPage < IDLE_MINUTES * 60_000; // there was work on the page, but for too long nothing outside it
+        let said = pageOnly
+          ? `You were signed out because nothing had been clicked or typed outside the page itself for more than ${PAGE_ONLY_MINUTES / 60} hours.`
+          : `You were signed out after ${IDLE_MINUTES} minutes without any activity.`;
+        const open = openEditor.current;
+        if (open.dirty) {
+          const kept = open.save ? await open.save().catch(() => false) : false;
+          said += kept ? ' Your unsaved changes were saved as a draft first.' : ' Your unsaved changes could not be saved as a draft first, and are lost.';
+        }
+        setNotice(said);
+        await backend.signOut();
+      } finally {
+        signingOut.current = false;
+      }
+    };
     const timer = setInterval(() => {
-      if (Date.now() - lastActive.current > IDLE_MINUTES * 60_000) backend.signOut();
+      if (Date.now() - lastActive.current > IDLE_MINUTES * 60_000) idleOut().catch(() => undefined); // if signing out failed, the next check tries again
     }, 30_000);
     return () => {
       events.forEach((e) => window.removeEventListener(e, touch, { capture: true } as any));
+      window.removeEventListener('cms-activity', onPage);
       clearInterval(timer);
     };
   }, [backend, user]);
@@ -717,7 +1085,7 @@ export default function AdminApp() {
       </Gate>
     );
   } else {
-    screen = <Workspace backend={backend} user={user} access={access} />;
+    screen = <Workspace backend={backend} user={user} access={access} openEditor={openEditor} />;
   }
 
   return (

@@ -30,9 +30,18 @@ const BIDI_OVERRIDES = [
   [0x202a, 0x202e],
   [0x2066, 0x2069],
 ];
+// spaces that are not the ordinary space (no-break, thin, ideographic and the like): in a web
+// address they are invisible on screen and browsers do not agree on what to do with them
+const ODD_SPACES = [
+  [0x00a0, 0x00a0],
+  [0x1680, 0x1680],
+  [0x2000, 0x200a],
+  [0x205f, 0x205f],
+  [0x3000, 0x3000],
+];
 
-/** Not allowed anywhere in a link: controls, invisible marks, backslash and < > " ` */
-export const BAD_URL_CHARS = charClass([...CONTROLS, ...INVISIBLE], '\\\\<>"`');
+/** Not allowed anywhere in a link: controls, invisible marks, odd spaces, backslash and < > " ` */
+export const BAD_URL_CHARS = charClass([...CONTROLS, ...INVISIBLE, ...ODD_SPACES], '\\\\<>"`');
 /** Not allowed in one line of text. */
 export const BAD_LINE_CHARS = charClass([...CONTROLS, ...BIDI_OVERRIDES, ...MARKERS]);
 /** Not allowed in several lines of text (tab, new line and return are fine). */

@@ -23,7 +23,7 @@ import { asset } from '../../lib/url';
 import { CmsContext, CmsContextValue, FieldForm } from '../admin/FieldForm';
 import RichText from '../admin/RichText';
 import { frameCss } from '../admin/styles';
-import { editorOrigin } from '../admin/util';
+import { editorOrigin, reportActivity } from '../admin/util';
 import { KINDS } from '../shared/schema.mjs';
 import { applyChange, fieldsAt, harmless, hasMarker, markDocument, markersIn, pathInWords, valueAt } from '../shared/tagging.mjs';
 import { urlProblem } from '../shared/urls.mjs';
@@ -298,6 +298,15 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
     window.addEventListener('message', onMessage);
     post({ type: 'ready' });
     return () => window.removeEventListener('message', onMessage);
+  }, [editor, post]);
+
+  // The editor signs people out after a spell without any clicks or key
+  // presses, and it cannot see the ones made here: input in this frame never
+  // reaches the editor's window. So the editor is told, at most every few
+  // seconds, that someone is working on the page. It carries nothing else.
+  useEffect(() => {
+    if (!editor || window.parent === window) return;
+    return reportActivity(window, () => post({ type: 'active' }));
   }, [editor, post]);
 
   // while editing, nothing on the page does what it normally does: a click selects

@@ -267,9 +267,9 @@ const components = {
       <iframe src={props?.url} title={props?.title || 'Embedded content'} allowFullScreen />
     </div>
   ),
-  VideoFile: (props: any) => (
+  VideoFile: (props: any) => ( // asset(): a video is a file of this site (assets/video/...), found under the site's own address like every picture
     <figure className="video-figure">
-      <video controls preload="none" poster={props?.poster || undefined} src={props?.src} style={{ width: '100%' }} />
+      <video controls preload="none" poster={asset(props?.poster)} src={asset(props?.src)} style={{ width: '100%' }} />
     </figure>
   ),
   ButtonRow: (props: any) => (

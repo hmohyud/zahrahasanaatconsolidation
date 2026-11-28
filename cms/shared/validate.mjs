@@ -8,7 +8,7 @@
  * validateDoc(kind, data) returns a list of problems in plain English.
  * An empty list means the document is safe to store and publish.
  */
-import { BLOCKS, LEAF_BLOCKS, KINDS, LIMITS, SLUG, RESERVED_SLUGS, HEK_INLINE, HEK_KEY } from './schema.mjs';
+import { BLOCKS, LEAF_BLOCKS, KINDS, LIMITS, SLUG, RESERVED_SLUGS, STORY_PREFIX, HEK_INLINE, HEK_KEY, HEK_BASE } from './schema.mjs';
 import { urlProblem } from './urls.mjs';
 import { BAD_LINE_CHARS as CONTROL_LINE, BAD_TEXT_CHARS as CONTROL_TEXT } from './chars.mjs';
 
@@ -29,9 +29,45 @@ class Report {
     this.errors = [];
     this.nodes = 0;
     this.chars = 0;
+    // what the publish step is slow to read back (see LIMITS in schema.mjs)
+    this.block = 0; // characters in the paragraph being checked
+    this.brackets = 0; // "]" characters in the page's text
+    this.lines = 0; // line breaks inside pieces of text
   }
   add(path, message) {
     if (this.errors.length < 40) this.errors.push(`${path}: ${message}`);
+  }
+}
+
+const LINE_FEED = String.fromCharCode(10);
+const CARRIAGE_RETURN = String.fromCharCode(13);
+
+/** How many times one character occurs in a piece of text. */
+function count(text, ch) {
+  let n = 0;
+  for (let i = text.indexOf(ch); i !== -1; i = text.indexOf(ch, i + 1)) n += 1;
+  return n;
+}
+
+/** Adds to a running total for the whole page, and reports once when it passes its limit. */
+function tally(r, key, more, limit, path, message) {
+  const before = r[key];
+  r[key] += more;
+  if (before <= limit && r[key] > limit) r.add(path, message);
+}
+
+/** Line breaks inside a piece of text, a picture description or a block setting. */
+function tallyLines(v, path, r) {
+  if (typeof v !== 'string') return;
+  tally(r, 'lines', count(v, LINE_FEED) + count(v, CARRIAGE_RETURN), LIMITS.richLines, path, `the page has too many line breaks inside its text (the limit is ${LIMITS.richLines}); use separate paragraphs instead`);
+}
+
+/** Runs the check of one paragraph's worth of text, then makes sure it was not too long. */
+function oneBlock(path, r, check) {
+  r.block = 0;
+  check();
+  if (r.block > LIMITS.richBlockChars) {
+    r.add(path, `is too long for one paragraph (${r.block} characters, the limit is ${LIMITS.richBlockChars}); split it into shorter paragraphs`);
   }
 }
 
@@ -172,11 +208,11 @@ function checkBlocks(nodes, blocks, path, r, depth) {
       if (t === 'p' && isObj(first) && first.type === 'text' && typeof first.text === 'string' && CODE_START.test(first.text)) {
         r.add(here, 'cannot begin with the word "import" or "export" in small letters; start it with a capital letter');
       }
-      return checkInline(node.children, here, r, depth + 1, true);
+      return oneBlock(here, r, () => checkInline(node.children, here, r, depth + 1, true));
     }
     if (t === 'blockquote') {
       onlyKeys(node, ['type', 'children'], here, r);
-      return checkInline(node.children, here, r, depth + 1, true);
+      return oneBlock(here, r, () => checkInline(node.children, here, r, depth + 1, true));
     }
     if (t === 'ul' || t === 'ol') {
       onlyKeys(node, ['type', 'children'], here, r);
@@ -204,7 +240,7 @@ function checkList(list, path, r, depth) {
       if (!enter(child, here, r, depth + 1)) return;
       if (j === 0 && child.type === 'lic') {
         onlyKeys(child, ['type', 'children'], here, r);
-        return checkInline(child.children, here, r, depth + 2, true);
+        return oneBlock(here, r, () => checkInline(child.children, here, r, depth + 2, true));
       }
       if (j > 0 && (child.type === 'ul' || child.type === 'ol')) {
         onlyKeys(child, ['type', 'children'], here, r);
@@ -242,7 +278,7 @@ function checkTable(table, path, r, depth) {
         if (!enter(p, cell, r, depth + 2)) return;
         if (p.type !== 'p') return r.add(cell, 'a table cell can only hold text');
         onlyKeys(p, ['type', 'children'], cell, r);
-        checkInline(p.children, cell, r, depth + 3, true);
+        oneBlock(cell, r, () => checkInline(p.children, cell, r, depth + 3, true));
       });
     });
   });
@@ -268,6 +304,7 @@ function checkBlock(node, blocks, path, r, depth) {
     } else {
       checkField(field, v, where, r, depth);
       if (typeof v === 'string' && BRACES.test(v)) r.add(where, NO_BRACES);
+      tallyLines(v, where, r);
     }
   }
 }
@@ -288,6 +325,9 @@ function checkInline(nodes, path, r, depth, allowLinks) {
         if ((node.bold !== undefined && node.bold !== true) || (node.italic !== undefined && node.italic !== true)) r.add(path, 'has damaged formatting');
         r.chars += node.text.length;
         if (r.chars > LIMITS.richChars && r.chars - node.text.length <= LIMITS.richChars) r.add(path, 'the document is too long');
+        r.block += node.text.length;
+        tally(r, 'brackets', count(node.text, ']'), LIMITS.richBrackets, path, `the page has too many ] characters in its text (the limit is ${LIMITS.richBrackets})`);
+        tallyLines(node.text, path, r);
         break;
       }
       case 'break':
@@ -301,6 +341,8 @@ function checkInline(nodes, path, r, depth, allowLinks) {
         if (node.alt !== undefined && node.alt !== null) checkLine(node.alt, LIMITS.text, `${path} › image description`, r, true);
         for (const v of [node.url, node.alt, node.caption]) if (typeof v === 'string' && BRACES.test(v)) r.add(`${path} › image`, NO_BRACES);
         if (node.caption !== undefined && node.caption !== null) checkLine(node.caption, LIMITS.text, `${path} › image caption`, r, true);
+        tallyLines(node.alt, `${path} › image description`, r);
+        tallyLines(node.caption, `${path} › image caption`, r);
         if (!isVoid(node.children)) r.add(path, 'is damaged');
         break;
       }
@@ -331,7 +373,12 @@ function checkImageList(nodes, path, r, depth) {
     if (p.type !== 'p' || !Array.isArray(p.children)) return r.add(here, 'a gallery can only hold images');
     onlyKeys(p, ['type', 'children'], here, r);
     for (const c of p.children) {
-      if (isObj(c) && c.type === 'text' && typeof c.text === 'string' && c.text.trim() === '' && Object.keys(c).length === 2) continue;
+      if (isObj(c) && c.type === 'text' && typeof c.text === 'string' && c.text.trim() === '' && Object.keys(c).length === 2) {
+        // blank text between pictures is allowed, but it still counts towards the page's limits
+        tallyLines(c.text, here, r);
+        if (c.text.length > LIMITS.richBlockChars) r.add(here, `holds too much blank space (the limit is ${LIMITS.richBlockChars} characters)`);
+        continue;
+      }
       if (!isObj(c) || c.type !== 'img') {
         r.add(here, 'a gallery can only hold images');
         continue;
@@ -348,15 +395,22 @@ function checkButtonList(nodes, path, r, depth) {
     if (!enter(p, here, r, depth)) return;
     if (p.type !== 'p' || !Array.isArray(p.children)) return r.add(here, 'a button row can only hold buttons');
     onlyKeys(p, ['type', 'children'], here, r);
-    for (const c of p.children) {
-      if (isObj(c) && c.type === 'text' && typeof c.text === 'string' && c.text.trim() === '' && Object.keys(c).length === 2) continue;
-      if (!isObj(c) || c.type !== 'a') {
-        r.add(here, 'a button row can only hold buttons');
-        continue;
+    oneBlock(here, r, () => {
+      for (const c of p.children) {
+        if (isObj(c) && c.type === 'text' && typeof c.text === 'string' && c.text.trim() === '' && Object.keys(c).length === 2) {
+          // blank text between buttons is allowed, but it still counts towards the page's limits
+          tallyLines(c.text, here, r);
+          if (c.text.length > LIMITS.richBlockChars) r.add(here, `holds too much blank space (the limit is ${LIMITS.richBlockChars} characters)`);
+          continue;
+        }
+        if (!isObj(c) || c.type !== 'a') {
+          r.add(here, 'a button row can only hold buttons');
+          continue;
+        }
+        if (Array.isArray(c.children) && c.children.some((x) => !isObj(x) || x.type !== 'text')) r.add(here, 'a button label must be plain text');
+        checkInline([c], here, r, depth + 1, true);
       }
-      if (Array.isArray(c.children) && c.children.some((x) => !isObj(x) || x.type !== 'text')) r.add(here, 'a button label must be plain text');
-      checkInline([c], here, r, depth + 1, true);
-    }
+    });
   });
 }
 
@@ -394,7 +448,12 @@ function checkHekText(nodes, path, r, depth, inLink) {
 
 function checkHek(data, r) {
   if (!isObj(data)) return r.add('The page', 'is damaged');
-  onlyKeys(data, ['text', 'links', 'images'], 'The page', r);
+  onlyKeys(data, ['text', 'links', 'images', 'base'], 'The page', r);
+  // `base` says which copy of the page the changes were made against (its fingerprint), so the
+  // build can tell when the page has been edited by hand since. It may be left out, but not malformed.
+  if (data.base !== undefined && !(typeof data.base === 'string' && HEK_BASE.test(data.base))) {
+    r.add('The page', 'has a damaged record of which copy of the page it was made for');
+  }
   let count = 0;
   for (const [group, letter] of [
     ['text', 't'],
@@ -453,11 +512,23 @@ export function validateDoc(kind, data) {
   return r.errors.map((e) => e.replace(/^: /, ''));
 }
 
-/** Problem with a page or story file name, or null when it is fine. */
-export function slugProblem(slug) {
+/**
+ * Problem with a page or story file name, or null when it is fine. `kind` is
+ * 'page' or 'story'; when it is left out the name is checked as a page's.
+ */
+export function slugProblem(slug, kind = 'page') {
   if (typeof slug !== 'string' || slug === '') return 'Give the page a file name';
   if (slug.length > 160) return 'The file name is too long';
   if (!SLUG.test(slug)) return 'Use lower-case letters, numbers and hyphens only, e.g. "summer-camp-2027"';
   if (RESERVED_SLUGS.includes(slug)) return `"${slug}" is used by the site itself; choose another name`;
+  // Pages and stories share one set of web addresses, and stories are published as
+  // story-<name>.html. A page named that way could take over a story's address.
+  if (kind !== 'story' && slug.startsWith(STORY_PREFIX)) {
+    return `A page's file name cannot start with "${STORY_PREFIX}" (that is how stories are named); choose another name`;
+  }
+  // ...and every story is named that way, so a page and a story can never want the same address.
+  if (kind === 'story' && (!slug.startsWith(STORY_PREFIX) || slug.length === STORY_PREFIX.length)) {
+    return `A story's file name starts with "${STORY_PREFIX}", e.g. "${STORY_PREFIX}summer-camp-2027"`;
+  }
   return null;
 }

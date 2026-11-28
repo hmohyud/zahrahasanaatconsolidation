@@ -64,6 +64,16 @@ export interface PersonRequest {
   at: number;
 }
 
+/**
+ * The words the activity log carries when a change to the list of people is
+ * approved: what was asked, and by whom. The database writes nothing itself,
+ * but it refuses the approval unless the line says exactly this, worked out
+ * from the request (personLine in cms/firebase/firestore.rules), so the two
+ * must be kept in step.
+ */
+export const personChange = (r: Pick<PersonRequest, 'email' | 'role' | 'sites' | 'action' | 'by'>): string =>
+  `${r.action === 'remove' ? `remove ${r.email}` : `add ${r.email} as ${r.role} for ${r.sites.join(', ')}`}, asked for by ${r.by}`;
+
 /** One line of the activity log: who did what, when, and from which device. */
 export interface ActivityEntry {
   id: string;
@@ -73,6 +83,7 @@ export interface ActivityEntry {
   rev?: number;
   title?: string;
   detail?: string;
+  person?: string; // on 'person-approved' lines: whose access was changed
   by: string;
   at: number;
   device: string; // as reported by the browser, e.g. "Chrome on Windows"
@@ -129,18 +140,31 @@ export interface Backend {
   access(): Promise<Access | null>;
 
   listDocs(site: SiteId): Promise<DocMeta[]>;
+  /**
+   * Optional. Keeps `onDocs` told of the site's documents as they change, starting with all of them, and returns
+   * a function that stops it. `onError` is called if it cannot go on; the caller then falls back to listDocs.
+   */
+  watchDocs?(site: SiteId, onDocs: (docs: DocMeta[]) => void, onError: () => void): () => void;
   loadContent(site: SiteId, id: string, which: 'draft' | 'published' | 'pending'): Promise<any | null>;
   saveDraft(site: SiteId, doc: DocRef, data: any, expectRev: number): Promise<DocMeta>;
   discardDraft(site: SiteId, doc: DocRef, expectRev: number): Promise<DocMeta>;
   /**
    * Nothing reaches the website on one person's say-so. A change is first
    * requested: to publish `data`, or (with 'remove' / 'restore') to take a
-   * page off the website or put it back.
+   * page off the website or put it back. While a request is waiting, only the
+   * person who made it can put another in its place.
    */
   request(site: SiteId, doc: DocRef, action: PendingAction, data: any | null, expectRev: number): Promise<DocMeta>;
-  /** A different person, who must be an owner, approves the request. Only then is it published. */
+  /**
+   * A different person, who must be an owner, approves the request. Only then
+   * is it published. Refused if the person who asked can no longer edit the
+   * site; such a request can only be sent back.
+   */
   approve(site: SiteId, doc: DocRef, expectRev: number): Promise<DocMeta>;
-  /** Turns a request back into a draft: by the person who made it, or by an owner declining it. */
+  /**
+   * Turns a request back into a draft: by the person who made it, or by an
+   * owner declining it. What was waiting is never lost; it becomes the draft.
+   */
   sendBack(site: SiteId, doc: DocRef, expectRev: number): Promise<DocMeta>;
 
   history(site: SiteId, id: string): Promise<HistoryEntry[]>;
@@ -155,7 +179,12 @@ export interface Backend {
   /** Records that this person opened the editor. */
   noteSignIn(): Promise<void>;
 
-  /** Who may use the editor. Changing the list takes two owners: one asks, another approves. */
+  /**
+   * Who may use the editor. Changing the list takes two owners: one asks,
+   * another approves. Nobody can ask for, decline or approve a change to their
+   * own access, and a request stops counting once the person who made it is no
+   * longer an owner (it can then only be declined).
+   */
   listEditors(): Promise<EditorRecord[]>;
   listPersonRequests(): Promise<PersonRequest[]>;
   requestPerson(request: Omit<PersonRequest, 'by' | 'at'>): Promise<void>;

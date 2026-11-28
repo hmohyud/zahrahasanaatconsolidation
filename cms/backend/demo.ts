@@ -25,6 +25,7 @@ import {
   UPLOAD_PATH,
   deviceInfo,
   fingerprint,
+  personChange,
   uploadPath,
 } from './types';
 
@@ -226,6 +227,8 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
     },
     async request(site, doc, action, data, expectRev) {
       return change(site, doc, expectRev, 'request', (s, rev, db) => {
+        // as in the real database: while a request waits, only the person who made it can put another in its place
+        if (s.meta.pendingRev && s.meta.pendingBy !== me(db).email) throw new Error('A change by someone else is already waiting for approval here. It has to be approved or sent back first.');
         s.pending = action === 'publish' ? copy(data) : null;
         if (action === 'publish') s.draft = null; // asking to remove or put back leaves any draft alone
         s.meta = { ...s.meta, hasDraft: action === 'publish' ? false : s.meta.hasDraft, pendingRev: rev, pendingBy: me(db).email, pendingAt: Date.now(), pendingAction: action };
@@ -241,6 +244,9 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
         if (!record || record.role !== 'owner') throw new Error('Only an owner can approve changes.');
         const action = s.meta.pendingAction || 'publish';
         const author = s.meta.pendingBy || '';
+        // as in the real database: a request stops counting once the person who made it can no longer edit this site
+        const asker = db.editors.find((e) => e.email === author);
+        if (!asker || !asker.sites.includes(site)) throw new Error(`${author} asked for this but can no longer edit this site, so it cannot be approved. Send it back instead.`);
         if (action === 'publish') s.published = copy(s.pending);
         s.meta = { ...s.meta, deleted: action === 'remove', publishedRev: rev, publishedBy: who, publishedAt: Date.now() };
         s.history.push({ rev, action, title: doc.title, by: who, author, at: Date.now(), data: copy(s.published) });
@@ -254,6 +260,7 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
         const record = db.editors.find((e) => e.email === who);
         if (!s.meta.pendingRev) throw new Error('There is nothing waiting for approval here.');
         if (s.meta.pendingBy !== who && !(record && record.role === 'owner')) throw new Error('Only an owner, or the person who asked, can do this.');
+        // what was waiting is never lost: it becomes the draft again
         if (s.pending) {
           s.draft = copy(s.pending);
           s.meta.hasDraft = true;
@@ -305,10 +312,13 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
     async listPersonRequests() {
       return copy(load().requests);
     },
+    // The same rules as the real database: nobody can ask for, approve or decline
+    // a change to their own access, and a request stops counting once the person
+    // who made it is no longer an owner.
     async requestPerson(request) {
       const db = load();
       const email = request.email.trim().toLowerCase();
-      if (request.action === 'remove' && email === me(db).email) throw new Error('You cannot remove yourself.');
+      if (email === me(db).email) throw new Error('You cannot ask for a change to your own access. Another owner has to ask for it.');
       db.requests = [...db.requests.filter((r) => r.email !== email), { ...request, email, by: me(db).email, at: Date.now() }];
       note(db, { action: 'person-requested', detail: `${request.action === 'add' ? 'add' : 'remove'} ${email}` });
       save(db);
@@ -319,17 +329,22 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
       const req = db.requests.find((r) => r.email === email);
       if (!req) throw new Error('That request is no longer there.');
       if (req.by === me(db).email) throw new Error('A change of access cannot be approved by the person who asked for it.');
+      if (email === me(db).email) throw new Error('A change to your own access has to be approved by another owner.');
       if (req.action !== shown.action || req.role !== shown.role || JSON.stringify(req.sites) !== JSON.stringify(shown.sites) || req.name !== shown.name) {
         throw new Error('The request has changed or gone since you opened this list. Close it and look again.');
       }
+      const asker = db.editors.find((e) => e.email === req.by);
+      if (!asker || asker.role !== 'owner') throw new Error(`${req.by} asked for this but is no longer an owner, so it cannot be approved. Decline it, and ask again if it is still wanted.`);
       db.editors = db.editors.filter((e) => e.email !== email);
       if (req.action === 'add') db.editors.push({ email, name: req.name, role: req.role, sites: req.sites });
       db.requests = db.requests.filter((r) => r.email !== email);
-      note(db, { action: 'person-approved', detail: `${req.action} ${email}, asked for by ${req.by}` });
+      // the same words the real database insists on for this line
+      note(db, { action: 'person-approved', person: email, detail: personChange(req) });
       save(db);
     },
     async declinePerson(email) {
       const db = load();
+      if (email === me(db).email) throw new Error('A request about your own access can only be declined by another owner.');
       db.requests = db.requests.filter((r) => r.email !== email);
       note(db, { action: 'person-declined', detail: email });
       save(db);

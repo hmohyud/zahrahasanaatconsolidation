@@ -1,33 +1,207 @@
 /**
  * Editing for the Humrahe Khair pages, which are hand-written HTML. The page
- * itself is shown (a working copy, at the preview's separate address) and the
- * editor types straight onto it. What is stored is a list of changes as plain
- * data, never HTML; the publish step applies them to a copy of the page.
+ * itself is shown (a working copy, at the page frame's separate address) and
+ * the editor types straight onto it. What is stored is a list of changes as
+ * plain data, never HTML; the publish step applies them to a copy of the page.
+ *
+ * Three rules hold this screen together:
+ *   - While a change is waiting for approval the page is locked for everyone.
+ *     What an approver is shown, on the page and in "What would change", is
+ *     built from the stored request and nothing else, and after an approval
+ *     or a send-back the screen is loaded again from what is stored.
+ *   - Every change belongs to a known piece of the page and is stored with
+ *     the fingerprint of the copy of the page it was made on. A request made
+ *     on another copy, or holding anything the page cannot show exactly as it
+ *     is stored, cannot be approved from here.
+ *   - The page frame is listened to only for what a person does on the page:
+ *     which piece was clicked, and what was typed into a piece of text.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConflictError, DocMeta } from '../backend/types';
+import { Backend, ConflictError, DocMeta, SiteId } from '../backend/types';
+import { describeDoc, setHekPage } from '../shared/describe.mjs';
+import { HEK_BASE, HEK_KEY } from '../shared/schema.mjs';
 import { urlProblem } from '../shared/urls.mjs';
 import { validateDoc } from '../shared/validate.mjs';
-import { History, ReviewBar } from './DocEditor';
+import { History, Recovery, ReviewBar } from './DocEditor';
 import { Dialog, FieldForm, useCms } from './FieldForm';
-import { BaselineEntry, IMAGE_ACCEPT, MediaEntry, prepareImage, previewOrigin, timeAgo } from './util';
+import { BaselineEntry, IMAGE_ACCEPT, MediaEntry, loadBaseline, prepareImage, previewOrigin, timeAgo, tooDeep } from './util';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 const FILES: Record<string, string> = { 'page.index': 'index.html', 'page.atlas': 'atlas.html' };
-const UPLOADED = /^images\/cms\/([a-f0-9]{40})\.(webp|jpg)$/;
-const toStorePath = (p: string) => p.replace(/^images\/cms\//, 'assets/uploads/cms/');
-const toHekPath = (p: string) => p.replace(/^\/?assets\/uploads\/cms\//, 'images/cms/');
+const UPLOADED = /^images[/]cms[/]([a-f0-9]{40})[.](webp|jpg)$/;
+const toStorePath = (p: string) => p.replace(/^images[/]cms[/]/, 'assets/uploads/cms/');
+const toHekPath = (p: string) => p.replace(/^[/]?assets[/]uploads[/]cms[/]/, 'images/cms/');
 
-type Changes = { text?: Record<string, any[]>; links?: Record<string, string>; images?: Record<string, { src?: string; alt?: string }> };
-type Selected = null | { kind: 'link'; key: string; href: string; label: string } | { kind: 'img'; key: string; src: string; alt: string };
+/** A set of changes as it is stored. `base` is the fingerprint of the copy of the page they were made on. */
+export type Changes = { text?: Record<string, any[]>; links?: Record<string, string>; images?: Record<string, { src?: string; alt?: string }>; base?: string };
+/** One editable piece of the page as it is written: what it says, and for a link or picture where it points. */
+export type Piece = { key: string; kind: 'text' | 'link' | 'img'; label: string; was?: string };
+/** The page the editor has a copy of (made by cms/hek/export.mjs, served from the editor's own address). */
+export type Page = { base: string; pieces: Piece[] };
+/** What the page frame reports once it has put the stored changes on the page. */
+export type Shown = { base: string; missing: string[]; refused: string[] };
+type Selected = null | { kind: 'link' | 'img'; key: string };
 
-const count = (c: Changes) => Object.keys(c.text || {}).length + Object.keys(c.links || {}).length + Object.keys(c.images || {}).length;
+// the three lists a set of changes is made of: text by piece, where links go, and pictures
+const GROUPS = ['text', 'links', 'images'] as const;
+const groupOf = (c: any, name: string): Record<string, any> => (c && c[name] && typeof c[name] === 'object' && !Array.isArray(c[name]) ? c[name] : {});
+
+/** How many changes a set holds. */
+export const count = (c: any): number => GROUPS.reduce((n, g) => n + Object.keys(groupOf(c, g)).length, 0);
+
+/** The three lists of changes and nothing else: not the fingerprint, and nothing unknown. */
+export function onlyChanges(data: any): Changes {
+  const out: any = {};
+  for (const g of GROUPS) if (Object.keys(groupOf(data, g)).length) out[g] = groupOf(data, g);
+  return out;
+}
 
 function withEntry<T>(group: Record<string, T> | undefined, key: string, value: T | undefined): Record<string, T> | undefined {
   const next = { ...(group || {}) };
   if (value === undefined) delete next[key];
   else next[key] = value;
   return Object.keys(next).length ? next : undefined;
+}
+
+/** The changes with the named ones taken out (or, with `keep`, only the named ones). */
+export function without(changes: Changes, keys: string[], keep = false): Changes {
+  const out: any = {};
+  for (const g of GROUPS) {
+    const kept = Object.entries(groupOf(changes, g)).filter(([k]) => keys.includes(k) === keep);
+    if (kept.length) out[g] = Object.fromEntries(kept);
+  }
+  return out;
+}
+
+/** The list of a page's pieces as the editor's build wrote it, checked before it is relied on; null when it cannot be. */
+export function readPage(raw: any): Page | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.base !== 'string' || !HEK_BASE.test(raw.base) || !Array.isArray(raw.pieces)) return null;
+  const pieces: Piece[] = [];
+  for (const p of raw.pieces) {
+    if (!p || typeof p.key !== 'string' || !HEK_KEY.test(p.key) || !['text', 'link', 'img'].includes(p.kind) || p.key[0] !== p.kind[0]) return null;
+    pieces.push({ key: p.key, kind: p.kind, label: typeof p.label === 'string' ? p.label : '', ...(typeof p.was === 'string' ? { was: p.was } : {}) });
+  }
+  return { base: raw.base, pieces };
+}
+
+const indexes = new WeakMap<Page, Map<string, Piece>>();
+/** The piece of the page a change of this kind and key belongs to, if the page has one. */
+export function pieceOf(page: Page, kind: string, key: unknown): Piece | undefined {
+  let index = indexes.get(page);
+  if (!index) {
+    index = new Map(page.pieces.map((p) => [`${p.kind} ${p.key}`, p]));
+    indexes.set(page, index);
+  }
+  return typeof key === 'string' ? index.get(`${kind} ${key}`) : undefined;
+}
+
+/** Everything wrong with a stored set of changes, in plain words; an empty list means it is sound. */
+export function storedProblems(data: any): string[] {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return ['What is stored for this page is not a set of changes'];
+  if (tooDeep(data)) return ['What is stored for this page is damaged (it is nested too deeply to be real)'];
+  // the same allow-list as everywhere else: the changes, and the form of the fingerprint
+  try {
+    return validateDoc('hek', data);
+  } catch {
+    return ['The page: is damaged'];
+  }
+}
+
+/** What is stored when a draft is saved or a request is made: the changes, and the copy of the page they were made on. */
+export function toStore(changes: Changes, page: Page): Changes {
+  return { ...onlyChanges(changes), base: page.base };
+}
+
+/** The changes the page does not show exactly as they are stored. */
+export const notShown = (shown: Shown | null): string[] => (shown ? [...shown.missing, ...shown.refused] : []);
+
+const OUT_OF_STEP = "The editor's copy of this page was not made together with the editor itself, so the two do not match. Build and deploy the editor again (npm run cms:build).";
+
+/** Why a set of changes cannot be sent for approval yet, in plain words; empty when it can. */
+export function sendProblems(content: any, page: Page, shown: Shown | null): string[] {
+  const found = storedProblems(content);
+  if (!shown) found.push('The page has not finished loading. Wait a moment and try again.');
+  else if (shown.base !== page.base) found.push(OUT_OF_STEP);
+  const hidden = notShown(shown).length;
+  if (hidden) found.push(`${hidden === 1 ? 'One of the changes is' : `${hidden} of the changes are`} not shown on the page, so nobody could check ${hidden === 1 ? 'it' : 'them'} there. Change ${hidden === 1 ? 'it' : 'them'} or take ${hidden === 1 ? 'it' : 'them'} out (see the note beside the page), then send it again.`);
+  return found;
+}
+
+/**
+ * Why a waiting request must not be approved from this screen, or '' when it
+ * may be. `pending` is the request exactly as it is stored; `shown` is what
+ * the page frame reported after putting that same request on the page.
+ */
+export function approvalProblem(pending: any, page: Page, shown: Shown | null): string {
+  const found = storedProblems(pending);
+  if (found.length) return `The request does not pass the editor's checks (${found.slice(0, 3).join('; ')}). It cannot be approved as it is. Send it back so that it can be corrected.`;
+  if (!shown) return 'The page has not finished loading, so the request cannot have been checked on it yet. Wait a moment and try again.';
+  if (shown.base !== page.base) return OUT_OF_STEP;
+  if (count(pending) && pending.base !== page.base) {
+    return 'This request was made on an earlier copy of the page: the page has been edited by hand since. The website would leave it out, and it may no longer sit where it was meant to. It cannot be approved as it is. Send it back; it then has to be checked on the page as it is now and sent for approval again.';
+  }
+  const hidden = notShown(shown).length;
+  if (hidden) {
+    return `${hidden === 1 ? 'One of the changes in this request is' : `${hidden} of the changes in this request are`} not shown on the page (see the note beside the page), so ${hidden === 1 ? 'it' : 'they'} cannot be checked here. It cannot be approved as it is. Send it back.`;
+  }
+  return '';
+}
+
+/**
+ * Where "What would change" gets its two sides. Both are read from storage
+ * every time: the request exactly as an approval would publish it, and what
+ * the website has now. Nothing on the screen is passed in, so nothing typed
+ * or clicked there can ever show up in (or drop out of) the comparison.
+ */
+export function reviewSources(backend: Pick<Backend, 'loadContent'>, site: SiteId, id: string, publishedRev: number) {
+  return {
+    loadWaiting: () => backend.loadContent(site, id, 'pending'),
+    loadCurrent: async () => {
+      if (publishedRev <= 0) return {}; // the page as written, with no changes from the editor
+      const published = await backend.loadContent(site, id, 'published');
+      // a version that exists but cannot be loaded is a failure, not "nothing there"
+      if (!published) throw new Error('The version on the website could not be loaded.');
+      return published;
+    },
+  };
+}
+
+export type FrameSays =
+  | { type: 'ready' }
+  | { type: 'active' }
+  | { type: 'applied'; shown: Shown }
+  | { type: 'shown'; key: string; how: 'ok' | 'missing' | 'refused' }
+  | { type: 'text'; key: string; nodes: any[] | undefined }
+  | { type: 'select'; kind: 'link' | 'img' | null; key: string };
+
+/**
+ * What a message from the page frame may do. Only the messages the editing
+ * script sends (cms/hek/frame.js) are taken, each in its exact shape, and a
+ * change only for a piece this page really has: a made-up label can never
+ * steer an edit onto another button. While the page is locked no edit is
+ * taken at all. Anything else is dropped (null).
+ */
+export function fromFrame(m: any, page: Page, locked: boolean): FrameSays | null {
+  if (!m || typeof m !== 'object' || m.source !== 'hek-frame') return null;
+  const keys = (list: any): string[] => (Array.isArray(list) ? [...new Set(list.filter((k: any) => typeof k === 'string' && HEK_KEY.test(k)) as string[])].slice(0, 3000) : []);
+  if (m.type === 'ready' || m.type === 'active') return { type: m.type };
+  if (m.type === 'applied') return { type: 'applied', shown: { base: typeof m.base === 'string' && HEK_BASE.test(m.base) ? m.base : '', missing: keys(m.missing), refused: keys(m.refused) } };
+  if (m.type === 'shown') return typeof m.key === 'string' && HEK_KEY.test(m.key) && ['ok', 'missing', 'refused'].includes(m.how) ? { type: 'shown', key: m.key, how: m.how } : null;
+  if (m.type === 'text') {
+    if (locked || !pieceOf(page, 'text', m.key) || typeof m.changed !== 'boolean') return null;
+    if (!m.changed) return { type: 'text', key: m.key, nodes: undefined };
+    if (!Array.isArray(m.nodes) || tooDeep(m.nodes, 40)) return null;
+    try {
+      // kept as plain data, whatever kind of object the message carried
+      return { type: 'text', key: m.key, nodes: JSON.parse(JSON.stringify(m.nodes)) };
+    } catch {
+      return null;
+    }
+  }
+  if (m.type === 'select') {
+    return (m.kind === 'link' || m.kind === 'img') && pieceOf(page, m.kind, m.key) ? { type: 'select', kind: m.kind, key: m.key } : { type: 'select', kind: null, key: '' };
+  }
+  return null;
 }
 
 function PicturePicker({ onPick, onClose }: { onPick: (path: string, url?: string) => void; onClose: () => void }) {
@@ -76,29 +250,67 @@ function PicturePicker({ onPick, onClose }: { onPick: (path: string, url?: strin
   );
 }
 
-export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEntry; meta: DocMeta | null; onSaved: (meta: DocMeta) => void }) {
+export default function HekEditor({
+  entry,
+  meta,
+  onSaved,
+  onDirty,
+  onStale,
+  onReopen,
+}: {
+  entry: BaselineEntry;
+  meta: DocMeta | null;
+  onSaved: (meta: DocMeta) => void;
+  /** Told whether there are unsaved changes, with a way to save them as a draft (true when that worked). */
+  onDirty?: (dirty: boolean, saveDraft?: () => Promise<boolean>) => void;
+  /** Told when a change was refused because someone else changed the page first. */
+  onStale?: () => void;
+  /** Opens this page afresh, from its newest record. */
+  onReopen?: () => void;
+}) {
   const { backend, site } = useCms();
   const origin = useMemo(() => previewOrigin(), []);
   const frame = useRef<HTMLIFrameElement>(null);
+  const [page, setPage] = useState<Page | null>(null);
+  const pageRef = useRef<Page | null>(null);
   const [changes, setChanges] = useState<Changes | null>(null);
   const changesRef = useRef<Changes>({});
+  // what was loaded from storage, exactly as stored (while a request waits: the request an approver is
+  // deciding on), and which request of the page's record it was loaded for (0 = not a request)
+  const stored = useRef<any>({});
+  const storedFor = useRef(0);
+  const [storedBase, setStoredBase] = useState('');
   const media = useRef<Record<string, string>>({});
   const [ready, setReady] = useState(false);
-  const [missing, setMissing] = useState(0);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const shownRef = useRef<Shown | null>(null);
+  shownRef.current = shown;
   const [selected, setSelected] = useState<Selected>(null);
+  // an address being typed that is not usable yet: shown in its field, never stored
+  const [typed, setTyped] = useState<{ key: string; href: string } | null>(null);
+  // the change the selected link had when it was clicked (none = as written), to go back to while what is typed is not usable
+  const linkBefore = useRef<{ key: string; href: string | undefined } | null>(null);
   const [state, setState] = useState<DocMeta | null>(meta);
+  const stateRef = useRef<DocMeta | null>(meta);
   const [rev, setRev] = useState(meta ? meta.rev : 0);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const [picking, setPicking] = useState(false);
   const [frameKey, setFrameKey] = useState(0);
+  // every change made here is counted, so an action can tell whether anything was changed while it was on its way
+  const edits = useRef(0);
   const file = FILES[entry.id];
   const waiting = !!(state && state.pendingRev > 0);
+  // while a request, an approval or a discard is on its way nothing is taken either (saving a draft does not stop the typing)
+  const frozen = !!busy && busy !== 'save';
+  const waitingRef = useRef(false);
+  waitingRef.current = waiting;
   const lockedRef = useRef(false);
-  lockedRef.current = waiting;
+  lockedRef.current = waiting || frozen;
 
   const post = useCallback(
     (msg: any) => {
@@ -107,12 +319,13 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
     [origin],
   );
 
+  /** Puts a stored set of changes on the screen: the page starts again as written, then shows exactly these. */
   const load = useCallback(
-    async (data: Changes) => {
+    async (data: any) => {
       const found: Record<string, string> = {};
       await Promise.all(
-        Object.values(data.images || {})
-          .map((im) => im.src || '')
+        Object.values(groupOf(data, 'images'))
+          .map((im: any) => (im && typeof im.src === 'string' ? im.src : ''))
           .filter((src) => UPLOADED.test(src))
           .map(async (src) => {
             const url = await backend.imageUrl(site, toStorePath(src)).catch(() => null);
@@ -120,24 +333,101 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
           }),
       );
       media.current = { ...media.current, ...found };
-      changesRef.current = data;
-      setChanges(data);
+      stored.current = data;
+      changesRef.current = onlyChanges(data);
+      setChanges(changesRef.current);
+      setStoredBase(typeof data.base === 'string' ? data.base : '');
       setSelected(null);
+      setTyped(null);
+      setShown(null);
       setReady(false);
-      setFrameKey((k) => k + 1); // start again from the page as written, then apply these changes
+      setFrameKey((k) => k + 1);
     },
     [backend, site],
   );
 
+  /** What to show: a waiting request first, then unpublished changes, then what is published, then the page as written. */
+  const open = useCallback(
+    async (m: DocMeta | null) => {
+      const read = async (which: 'draft' | 'published' | 'pending') => {
+        try {
+          return await backend.loadContent(site, entry.id, which);
+        } catch (e: any) {
+          const what = which === 'pending' ? 'waiting request' : which === 'draft' ? 'draft' : 'published version';
+          throw new Error(`The ${what} could not be read (${String((e && e.message) || e).slice(0, 120)}).`);
+        }
+      };
+      // the page as the editor was built with it: every piece a change may belong to, and the page's fingerprint
+      let built: Page | null = pageRef.current;
+      if (!built) {
+        built = readPage(await loadBaseline(site, entry.id).catch(() => null));
+        if (!built) throw new Error("The editor's own list of this page's pieces could not be loaded. Check your connection and try again; if it stays like this, build and deploy the editor again (npm run cms:build).");
+        pageRef.current = built;
+        setPage(built);
+      }
+      let d: any = null;
+      let what = '';
+      const asked = !!(m && m.pendingRev > 0 && m.pendingAction === 'publish');
+      if (asked) {
+        d = await read('pending');
+        // the bar above the page says "asked to publish these changes": nothing else may ever be shown under it
+        if (!d) throw new Error('The waiting request could not be loaded.');
+        what = 'request';
+      }
+      if (!d && m && m.hasDraft) {
+        d = await read('draft');
+        if (d) what = 'draft';
+      }
+      if (!d && m && m.publishedRev > 0) {
+        d = await read('published');
+        // not opened as "no changes": saving from there would quietly drop everything that is published
+        if (!d) throw new Error('The changes the website has for this page could not be loaded, so it is not opened: starting from none here could replace them all.');
+        what = 'published';
+      }
+      if (!d) d = {};
+      const found = storedProblems(d);
+      // A request passed the full check when it was sent, so one that fails now did not come from the editor
+      // and is not drawn. A draft may be unfinished: it only has to be a set of changes of a sane shape.
+      if (asked && found.length) throw new Error(`The waiting request does not pass the editor's checks, so it is not shown (${found.slice(0, 3).join('; ')}).`);
+      if (!d || typeof d !== 'object' || Array.isArray(d) || tooDeep(d)) throw new Error('What is stored for this page is damaged.');
+      storedFor.current = 0; // nothing can be approved while the screen is between two versions
+      await load(d);
+      storedFor.current = asked && m ? m.pendingRev : 0;
+      setLoadError('');
+      const waitingNow = !!(m && m.pendingRev > 0);
+      // made on an earlier copy of the page: shown on the page as it is now, and it has to be sent again
+      const moved = count(d) > 0 && d.base !== built.base && !waitingNow;
+      setDirty(moved);
+      if (moved) {
+        edits.current += 1;
+        setNotice(
+          `The page has been edited by hand since these changes were made. They are shown here on the page as it is now: check that each one is still in the right place, then send them for approval again.${what === 'published' ? ' Until that is done the website leaves them out.' : ''}`,
+        );
+      }
+    },
+    [backend, site, entry.id, load],
+  );
+  /**
+   * Loads the page again after its record changed, from what is stored. Nothing
+   * can be edited or sent while that is under way, so nothing is typed onto a
+   * version that is about to be replaced. If it fails, the recovery view takes over.
+   */
+  const reload = async (m: DocMeta | null) => {
+    setBusy('load');
+    try {
+      await open(m);
+    } catch (e: any) {
+      setLoadError(e?.message || 'This page could not be opened.');
+    } finally {
+      setBusy('');
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      let d: Changes | null = null;
-      if (meta && meta.pendingRev > 0 && meta.pendingAction === 'publish') d = await backend.loadContent(site, entry.id, 'pending').catch(() => null);
-      if (!d && meta && meta.hasDraft) d = await backend.loadContent(site, entry.id, 'draft').catch(() => null);
-      if (!d && meta && meta.publishedRev > 0) d = await backend.loadContent(site, entry.id, 'published').catch(() => null);
-      if (!cancelled) load(d || {});
-    })();
+    open(meta).catch((e: any) => {
+      if (!cancelled) setLoadError(e?.message || 'This page could not be opened.');
+    });
     return () => {
       cancelled = true;
     };
@@ -145,35 +435,68 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site, entry.id]);
 
+  // "What would change" and History name each change by the piece of this page it is attached to
+  useEffect(() => {
+    setHekPage(page);
+    return () => setHekPage(null);
+  }, [page]);
+
   const update = useCallback((next: Changes) => {
+    if (lockedRef.current) return; // nothing is edited while a change waits for approval
+    edits.current += 1;
     changesRef.current = next;
     setChanges(next);
     setDirty(true);
     setNotice('');
   }, []);
 
+  /** Notes whether the page now shows the stored value of one change. */
+  const noteShown = useCallback((key: string, how: 'ok' | 'missing' | 'refused') => {
+    setShown((s) => {
+      if (!s) return s;
+      const missing = s.missing.filter((k) => k !== key);
+      const refused = s.refused.filter((k) => k !== key);
+      if (how === 'missing') missing.push(key);
+      if (how === 'refused') refused.push(key);
+      return { ...s, missing, refused };
+    });
+  }, []);
+
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (!origin || e.origin !== origin || !frame.current || e.source !== frame.current.contentWindow) return;
-      const m = e.data;
-      if (!m || m.source !== 'hek-frame') return;
-      if (m.type === 'ready') {
+      const built = pageRef.current;
+      const says = built ? fromFrame(e.data, built, lockedRef.current) : null;
+      if (!says || !built) return;
+      // Work on the page counts as activity: clicks and key presses inside the frame never reach this
+      // window. ("ready" and "applied" do not count: they are sent when the page loads, with nobody there.)
+      if (says.type !== 'ready' && says.type !== 'applied') window.dispatchEvent(new Event('cms-activity'));
+      if (says.type === 'ready') {
         setReady(true);
-        post({ type: 'init', changes: changesRef.current, media: media.current });
-      } else if (m.type === 'applied') {
-        setMissing(Array.isArray(m.missing) ? m.missing.length : 0);
-      } else if (m.type === 'text' && typeof m.key === 'string' && !lockedRef.current) {
+        // the page is told to show exactly what is stored (or, while editing, what has been changed since), and whether it is locked
+        post({ type: 'init', changes: changesRef.current, media: media.current, locked: waitingRef.current });
+      } else if (says.type === 'applied') {
+        if (says.shown.base !== built.base) {
+          // the page on screen is not the copy the editor's list describes: nothing is edited or approved on it
+          pageRef.current = null; // "Try again" reads the list afresh
+          setLoadError(OUT_OF_STEP);
+        }
+        setShown(says.shown);
+      } else if (says.type === 'shown') {
+        noteShown(says.key, says.how);
+      } else if (says.type === 'text') {
         const c = changesRef.current;
-        update({ ...c, text: withEntry(c.text, m.key, m.changed ? m.nodes : undefined) });
-      } else if (m.type === 'select') {
-        if (m.kind === 'link') setSelected({ kind: 'link', key: String(m.key), href: String(m.href || ''), label: String(m.label || '') });
-        else if (m.kind === 'img') setSelected({ kind: 'img', key: String(m.key), src: String(m.src || ''), alt: String(m.alt || '') });
-        else setSelected(null);
+        update({ ...c, text: withEntry(c.text, says.key, says.nodes) });
+        noteShown(says.key, 'ok'); // it was read from the page, so the page shows it
+      } else if (says.type === 'select') {
+        setSelected(says.kind ? { kind: says.kind, key: says.key } : null);
+        setTyped(null);
+        linkBefore.current = says.kind === 'link' ? { key: says.key, href: (changesRef.current.links || {})[says.key] } : null;
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [origin, post, update]);
+  }, [origin, post, update, noteShown]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -185,42 +508,138 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  // The workspace is kept told (when it asks to be), so that leaving the page asks first and an idle
+  // sign-out can save unsaved work as a draft.
+  const saveNow = useRef<() => Promise<boolean>>(async () => false);
+  saveNow.current = async () => false; // until the page is open and drawn (set further down)
+  useEffect(() => {
+    if (onDirty) onDirty(dirty, () => saveNow.current());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty]);
+  useEffect(
+    () => () => {
+      if (onDirty) onDirty(false);
+    },
+    // only when this page is closed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   const ref = () => ({ id: entry.id, kind: 'hek' as const, title: entry.title });
-  async function run(label: string, action: () => Promise<DocMeta>, done: string) {
+  async function run(label: string, action: () => Promise<DocMeta>, done: string): Promise<DocMeta | null> {
     setBusy(label);
     setErrors([]);
     setNotice('');
+    const before = edits.current;
     try {
       const next = await action();
       setRev(next.rev);
       setState(next);
-      setDirty(false);
+      stateRef.current = next;
+      // anything changed while this was on its way was not part of it, and is still unsaved
+      setDirty(edits.current !== before);
       setNotice(done);
       onSaved(next);
+      return next;
     } catch (e: any) {
-      setErrors([e instanceof ConflictError ? 'Someone else has changed this page since you opened it. Reopen it from the list to get the latest version.' : e?.message || 'That did not work. Check your connection and try again.']);
+      if (e instanceof ConflictError) {
+        setErrors(['Someone else has changed this page since you opened it. Reopen it from the list to get the latest version.']);
+        if (onStale) onStale();
+      } else {
+        setErrors([e?.message || 'That did not work. Check your connection and try again.']);
+      }
+      return null;
     } finally {
       setBusy('');
     }
   }
-  const publish = () => {
-    const found = validateDoc('hek', changesRef.current);
-    if (found.length) return setErrors(found);
-    return run('publish', () => backend.request(site, ref(), 'publish', changesRef.current, rev), 'Sent for approval. It will be published as soon as another owner approves it.');
-  };
 
   if (!origin) return <p className="cms-preview-note cms-pad">Editing these pages needs the preview address to be set up (see CMS-SETUP.md).</p>;
   if (!file) return <p className="cms-error cms-pad">This page cannot be edited here.</p>;
-  if (!changes) return <p className="cms-hint cms-pad">Opening…</p>;
+  if (loadError) {
+    // one bad draft or request must never lock the page for everyone: sending back, discarding and History still work
+    return (
+      <Recovery
+        entry={entry}
+        meta={state}
+        message={loadError}
+        onSaved={(m) => {
+          setRev(m.rev);
+          setState(m);
+          stateRef.current = m;
+          onSaved(m);
+        }}
+        onStale={() => (onStale ? onStale() : undefined)}
+        onReopen={() => (onReopen ? onReopen() : reload(stateRef.current))}
+      />
+    );
+  }
+  if (!changes || !page) return <p className="cms-hint cms-pad">Opening…</p>;
 
-  const linkProblem = selected && selected.kind === 'link' ? urlProblem(selected.href, 'link') : null;
-  const status = dirty
-    ? 'Unsaved changes'
-    : state && state.hasDraft
-      ? `Draft saved ${timeAgo(state.at)}, not published`
-      : state && state.publishedRev > 0
-        ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? ` by ${state.publishedBy}` : ''}`
-        : 'As on the website';
+  const saveDraft = () =>
+    run('save', () => backend.saveDraft(site, ref(), toStore(changesRef.current, page), rev), 'Draft saved. It is not on the website yet.').then((m) => {
+      if (m) setStoredBase(page.base);
+      return m;
+    });
+  saveNow.current = async () => !busy && !!(await saveDraft());
+  const publish = () => {
+    // what is sent is the change set as it stands, with the copy of the page it was made on
+    const sent = toStore(changesRef.current, page);
+    const found = sendProblems(sent, page, shownRef.current);
+    if (found.length) {
+      setErrors(found);
+      setNotice('');
+      return;
+    }
+    // afterwards the screen shows the stored request itself, not what happened to be on it
+    return run('publish', () => backend.request(site, ref(), 'publish', sent, rev), 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => m && reload(m));
+  };
+  const approve = () => {
+    // decided on the request as it is stored and as the page showed it: never on anything typed here
+    const loaded = !!state && state.pendingRev > 0 && storedFor.current === state.pendingRev;
+    const problem = loaded ? approvalProblem(stored.current, page, shownRef.current) : 'The request has not finished loading. Wait a moment and try again.';
+    if (problem) {
+      setErrors([problem]);
+      setNotice('');
+      return;
+    }
+    // then the screen is loaded again, so that it shows what was really published
+    return run('approve', () => backend.approve(site, ref(), rev), 'Approved and published. It will be on the website after the next publish run.').then((m) => m && reload(m));
+  };
+  const sendBack = () => run('back', () => backend.sendBack(site, ref(), rev), 'It is a draft again and can be edited.').then((m) => m && reload(m));
+  const discard = () => {
+    if (!window.confirm('Throw away the unpublished changes to this page?')) return;
+    return run('discard', () => backend.discardDraft(site, ref(), rev), 'Unpublished changes thrown away.').then((m) => m && reload(m));
+  };
+  /** Takes out every change the page does not show, and starts the page again from what is left. */
+  const takeOut = async () => {
+    if (lockedRef.current) return;
+    const left = without(changesRef.current, notShown(shownRef.current));
+    edits.current += 1;
+    await load({ ...left, base: storedBase });
+    setDirty(true);
+    setNotice('');
+  };
+
+  const locked = waiting || frozen;
+  const piece = selected ? pieceOf(page, selected.kind, selected.key) : undefined;
+  const linkNow = selected && selected.kind === 'link' ? (changes.links && changes.links[selected.key] !== undefined ? changes.links[selected.key] : (piece && piece.was) || '') : '';
+  const linkShown = selected && typed && typed.key === selected.key ? typed.href : linkNow;
+  const pictureNow = selected && selected.kind === 'img' ? (changes.images && changes.images[selected.key]) || {} : {};
+  const hidden = notShown(shown);
+  // the request on screen was made on an earlier copy of the page (it cannot be approved: see approvalProblem)
+  const outdated = waiting && count(changes) > 0 && storedBase !== page.base;
+  // the hidden changes in words, so that nothing is taken out (or sent back) unseen
+  const hiddenLines: string[] = hidden.length ? describeDoc('hek', { ...without(changes, hidden, true), base: page.base }, page) : [];
+  const status = waiting
+    ? 'Waiting for approval'
+    : dirty
+      ? 'Unsaved changes'
+      : state && state.hasDraft
+        ? `Draft saved ${timeAgo(state.at)}, not published`
+        : state && state.publishedRev > 0
+          ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? `, approved by ${state.publishedBy}` : ''}`
+          : 'As on the website';
 
   return (
     <div className="cms-hek">
@@ -229,43 +648,35 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
           <strong>{entry.title}</strong>
           <span className="cms-status">{status}</span>
         </div>
-        {waiting && state && (
-          <ReviewBar
-            meta={state}
-            kind="hek"
-            busy={!!busy}
-            loadWaiting={() => Promise.resolve(changesRef.current)}
-            loadCurrent={async () => (state.publishedRev > 0 && (await backend.loadContent(site, entry.id, 'published'))) || {}}
-            onApprove={() => run('publish', () => backend.approve(site, ref(), rev), 'Approved and published. It will be on the website after the next publish run.')}
-            onSendBack={() => run('save', () => backend.sendBack(site, ref(), rev), 'It is a draft again and can be edited.')}
-          />
-        )}
-        <div className="cms-row" style={waiting ? { display: 'none' } : undefined}>
-          <button type="button" className="cms-btn" disabled={!!busy || !dirty} onClick={() => run('save', () => backend.saveDraft(site, ref(), changesRef.current, rev), 'Draft saved. It is not on the website yet.')}>
-            {busy === 'save' ? 'Saving…' : 'Save draft'}
-          </button>
-          <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || (!dirty && !(state && state.hasDraft))} onClick={publish}>
-            {busy === 'publish' ? 'Sending…' : 'Send for approval'}
-          </button>
-          {state && state.hasDraft && !dirty && (
-            <button
-              type="button"
-              className="cms-btn cms-btn--quiet"
-              disabled={!!busy}
-              onClick={async () => {
-                if (!window.confirm('Throw away the unpublished changes to this page?')) return;
-                await run('discard', () => backend.discardDraft(site, ref(), rev), 'Unpublished changes thrown away.');
-                const published = state.publishedRev > 0 ? await backend.loadContent(site, entry.id, 'published').catch(() => null) : null;
-                await load(published || {});
-              }}
-            >
-              Discard draft
+        {waiting && state ? (
+          // both sides of the comparison come from storage, never from this screen
+          <ReviewBar meta={state} kind="hek" busy={!!busy} {...reviewSources(backend, site, entry.id, state.publishedRev)} onApprove={approve} onSendBack={sendBack} />
+        ) : (
+          <div className="cms-row">
+            <button type="button" className="cms-btn" disabled={!!busy || !dirty} onClick={saveDraft}>
+              {busy === 'save' ? 'Saving…' : 'Save draft'}
             </button>
-          )}
-          <button type="button" className="cms-btn cms-btn--quiet" onClick={() => setShowHistory(true)}>
-            History
-          </button>
-        </div>
+            <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || (!dirty && !(state && state.hasDraft))} onClick={publish}>
+              {busy === 'publish' ? 'Sending…' : 'Send for approval'}
+            </button>
+            {state && state.hasDraft && !dirty && (
+              <button type="button" className="cms-btn cms-btn--quiet" disabled={!!busy} onClick={discard}>
+                Discard draft
+              </button>
+            )}
+            <button type="button" className="cms-btn cms-btn--quiet" onClick={() => setShowHistory(true)}>
+              History
+            </button>
+          </div>
+        )}
+        {waiting && (
+          <div className="cms-row cms-row--tools">
+            <button type="button" className="cms-btn cms-btn--small" onClick={() => setShowHistory(true)}>
+              History
+            </button>
+            <span className="cms-hint">The page shows the request as it is stored, with each changed piece outlined in blue. Nothing can be edited until it is approved or sent back.</span>
+          </div>
+        )}
         {notice && <p className="cms-notice">{notice}</p>}
         {errors.length > 0 && (
           <div className="cms-problems" role="alert">
@@ -282,7 +693,7 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
         <iframe key={frameKey} ref={frame} title={entry.title} src={`${origin}${BASE}/cms-data/hek/site/${file}`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" />
         <div className="cms-hek-panel" role="complementary">
           {!ready && <p className="cms-hint">Loading the page…</p>}
-          {!selected && (
+          {!selected && !locked && (
             <>
               <p>
                 <strong>Click any text on the page and type.</strong>
@@ -290,32 +701,69 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
               <p className="cms-hint">Click a button or link to change where it goes. Click a picture to replace it. Ctrl+B and Ctrl+I make text bold or italic.</p>
             </>
           )}
-          {selected && selected.kind === 'link' && (
+          {!selected && waiting && (
             <>
               <p>
-                <strong>Link:</strong> {selected.label || '(no text)'}
+                <strong>Waiting for approval.</strong>
+              </p>
+              <p className="cms-hint">Click a button, link or picture on the page to see what this request says about it.</p>
+            </>
+          )}
+          {selected && selected.kind === 'link' && locked && (
+            // looking only: every word here comes from the stored request and the page as written, not from the page on screen
+            <>
+              <p>
+                <strong>Link:</strong> {(piece && piece.label) || '(no text)'}
+              </p>
+              <p className="cms-hint">{changes.links && changes.links[selected.key] !== undefined ? 'With this change it goes to:' : 'Not changed. It goes to:'}</p>
+              <p style={{ wordBreak: 'break-all' }}>{linkNow || '(nowhere)'}</p>
+              {changes.links && changes.links[selected.key] !== undefined && (
+                <p className="cms-hint" style={{ wordBreak: 'break-all' }}>
+                  On the page as written: {(piece && piece.was) || '(nowhere)'}
+                </p>
+              )}
+            </>
+          )}
+          {selected && selected.kind === 'link' && !locked && (
+            <>
+              <p>
+                <strong>Link:</strong> {(piece && piece.label) || '(no text)'}
               </p>
               <FieldForm
+                key={selected.key}
                 fields={[{ type: 'link', name: 'href', label: 'Where it goes' }]}
-                value={{ href: selected.href }}
+                value={{ href: linkShown }}
                 onChange={(v) => {
+                  if (lockedRef.current) return;
                   const href = v.href || '';
-                  setSelected({ ...selected, href });
                   if (href && !urlProblem(href, 'link')) {
+                    setTyped(null);
                     update({ ...changesRef.current, links: withEntry(changesRef.current.links, selected.key, href) });
                     post({ type: 'set', kind: 'link', key: selected.key, value: href });
+                    return;
+                  }
+                  // Not usable (yet): none of it is kept. The link goes back to what it was when it was
+                  // clicked, so half an address is never left stored as if it were a whole one.
+                  setTyped({ key: selected.key, href });
+                  const was = linkBefore.current && linkBefore.current.key === selected.key ? linkBefore.current.href : undefined;
+                  if ((changesRef.current.links || {})[selected.key] !== was) {
+                    update({ ...changesRef.current, links: withEntry(changesRef.current.links, selected.key, was) });
+                    post({ type: 'set', kind: 'link', key: selected.key, value: was === undefined ? null : was });
                   }
                 }}
               />
-              {linkProblem && !selected.href && <span className="cms-error">A link needs somewhere to go.</span>}
+              {typed && typed.key === selected.key && !typed.href && <span className="cms-error">A link needs somewhere to go.</span>}
+              {typed && typed.key === selected.key && <p className="cms-hint">Not stored yet: the link still goes to {linkNow || '(nowhere)'}.</p>}
               {changes.links && changes.links[selected.key] !== undefined && (
                 <button
                   type="button"
                   className="cms-btn cms-btn--small"
                   onClick={() => {
+                    if (lockedRef.current) return;
                     update({ ...changesRef.current, links: withEntry(changesRef.current.links, selected.key, undefined) });
                     post({ type: 'set', kind: 'link', key: selected.key, value: null });
                     setSelected(null);
+                    setTyped(null);
                   }}
                 >
                   Put back the original
@@ -323,7 +771,23 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
               )}
             </>
           )}
-          {selected && selected.kind === 'img' && (
+          {selected && selected.kind === 'img' && locked && (
+            <>
+              <p>
+                <strong>Picture</strong>
+              </p>
+              <p className="cms-hint">{changes.images && changes.images[selected.key] ? 'With this change:' : 'Not changed:'}</p>
+              <p style={{ wordBreak: 'break-all' }}>{pictureNow.src || (piece && piece.was) || ''}</p>
+              <p className="cms-hint">Description: {pictureNow.alt !== undefined ? pictureNow.alt || '(none)' : (piece && piece.label) || '(none)'}</p>
+              {changes.images && changes.images[selected.key] && (
+                <p className="cms-hint" style={{ wordBreak: 'break-all' }}>
+                  On the page as written: {(piece && piece.was) || ''}
+                  {piece && piece.label ? `, "${piece.label}"` : ''}
+                </p>
+              )}
+            </>
+          )}
+          {selected && selected.kind === 'img' && !locked && (
             <>
               <p>
                 <strong>Picture</strong>
@@ -336,10 +800,10 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
                 <textarea
                   className="cms-input"
                   rows={3}
-                  value={selected.alt}
+                  value={pictureNow.alt !== undefined ? pictureNow.alt : (piece && piece.label) || ''}
                   onChange={(e) => {
+                    if (lockedRef.current) return;
                     const alt = e.target.value;
-                    setSelected({ ...selected, alt });
                     const cur = (changesRef.current.images || {})[selected.key] || {};
                     update({ ...changesRef.current, images: withEntry(changesRef.current.images, selected.key, { ...cur, alt }) });
                     post({ type: 'set', kind: 'img', key: selected.key, value: { ...cur, alt } });
@@ -351,6 +815,7 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
                   type="button"
                   className="cms-btn cms-btn--small"
                   onClick={() => {
+                    if (lockedRef.current) return;
                     update({ ...changesRef.current, images: withEntry(changesRef.current.images, selected.key, undefined) });
                     post({ type: 'set', kind: 'img', key: selected.key, value: null });
                     setSelected(null);
@@ -362,23 +827,43 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
             </>
           )}
           <hr style={{ margin: '16px 0', border: 0, borderTop: '1px solid #d9ddd6' }} />
-          <p className="cms-hint">
-            {count(changes) === 0 ? 'No changes to this page yet.' : `${count(changes)} change${count(changes) === 1 ? '' : 's'} to this page.`}
-            {missing > 0 && ` ${missing} saved change${missing === 1 ? ' no longer matches' : 's no longer match'} the page, because that part was since edited by hand; ${missing === 1 ? 'it is' : 'they are'} not shown.`}
-          </p>
+          <p className="cms-hint">{count(changes) === 0 ? 'No changes to this page yet.' : `${count(changes)} change${count(changes) === 1 ? '' : 's'} to this page.`}</p>
+          {outdated && <p className="cms-error">This request was made on an earlier copy of the page, which has been edited by hand since. It cannot be approved as it is: send it back.</p>}
+          {hidden.length > 0 && (
+            <div className="cms-problems" role="alert">
+              <strong>{hidden.length === 1 ? 'One change is not shown on the page:' : `${hidden.length} changes are not shown on the page:`}</strong>
+              <ul>
+                {hiddenLines.slice(0, 12).map((line, i) => (
+                  <li key={i} style={{ wordBreak: 'break-word' }}>
+                    {line}
+                  </li>
+                ))}
+                {hiddenLines.length > 12 && <li>and {hiddenLines.length - 12} more</li>}
+              </ul>
+              <p className="cms-hint">
+                That part of the page is no longer there as it was (it may have been edited by hand since), or the page cannot show what is stored for it.{' '}
+                {waiting ? 'What cannot be seen cannot be approved: send the request back.' : 'It cannot be sent for approval like this: change it on the page, or take it out.'}
+              </p>
+              {!waiting && (
+                <button type="button" className="cms-btn cms-btn--small" disabled={!!busy} onClick={takeOut}>
+                  {hidden.length === 1 ? 'Take it out' : 'Take them out'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
-      {picking && selected && selected.kind === 'img' && (
+      {picking && selected && selected.kind === 'img' && !locked && (
         <PicturePicker
           onClose={() => setPicking(false)}
           onPick={(path, url) => {
+            setPicking(false);
+            if (lockedRef.current) return;
             if (url) media.current = { ...media.current, [path]: url };
             const cur = (changesRef.current.images || {})[selected.key] || {};
             const value = { ...cur, src: path };
             update({ ...changesRef.current, images: withEntry(changesRef.current.images, selected.key, value) });
             post({ type: 'set', kind: 'img', key: selected.key, value, media: url ? { path, url } : undefined });
-            setSelected({ ...selected, src: path });
-            setPicking(false);
           }}
         />
       )}
@@ -388,12 +873,19 @@ export default function HekEditor({ entry, meta, onSaved }: { entry: BaselineEnt
           kind="hek"
           before={() => Promise.resolve({})}
           onClose={() => setShowHistory(false)}
-          onRestore={async (old) => {
-            await load(old || {});
-            setDirty(true);
-            setShowHistory(false);
-            setNotice('That version is loaded as a draft. Publish it to put it on the website.');
-          }}
+          onRestore={
+            waiting
+              ? undefined // nothing is brought back while a change waits for approval
+              : async (old) => {
+                  if (lockedRef.current) return;
+                  if (!old || typeof old !== 'object' || Array.isArray(old) || tooDeep(old)) return;
+                  edits.current += 1;
+                  await load(old);
+                  setDirty(true);
+                  setShowHistory(false);
+                  setNotice('That version is loaded as a draft. Send it for approval to put it on the website.');
+                }
+          }
         />
       )}
     </div>

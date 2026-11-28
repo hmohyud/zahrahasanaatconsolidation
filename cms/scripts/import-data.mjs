@@ -51,3 +51,5 @@ for await (const line of readline.createInterface({ input: fs.createReadStream(f
 await writer.close();
 console.log(`Imported ${count} documents into ${arg('project')}${skipped ? ` (${skipped} lines that are not editor data were left out)` : ''}.`);
 console.log('Next: deploy the rules and the editor to this project (CMS-SETUP.md), then ask everyone to sign in and set up two-step sign-in again.');
+// nobody has an authenticator link in the new project yet, so for now the second step protects no one
+console.log('Have everyone do that on the same day, and confirm each of them by phone: until a person has set it up, whoever gets into their Google account first can link an app of their own.');

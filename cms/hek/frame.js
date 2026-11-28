@@ -4,10 +4,19 @@
  * change to the editor as plain data. It holds no sign-in and cannot save
  * anything itself: it only talks to the editor's own address, and the editor
  * checks everything it is told before storing it.
+ *
+ * While a change is waiting for approval the editor says the page is locked:
+ * nothing can then be typed or changed here, and the page shows exactly the
+ * stored request. Whatever part of that request cannot be shown as stored is
+ * reported, so that it cannot be approved unseen.
  */
 (function () {
   'use strict';
-  var ALLOWED = window.__CMS_EDITOR_ORIGINS || [];
+  // Set on this script's own tag when the copy was made (cms/hek/export.mjs):
+  // the addresses the editor may be at, and the fingerprint of the page the copy was made from.
+  var me = document.currentScript;
+  var ALLOWED = ((me && me.getAttribute('data-cms-editors')) || '').split(' ').filter(Boolean);
+  var BASE = (me && me.getAttribute('data-cms-base')) || '';
   if (window.parent === window || !ALLOWED.length) return;
 
   var editor = null; // the editor's address, fixed by its first message
@@ -15,6 +24,7 @@
   var original = { text: {}, link: {}, img: {} }; // what each piece said before any change, by kind
   var media = {};
   var active = false;
+  var locked = false; // a change is waiting for approval: look, do not touch
 
   function send(msg) {
     msg.source = 'hek-frame';
@@ -77,7 +87,7 @@
     return out;
   }
   function build(nodes, parent, inLink) {
-    (nodes || []).forEach(function (n) {
+    (Array.isArray(nodes) ? nodes : []).forEach(function (n) {
       if (!n || typeof n.t !== 'string') return;
       if (n.t === 'text') parent.appendChild(document.createTextNode(String(n.v)));
       else if (n.t === 'br') parent.appendChild(document.createElement('br'));
@@ -98,58 +108,104 @@
     while (el.firstChild) el.removeChild(el.firstChild);
     build(nodes, el, !!(el.closest && el.closest('a')));
   }
+  // whether the text sits inside a link (a link is then not read as one), as when a change is reported
+  function inLinkOf(el) {
+    return !!(el.parentElement && el.parentElement.closest('a'));
+  }
 
   /* ---- applying changes */
   function remember(kind, key, el) {
     if (key in original[kind]) return;
     original[kind][key] = kind === 'text' ? tidy(read(el, false), true) : kind === 'link' ? el.getAttribute('href') : { src: el.getAttribute('src'), alt: el.getAttribute('alt') || '' };
   }
+  // changed pieces are marked, so that a person checking the page can see where the changes are
+  function mark(el, changed) {
+    if (changed) el.setAttribute('data-cms-changed', '');
+    else el.removeAttribute('data-cms-changed');
+  }
+  /**
+   * Shows one change on the page. Answers 'missing' when the page has no such
+   * piece, and 'refused' when the piece is there but the page cannot show the
+   * value exactly as it is stored (an address it will not use, a link where
+   * there cannot be one, damaged data). The editor is told about both: what
+   * cannot be seen here must not be approved from here.
+   */
   function apply(kind, key, value) {
     var el = find(kind, key);
-    if (!el) return false;
+    if (!el) return 'missing';
     remember(kind, key, el);
-    var v = value === null || value === undefined ? original[kind][key] : value;
-    if (kind === 'text') setText(el, v);
-    else if (kind === 'link') {
+    var reset = value === null || value === undefined;
+    var v = reset ? original[kind][key] : value;
+    var shown = true;
+    if (kind === 'text') {
+      setText(el, v);
+      shown = reset || (Array.isArray(v) && JSON.stringify(tidy(read(el, inLinkOf(el)), true)) === JSON.stringify(tidy(v, true)));
+    } else if (kind === 'link') {
       if (safeLink(v)) el.setAttribute('href', v);
-    } else {
-      if (typeof v.src === 'string' && safeImage(v.src)) {
-        el.removeAttribute('srcset');
-        el.setAttribute('src', media[v.src] || v.src);
+      else shown = false;
+    } else if (!v || typeof v !== 'object') shown = false;
+    else {
+      if (v.src !== undefined && v.src !== null) {
+        // Only a picture that is the site's own file (or one the editor has just handed over) is put on
+        // the page. One kept at another address could be swapped after it was looked at, so it is never
+        // fetched here: it counts as not shown.
+        if (typeof v.src === 'string' && safeImage(v.src) && v.src.indexOf('images/') === 0) {
+          el.removeAttribute('srcset');
+          el.setAttribute('src', media[v.src] || v.src);
+        } else shown = false;
       }
-      if (typeof v.alt === 'string') el.setAttribute('alt', v.alt);
+      if (v.alt !== undefined && v.alt !== null) {
+        if (typeof v.alt === 'string') el.setAttribute('alt', v.alt);
+        else shown = false;
+      }
     }
-    return true;
+    mark(el, !reset);
+    return shown ? 'ok' : 'refused';
   }
   function applyAll(changes) {
-    var missing = [];
+    var result = { missing: [], refused: [] };
     ['text', 'links', 'images'].forEach(function (group) {
       var kind = group === 'text' ? 'text' : group === 'links' ? 'link' : 'img';
-      Object.keys((changes && changes[group]) || {}).forEach(function (key) {
-        if (!apply(kind, key, changes[group][key])) missing.push(key);
+      var set = changes && changes[group];
+      if (!set || typeof set !== 'object') return;
+      Object.keys(set).forEach(function (key) {
+        var how;
+        try {
+          how = apply(kind, key, set[key]);
+        } catch (err) {
+          how = 'refused'; // damaged data must never stop the rest from being shown and reported
+        }
+        if (how !== 'ok') result[how].push(key);
       });
     });
-    return missing;
+    return result;
   }
 
   /* ---- editing */
   var timers = {};
   function report(el) {
+    if (locked) return;
     var key = el.getAttribute('data-cms');
-    var nodes = tidy(read(el, !!el.parentElement.closest('a')), true);
-    send({ type: 'text', key: key, nodes: nodes, changed: JSON.stringify(nodes) !== JSON.stringify(original.text[key]) });
+    var nodes = tidy(read(el, inLinkOf(el)), true);
+    var changed = JSON.stringify(nodes) !== JSON.stringify(original.text[key]);
+    mark(el, changed);
+    send({ type: 'text', key: key, nodes: nodes, changed: changed });
   }
   function startEditing(el) {
+    if (locked) return;
     var key = el.getAttribute('data-cms');
     remember('text', key, el);
     if (el.isContentEditable) return;
     el.setAttribute('contenteditable', 'true');
     el.setAttribute('spellcheck', 'true');
-    el.addEventListener('input', function () {
+    // only what a person really typed is reported: an event made up by a script is not an edit
+    el.addEventListener('input', function (e) {
+      if (!e.isTrusted) return;
       clearTimeout(timers[key]);
       timers[key] = setTimeout(function () { report(el); }, 300);
     });
-    el.addEventListener('blur', function () {
+    el.addEventListener('blur', function (e) {
+      if (!e.isTrusted) return;
       clearTimeout(timers[key]);
       report(el);
     });
@@ -174,29 +230,45 @@
     el.setAttribute('data-cms-selected', '');
     var key = el.getAttribute(kind === 'link' ? 'data-cms-link' : 'data-cms-img');
     remember(kind, key, el);
-    if (kind === 'link') send({ type: 'select', kind: 'link', key: key, href: el.getAttribute('href'), label: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80) });
-    else {
-      var src = el.getAttribute('src') || '';
-      var known = Object.keys(media).filter(function (k) { return media[k] === src; })[0];
-      send({ type: 'select', kind: 'img', key: key, src: known || src, alt: el.getAttribute('alt') || '' });
+    // only which piece was clicked: what it says and where it goes the editor takes from what is stored
+    send({ type: 'select', kind: kind, key: key });
+  }
+  // Tells the editor, at most every few seconds, that someone is at the page (reading, scrolling or
+  // typing), so that its idle sign-out does not take a person at work for an empty chair.
+  var lastActive = 0;
+  function stillHere(e) {
+    if (!e.isTrusted || !editor) return;
+    var now = Date.now();
+    if (now - lastActive < 5000) return;
+    lastActive = now;
+    send({ type: 'active' });
+  }
+  var style = null;
+  function restyle() {
+    if (!style) {
+      style = document.createElement('style');
+      document.head.appendChild(style);
     }
+    // a locked page shows where the changes are and nothing that invites typing
+    style.textContent =
+      (locked
+        ? '[data-cms-link],[data-cms-img]{cursor:pointer}'
+        : '[data-cms]{outline:1px dashed rgba(31,92,74,.4);outline-offset:2px;cursor:text;min-width:1ch}' +
+          '[data-cms]:hover,[data-cms]:focus{outline:2px solid #1f5c4a}' +
+          '[data-cms-img]{outline:2px dashed rgba(31,92,74,.5);outline-offset:-2px;cursor:pointer}') +
+      '[data-cms-changed]{outline:2px dotted #2563eb;outline-offset:2px}' +
+      '[data-cms-selected]{outline:3px solid #d89b2b !important}';
   }
   function activate() {
     if (active) return;
     active = true;
-    var style = document.createElement('style');
-    style.textContent =
-      '[data-cms]{outline:1px dashed rgba(31,92,74,.4);outline-offset:2px;cursor:text;min-width:1ch}' +
-      '[data-cms]:hover,[data-cms]:focus{outline:2px solid #1f5c4a}' +
-      '[data-cms-img]{outline:2px dashed rgba(31,92,74,.5);outline-offset:-2px;cursor:pointer}' +
-      '[data-cms-selected]{outline:3px solid #d89b2b !important}';
-    document.head.appendChild(style);
     document.addEventListener(
       'click',
       function (e) {
         var t = e.target;
         if (!t || !t.closest) return;
         if (t.closest('a')) e.preventDefault(); // links go nowhere while editing
+        if (!e.isTrusted) return; // a click made up by a script selects and edits nothing
         var img = t.closest('[data-cms-img]');
         if (img) {
           e.preventDefault();
@@ -204,13 +276,17 @@
         }
         var link = t.closest('[data-cms-link]');
         if (link) select('link', link);
-        var unit = t.closest('[data-cms]');
+        var unit = locked ? null : t.closest('[data-cms]');
         if (unit) startEditing(unit);
         if (!link && !unit) send({ type: 'select', kind: null });
       },
       true
     );
-    document.addEventListener('submit', function (e) { e.preventDefault(); }, true);
+    // a form in the editor's copy is never sent: not by the browser, and not by the page's own code either
+    document.addEventListener('submit', function (e) { e.preventDefault(); e.stopPropagation(); }, true);
+    ['pointerdown', 'keydown', 'scroll'].forEach(function (type) {
+      window.addEventListener(type, stillHere, { capture: true, passive: true });
+    });
   }
 
   window.addEventListener('message', function (e) {
@@ -223,11 +299,26 @@
       Object.keys(m.media || {}).forEach(function (k) {
         if (/^images\/cms\/[a-f0-9]{40}\.(webp|jpg)$/.test(k) && /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(m.media[k])) media[k] = m.media[k];
       });
+      locked = m.locked === true;
+      if (locked) {
+        var open = document.querySelectorAll('[data-cms][contenteditable]');
+        for (var i = 0; i < open.length; i++) open[i].removeAttribute('contenteditable');
+      }
+      restyle();
       activate();
-      send({ type: 'applied', missing: applyAll(m.changes) });
-    } else if (m.type === 'set') {
+      var result = applyAll(m.changes);
+      // which copy of the page this is, and every stored change that is not on show exactly as stored
+      send({ type: 'applied', base: BASE, missing: result.missing, refused: result.refused });
+    } else if (m.type === 'set' && !locked) {
       if (m.media && /^images\/cms\/[a-f0-9]{40}\.(webp|jpg)$/.test(m.media.path) && /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(m.media.url)) media[m.media.path] = m.media.url;
-      apply(m.kind, m.key, m.value);
+      // the editor is told whether the page now shows the value, so it never counts on a change the page did not take
+      var how;
+      try {
+        how = apply(m.kind, m.key, m.value);
+      } catch (err) {
+        how = 'refused';
+      }
+      send({ type: 'shown', key: m.key, how: how });
     }
   });
 

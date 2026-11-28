@@ -195,7 +195,8 @@ function UrlInput({ kind, value, onChange, id }: { kind: 'link' | 'video' | 'ifr
         className={`cms-input${problem ? ' cms-input--bad' : ''}`}
         value={value || ''}
         list={kind === 'link' ? listId : undefined}
-        placeholder={kind === 'link' ? 'https://…  or a page, e.g. education.html' : 'https://…'}
+        // what the checks accept (cms/shared/urls.mjs): a video is a file of this site; a frame is one YouTube video or one of the charity's own sites
+        placeholder={kind === 'link' ? 'https://…  or a page, e.g. education.html' : kind === 'video' ? 'A video file of this site, e.g. assets/video/name.mp4' : 'https://www.youtube.com/embed/…  or a page on apply. or contribute.zahrahasanaat.org'}
         onChange={(e) => onChange(e.target.value.trim() || undefined)}
         spellCheck={false}
       />

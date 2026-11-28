@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import Head from 'next/head';
 import Layout, { SiteSettings } from './Layout';
-import { asset } from '../lib/url';
+import { asset, cssUrl } from '../lib/url';
 
 const ICONS: Record<string, JSX.Element> = {
   book: (
@@ -87,7 +87,8 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
         {/* ---------- HERO ---------- */}
         <section
           className={`hero hero--photo${home.hero.video ? ' hero--video' : ''}`}
-          style={{ ['--hero-img' as any]: `url('${asset(home.hero.image)}')` }}
+          // cssUrl keeps the address inside its own url("..."): it can never add CSS to the page
+          style={{ ['--hero-img' as any]: cssUrl(home.hero.image) }}
         >
           {/* Silent cut of the introductory film. The still photo stays as the
               poster and as the reduced-motion fallback, so the hero reads the

@@ -1,20 +1,32 @@
 /** Small helpers shared by the editor screens. */
 import { useEffect, useState } from 'react';
 import { asset } from '../../lib/url';
-import { Backend, Kind, SiteId, UPLOAD_PATH } from '../backend/types';
+import { Backend, DocMeta, Kind, SiteId, UPLOAD_PATH } from '../backend/types';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 async function fetchJson(path: string): Promise<any> {
   const res = await fetch(`${BASE}${path}`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Could not load ${path}`);
+  // "it is not there" (404) and "it could not be fetched" are told apart: only the first may be read as "nothing"
+  if (!res.ok) throw Object.assign(new Error(`Could not load ${path}`), { missing: res.status === 404 });
   return res.json();
 }
+/** Stands in `nothing` for a file the server says does not exist; any other failure stays a failure. */
+const unlessMissing =
+  <T,>(nothing: T) =>
+  (e: any): T => {
+    if (e && e.missing === true) return nothing;
+    throw e;
+  };
 
 /** The site as it stood when this editor was built: the starting point for anything not yet edited here. */
 export type BaselineEntry = { id: string; kind: Kind; title: string };
-export const loadBaselineIndex = (site: SiteId): Promise<BaselineEntry[]> => fetchJson(`/cms-data/${site}/index.json`).catch(() => []);
+// A list that cannot be fetched is an error, not an empty site: with an empty
+// list every page would look new, and a "new" page opens blank.
+export const loadBaselineIndex = (site: SiteId): Promise<BaselineEntry[]> => fetchJson(`/cms-data/${site}/index.json`).catch(unlessMissing<BaselineEntry[]>([]));
 export const loadBaseline = (site: SiteId, id: string): Promise<any> => fetchJson(`/cms-data/${site}/${id}.json`);
+/** The same, for a document that may never have been on the website: null only when it certainly is not there. */
+export const loadBaselineIfAny = (site: SiteId, id: string): Promise<any | null> => loadBaseline(site, id).catch(unlessMissing<any>(null));
 export type MediaEntry = { path: string; bytes: number };
 export const loadMediaList = (site: SiteId): Promise<MediaEntry[]> => fetchJson(`/cms-data/${site}/media.json`).catch(() => []);
 
@@ -47,25 +59,80 @@ export function pendingMedia(): Record<string, string> {
   return w.__cmsMedia;
 }
 
+// How a Humrahe Khair page names an uploaded picture (the store keeps it under assets/uploads/cms/ like any other).
+const HEK_UPLOAD = /^images[/]cms[/]([a-f0-9]{40})[.](webp|jpg)$/;
+/** An uploaded picture's address in the form the store uses, whichever site's form it was written in. */
+const storePath = (path: string) => {
+  const p = path.startsWith('/') ? path.slice(1) : path;
+  return p.startsWith('images/cms/') ? `assets/uploads/cms/${p.slice('images/cms/'.length)}` : p;
+};
+
+/**
+ * Every editor-uploaded picture a document mentions, each once, as the store
+ * names it. Walked with a list instead of a function calling itself, so that a
+ * document nested thousands of levels deep cannot bring the editor down.
+ */
+export function uploadsIn(data: any, site: SiteId): string[] {
+  const form = site === 'hek' ? HEK_UPLOAD : UPLOAD_PATH;
+  const found = new Set<string>();
+  const todo: any[] = [data];
+  while (todo.length) {
+    const v = todo.pop();
+    if (typeof v === 'string') {
+      if (form.test(v)) found.add(storePath(v));
+    } else if (v && typeof v === 'object') {
+      for (const child of Array.isArray(v) ? v : Object.values(v)) todo.push(child);
+    }
+  }
+  return [...found].sort();
+}
+
+/** True when a value is nested more deeply than any real document is (checked without recursion, for the same reason). */
+export function tooDeep(value: any, limit = 200): boolean {
+  const todo: { v: any; depth: number }[] = [{ v: value, depth: 1 }];
+  while (todo.length) {
+    const { v, depth } = todo.pop()!;
+    if (!v || typeof v !== 'object') continue;
+    if (depth > limit) return true;
+    for (const child of Array.isArray(v) ? v : Object.values(v)) {
+      if (child && typeof child === 'object') todo.push({ v: child, depth: depth + 1 });
+    }
+  }
+  return false;
+}
+
 /** Makes sure every editor-uploaded picture mentioned in a document can be shown. */
 export async function resolveMedia(backend: Backend, site: SiteId, data: any): Promise<void> {
-  const found = new Set<string>();
-  const walk = (v: any) => {
-    if (typeof v === 'string') {
-      if (UPLOAD_PATH.test(v)) found.add(v.replace(/^\//, ''));
-    } else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
-  };
-  walk(data);
   const pending = pendingMedia();
   await Promise.all(
-    [...found]
+    uploadsIn(data, site)
       .filter((p) => !pending[p])
       .map(async (p) => {
         const url = await backend.imageUrl(site, p).catch(() => null);
         if (url) pending[p] = url;
       }),
   );
+}
+
+/**
+ * The uploaded pictures a waiting change would bring with it, for the person
+ * approving it: `fresh` are in this site's store and not yet on the website
+ * (each comes with an address it can be shown from), `missing` are in neither,
+ * so nobody can see them. A picture that cannot be looked up counts as missing.
+ */
+export async function checkUploads(backend: Backend, site: SiteId, data: any, onWebsite: MediaEntry[]): Promise<{ missing: string[]; fresh: { path: string; url: string }[] }> {
+  const published = new Set(onWebsite.map((m) => storePath(m.path)));
+  const missing: string[] = [];
+  const fresh: { path: string; url: string }[] = [];
+  await Promise.all(
+    uploadsIn(data, site).map(async (path) => {
+      if (published.has(path)) return;
+      const url = await backend.imageUrl(site, path).catch(() => null);
+      if (url) fresh.push({ path, url });
+      else missing.push(path);
+    }),
+  );
+  return { missing: missing.sort(), fresh: fresh.sort((a, b) => (a.path < b.path ? -1 : 1)) };
 }
 
 /** The address to show a picture from, inside the editor. */
@@ -165,3 +232,40 @@ export function useDebounced<T>(value: T, delay: number): T {
 
 export const docIdFor = (kind: Kind, slug: string) => (kind === 'page' || kind === 'story' ? `${kind}.${slug}` : `settings.${slug}`);
 export const slugOf = (id: string) => id.slice(id.indexOf('.') + 1);
+
+/**
+ * The document list with newly read records folded in. A record is only ever
+ * replaced by a newer one, so a slow re-read that started before the person's
+ * own save cannot put the older state back. Returns the same object when
+ * nothing changed.
+ */
+export function mergeMetas(now: Record<string, DocMeta>, read: DocMeta[]): Record<string, DocMeta> {
+  let next = now;
+  for (const d of read) {
+    const have = now[d.id];
+    if (have && have.rev >= d.rev) continue;
+    if (next === now) next = { ...now };
+    next[d.id] = d;
+  }
+  return next;
+}
+
+/**
+ * Tells `tell` that a person is working in this window: on real clicks, key
+ * presses and wheel turns (not ones a script made up), and at most once every
+ * `everyMs`. Used by the page frame, whose input the editor's own window
+ * never sees. Returns a function that stops listening.
+ */
+export function reportActivity(target: Pick<Window, 'addEventListener' | 'removeEventListener'>, tell: () => void, everyMs = 5000): () => void {
+  let last = 0;
+  const seen = (e: Event) => {
+    if (!e.isTrusted) return;
+    const now = Date.now();
+    if (now - last < everyMs) return;
+    last = now;
+    tell();
+  };
+  const events = ['pointerdown', 'keydown', 'wheel'];
+  events.forEach((name) => target.addEventListener(name, seen, { passive: true, capture: true }));
+  return () => events.forEach((name) => target.removeEventListener(name, seen, { capture: true }));
+}

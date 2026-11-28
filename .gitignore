@@ -41,6 +41,12 @@ node_modules/
 /pages/cms-frame.tsx
 /public/cms-data/
 /out-cms/
+# what a build copies out of out-cms/ for each of the editor's two web addresses
+/out-cms-editor/
+/out-cms-frame/
+# Backups made by cms/scripts/export-data.mjs hold private data (addresses, drafts,
+# the activity log). The tool refuses to write one in here; this is a second lock.
+*.jsonl
 # Firebase project settings for the editor (not secret, but not for this public repo)
 .env*.local
 .firebase/

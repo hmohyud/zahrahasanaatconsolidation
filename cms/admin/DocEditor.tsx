@@ -9,8 +9,9 @@ import { KINDS } from '../shared/schema.mjs';
 import { describeDoc, diffLines, summariseDiff } from '../shared/describe.mjs';
 import { validateDoc } from '../shared/validate.mjs';
 import { applyChange, changeProblem } from '../shared/tagging.mjs';
+import { readBackProblems, render } from '../shared/format';
 import { Dialog, FieldForm, MediaPicker, useCms } from './FieldForm';
-import { BaselineEntry, loadBaseline, pendingMedia, previewOrigin, resolveMedia, timeAgo } from './util';
+import { BaselineEntry, checkUploads, loadBaselineIfAny, pendingMedia, previewOrigin, resolveMedia, timeAgo, tooDeep } from './util';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
@@ -19,8 +20,60 @@ function blank(kind: Kind, title: string): any {
   return {};
 }
 
-const titleOf = (kind: Kind, data: any, fallback: string) =>
-  kind === 'page' || kind === 'story' ? String((data && data.title) || fallback).slice(0, 300) : (KINDS as any)[kind].label;
+// What is stored is not trusted to have the right shape: a title that is not
+// text must not be able to stop the document from opening.
+export const titleOf = (kind: Kind, data: any, fallback: string): string => {
+  if (kind !== 'page' && kind !== 'story') return (KINDS as any)[kind].label;
+  const t = data && data.title;
+  return typeof t === 'string' && t ? t.slice(0, 300) : fallback;
+};
+
+const upperFirst = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
+
+/**
+ * Why a document cannot go to the website as it stands, in plain words; empty
+ * when it can. These are the same two checks the publish step makes: the
+ * allow-list, and (for pages and stories, which become text files) that the
+ * file written for it reads back as the same thing. Run here too, so the
+ * person who can fix a problem is told, not only the publish log. With
+ * `advice`, a line on how to put a formatting problem right is added (for the
+ * person editing; someone approving cannot change the page).
+ */
+export function wouldBeRefused(kind: Kind, data: any, advice = true): string[] {
+  try {
+    const found: string[] = validateDoc(kind, data);
+    if (found.length || (kind !== 'page' && kind !== 'story')) return found;
+    const misread: string[] = readBackProblems(kind, data, render(kind, data)).map(upperFirst);
+    if (!misread.length || !advice) return misread;
+    return [
+      ...misread,
+      // typing in the page's text stores all of it again, through the step that keeps to what the files can hold (cms/shared/convert.mjs)
+      "This comes from formatting the website's files cannot hold exactly as it is stored. Click into the text of the page and change anything (typing a letter and taking it out again is enough): that stores the text afresh and usually puts it right. If this is still here afterwards, look at the bold, italic and links, at empty table cells, and at list items that hold nothing but another list.",
+    ];
+  } catch (e: any) {
+    // a document that cannot even be checked is not sent on
+    return [`This could not be checked for publishing (${String((e && e.message) || e).slice(0, 120)})`];
+  }
+}
+
+/**
+ * Why stored content cannot be shown at all, or '' when it can. A draft may be
+ * unfinished, so it only has to be a document of a sane depth. A waiting
+ * request passed the full check when it was sent, so one that fails it now did
+ * not come from the editor and is not drawn.
+ */
+function cannotShow(kind: Kind, content: any, isRequest: boolean): string {
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return 'What is stored for it is not a document.';
+  if (tooDeep(content)) return 'What is stored for it is damaged (it is nested too deeply to be a real document).';
+  if (!isRequest) return '';
+  let found: string[];
+  try {
+    found = validateDoc(kind, content);
+  } catch {
+    found = ['it is damaged'];
+  }
+  return found.length ? `The waiting request does not pass the editor's checks, so it is not shown (${found.slice(0, 3).join('; ')}).` : '';
+}
 
 /* ---------------------------------------------------------------- history */
 
@@ -34,13 +87,14 @@ export function History({
   id: string;
   kind: Kind;
   before: () => Promise<any>; // what the website had before anything was published from the editor
-  onRestore: (data: any) => void;
+  onRestore?: (data: any) => void; // left out where there is no open document to bring a version back into
   onClose: () => void;
 }) {
   const { backend, site } = useCms();
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [busy, setBusy] = useState(0);
-  const [shown, setShown] = useState<{ rev: number; lines: { op: string; text: string }[] } | null>(null);
+  // lines: null means the two versions could not both be loaded, which is not the same as "nothing changed"
+  const [shown, setShown] = useState<{ rev: number; lines: { op: string; text: string }[] | null } | null>(null);
   useEffect(() => {
     backend.history(site, id).then(setEntries, () => setEntries([]));
   }, [backend, site, id]);
@@ -50,8 +104,10 @@ export function History({
     setBusy(h.rev);
     try {
       const earlier = (entries || []).find((e) => e.action === 'publish' && e.rev < h.rev);
-      const [newer, older] = await Promise.all([backend.loadVersion(site, id, h.rev), earlier ? backend.loadVersion(site, id, earlier.rev) : before().catch(() => null)]);
+      const [newer, older] = await Promise.all([backend.loadVersion(site, id, h.rev), earlier ? backend.loadVersion(site, id, earlier.rev) : before()]);
       setShown({ rev: h.rev, lines: summariseDiff(diffLines(describeDoc(kind, older), describeDoc(kind, newer))) });
+    } catch {
+      setShown({ rev: h.rev, lines: null });
     } finally {
       setBusy(0);
     }
@@ -76,23 +132,26 @@ export function History({
                   <button type="button" className="cms-btn cms-btn--small" disabled={busy === h.rev} onClick={() => compare(h)}>
                     {shown && shown.rev === h.rev ? 'Hide changes' : 'What changed'}
                   </button>
-                  <button
-                    type="button"
-                    className="cms-btn cms-btn--small"
-                    disabled={busy === h.rev}
-                    onClick={async () => {
-                      setBusy(h.rev);
-                      const data = await backend.loadVersion(site, id, h.rev).catch(() => null);
-                      setBusy(0);
-                      if (data) onRestore(data);
-                    }}
-                  >
-                    Bring back as a draft
-                  </button>
+                  {onRestore && (
+                    <button
+                      type="button"
+                      className="cms-btn cms-btn--small"
+                      disabled={busy === h.rev}
+                      onClick={async () => {
+                        setBusy(h.rev);
+                        const data = await backend.loadVersion(site, id, h.rev).catch(() => null);
+                        setBusy(0);
+                        if (data) onRestore(data);
+                      }}
+                    >
+                      Bring back as a draft
+                    </button>
+                  )}
                 </div>
               )}
             </div>
-            {shown && shown.rev === h.rev && (
+            {shown && shown.rev === h.rev && !shown.lines && <p className="cms-error">The versions to compare could not be loaded, so what changed cannot be listed. Try again.</p>}
+            {shown && shown.rev === h.rev && shown.lines && (
               <div className="cms-diff">
                 {shown.lines.length === 0 && <p className="cms-hint">Nothing visible changed in this version.</p>}
                 {shown.lines.map((l, i) => (
@@ -125,15 +184,48 @@ export function ReviewBar({
   kind: Kind;
   busy: boolean;
   loadWaiting: () => Promise<any>;
+  /** What the website has now; null only for something that has never been on it. A failure must stay a failure. */
   loadCurrent: () => Promise<any>;
   onApprove: () => void;
   onSendBack: () => void;
 }) {
-  const { me, role } = useCms();
+  const { backend, site, me, role, media } = useCms();
   const [lines, setLines] = useState<{ op: string; text: string }[] | null>(null);
+  // '' = compared; 'new' = nothing on the website to compare with; 'failed' = the website's version could not be loaded
+  const [compared, setCompared] = useState<'' | 'new' | 'failed'>('');
   const mine = meta.pendingBy === me;
   const action = meta.pendingAction || 'publish';
   const wants = action === 'publish' ? 'publish these changes' : action === 'remove' ? 'take this page off the website' : 'put this page back on the website';
+
+  // An approver must be able to see every picture they approve. The pictures a
+  // request brings with it are looked up once, when the request is opened:
+  // those the store has are shown in this bar itself (the page does not show
+  // every picture: a video plays over its poster), and while any is in
+  // neither the store nor the website, "Approve" stays off. Looking again at
+  // the moment of the click would not do: a picture that turned up after the
+  // request was opened was still never seen, so the request has to be opened again.
+  const [pictures, setPictures] = useState<{ missing: string[]; fresh: { path: string; url: string }[] } | 'unchecked' | null>(null);
+  useEffect(() => {
+    if (action !== 'publish') return;
+    let live = true;
+    setPictures(null);
+    loadWaiting()
+      .then((waiting) => checkUploads(backend, site, waiting, media))
+      .then(
+        (found) => live && setPictures(found),
+        () => live && setPictures('unchecked'), // what is waiting could not be read: nothing was seen, so nothing is approved
+      );
+    return () => {
+      live = false;
+    };
+    // once for each request: what is waiting cannot change without the request's number changing
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, site, action, meta.pendingRev]);
+  const seen = action === 'publish' && pictures && pictures !== 'unchecked' ? pictures : null;
+  const lost = seen ? seen.missing : [];
+  const fresh = seen ? seen.fresh : [];
+  // Approve waits for the look-up, and stays off if it could not be made or found a picture nobody can see
+  const held = action === 'publish' && (!seen || lost.length > 0);
   return (
     <div className="cms-review" role="status">
       <div>
@@ -148,16 +240,28 @@ export function ReviewBar({
             type="button"
             className="cms-btn cms-btn--small"
             onClick={async () => {
-              if (lines) return setLines(null);
-              const [waiting, current] = await Promise.all([loadWaiting(), loadCurrent().catch(() => null)]);
-              setLines(summariseDiff(diffLines(describeDoc(kind, current), describeDoc(kind, waiting))));
+              if (lines || compared === 'failed') {
+                setLines(null);
+                setCompared('');
+                return;
+              }
+              try {
+                const [waiting, current] = await Promise.all([loadWaiting(), loadCurrent()]);
+                setLines(summariseDiff(diffLines(describeDoc(kind, current), describeDoc(kind, waiting))));
+                setCompared(current ? '' : 'new');
+              } catch {
+                // not being able to load the website's version is not the same as there being nothing on it:
+                // shown as "nothing to compare with", a change that deletes a page would read as only adding to it
+                setLines(null);
+                setCompared('failed');
+              }
             }}
           >
-            {lines ? 'Hide changes' : 'What would change'}
+            {lines || compared === 'failed' ? 'Hide changes' : 'What would change'}
           </button>
         )}
         {!mine && role === 'owner' && (
-          <button type="button" className="cms-btn cms-btn--primary" disabled={busy} onClick={onApprove}>
+          <button type="button" className="cms-btn cms-btn--primary" disabled={busy || held} onClick={onApprove}>
             {action === 'publish' ? 'Approve and publish' : 'Approve'}
           </button>
         )}
@@ -167,6 +271,36 @@ export function ReviewBar({
           </button>
         )}
       </div>
+      {pictures === 'unchecked' && action === 'publish' && (
+        <p className="cms-error" role="alert">
+          The pictures this change uses could not be checked just now, so it cannot be approved yet. Open it again from the list to try once more.
+        </p>
+      )}
+      {lost.length > 0 && (
+        <p className="cms-error" role="alert">
+          {lost.length === 1 ? 'A picture this change uses cannot be shown: it is' : `${lost.length} pictures this change uses cannot be shown: they are`} not in the editor&apos;s store and not on the website. Nobody should approve
+          a picture they cannot see, so this cannot be approved as it is.{' '}
+          {mine ? 'Withdraw it and add the picture again.' : 'Send it back so the picture can be added again; once it has been, open the new request to see it.'}
+        </p>
+      )}
+      {fresh.length > 0 && (
+        <div className="cms-shots">
+          <span className="cms-hint">
+            {fresh.length === 1 ? 'The uploaded picture this change uses' : `The ${fresh.length} uploaded pictures this change uses`} (look at each one: not every picture shows on the page itself):
+          </span>
+          <div className="cms-row">
+            {fresh.map((p) => (
+              <img key={p.path} src={p.url} alt="" title={p.path} />
+            ))}
+          </div>
+        </div>
+      )}
+      {compared === 'failed' && (
+        <p className="cms-error" role="alert">
+          What the website has now could not be loaded, so the changes cannot be listed. That does not mean nothing would change: check the page itself, or try again.
+        </p>
+      )}
+      {lines && compared === 'new' && <p className="cms-hint">Nothing like this is on the website yet, so everything in it is listed as new.</p>}
       {lines && (
         <div className="cms-diff">
           {lines.length === 0 && <p className="cms-hint cms-pad">Nothing visible would change.</p>}
@@ -204,6 +338,7 @@ function PageFrame({
   data,
   formKey,
   locked,
+  frozen,
   view,
   phone,
   shared,
@@ -214,7 +349,8 @@ function PageFrame({
   docId: string;
   data: any;
   formKey: number;
-  locked: boolean;
+  locked: boolean; // nothing can be changed: changes the page sends are refused
+  frozen: boolean; // the page is asked not to take changes for a moment, but any that still arrive are kept
   view: string;
   phone: boolean;
   shared: { site: any | null; home: any | null };
@@ -243,6 +379,11 @@ function PageFrame({
       if (!origin || e.origin !== origin || !frame.current || e.source !== frame.current.contentWindow) return;
       const m = e.data;
       if (!m || m.source !== 'zh-cms-frame') return;
+      // Work on the page counts as activity. Clicks and key presses inside the
+      // frame never reach this window, so the frame says "active" now and then,
+      // and every change, picture choice or link it sends counts too. ("ready"
+      // does not: it is sent when the page loads, with nobody there.)
+      if (['active', 'patch', 'list', 'pick', 'open'].includes(m.type)) window.dispatchEvent(new Event('cms-activity'));
       if (m.type === 'ready') {
         ack.current = 0;
         setReady(true);
@@ -267,8 +408,8 @@ function PageFrame({
 
   useEffect(() => {
     if (!ready) return;
-    send({ type: 'doc', kind, docId, data, formKey, locked, view, ack: ack.current, site: shared.site, home: shared.home, index, media, uploaded, pending: pendingMedia() });
-  }, [ready, send, kind, docId, data, formKey, locked, view, shared, index, media, uploaded, tick]);
+    send({ type: 'doc', kind, docId, data, formKey, locked: locked || frozen, view, ack: ack.current, site: shared.site, home: shared.home, index, media, uploaded, pending: pendingMedia() });
+  }, [ready, send, kind, docId, data, formKey, locked, frozen, view, shared, index, media, uploaded, tick]);
 
   if (!origin) return <p className="cms-preview-note cms-pad">The page view is not set up for this copy of the editor (see CMS-SETUP.md).</p>;
   return (
@@ -291,6 +432,105 @@ function PageFrame({
   );
 }
 
+/* --------------------------------------------------------------- recovery */
+
+/**
+ * Shown in place of a document that cannot be opened or drawn. Whatever is
+ * wrong with what is stored for it, the things that need only its record still
+ * work from here, so one bad draft or request can never lock a page for everyone.
+ */
+export function Recovery({
+  entry,
+  meta,
+  message,
+  onSaved,
+  onStale,
+  onReopen,
+}: {
+  entry: BaselineEntry;
+  meta: DocMeta | null;
+  message: string;
+  onSaved: (meta: DocMeta) => void;
+  onStale: () => void;
+  onReopen: () => void;
+}) {
+  const { backend, site, me, role } = useCms();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
+  const rev = meta ? meta.rev : 0;
+  const waiting = !!(meta && meta.pendingRev > 0);
+  const mine = !!(meta && meta.pendingBy === me);
+  const hasDraft = !!(meta && meta.hasDraft);
+  const ref = { id: entry.id, kind: entry.kind, title: entry.title };
+
+  async function act(action: () => Promise<DocMeta>) {
+    setBusy(true);
+    setError('');
+    try {
+      onSaved(await action());
+      onReopen(); // what is stored has changed, so try opening it again
+    } catch (e: any) {
+      if (e instanceof ConflictError) {
+        onStale();
+        setError('Someone else has changed this in the meantime. Try again to see how it stands now.');
+      } else {
+        setError(e?.message || 'That did not work. Check your connection and try again.');
+      }
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="cms-form">
+      <div className="cms-actions">
+        <div className="cms-actions-title">
+          <strong>{entry.title}</strong>
+          <span className="cms-status">Cannot be shown</span>
+        </div>
+        <div className="cms-problems" role="alert">
+          <strong>This could not be opened.</strong> {message}
+        </div>
+        <p className="cms-hint cms-recover-hint">
+          {waiting
+            ? `Nothing is lost on the website. ${mine ? 'Withdrawing the request' : 'Sending the request back'} turns it into a draft again; if it still cannot be opened then, the draft can be thrown away from here.`
+            : hasDraft
+              ? 'Nothing is lost on the website. If it is the draft that cannot be opened, throwing it away brings back the version the website has.'
+              : 'Nothing is stored here that could be thrown away, and nothing has been changed. Check your connection and try again.'}
+        </p>
+        <div className="cms-row">
+          {waiting && (mine || role === 'owner') && (
+            <button type="button" className="cms-btn" disabled={busy} onClick={() => act(() => backend.sendBack(site, ref, rev))}>
+              {mine ? 'Withdraw (back to a draft)' : 'Send back'}
+            </button>
+          )}
+          {!waiting && hasDraft && (
+            <button
+              type="button"
+              className="cms-btn"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm('Throw away the unpublished changes to this document?')) act(() => backend.discardDraft(site, ref, rev));
+              }}
+            >
+              Discard draft
+            </button>
+          )}
+          <button type="button" className="cms-btn cms-btn--quiet" onClick={() => setShowHistory(true)}>
+            History
+          </button>
+          <button type="button" className="cms-btn cms-btn--quiet" disabled={busy} onClick={onReopen}>
+            Try again
+          </button>
+        </div>
+        {error && <p className="cms-error">{error}</p>}
+      </div>
+      {/* to look at only: there is no open document to bring a version back into. (A Humrahe Khair page's first version is compared with "no changes", as in its own editor.) */}
+      {showHistory && <History id={entry.id} kind={entry.kind} before={() => (entry.kind === 'hek' ? Promise.resolve({}) : loadBaselineIfAny(site, entry.id))} onClose={() => setShowHistory(false)} />}
+    </div>
+  );
+}
+
 /* ----------------------------------------------------------------- editor */
 
 export default function DocEditor({
@@ -299,12 +539,21 @@ export default function DocEditor({
   isNew,
   onSaved,
   onOpen,
+  onDirty,
+  onStale,
+  onReopen,
 }: {
   entry: BaselineEntry;
   meta: DocMeta | null;
   isNew: boolean;
   onSaved: (meta: DocMeta) => void;
   onOpen: (docId: string) => void;
+  /** Told whether there are unsaved changes, with a way to save them as a draft (true when that worked). */
+  onDirty: (dirty: boolean, saveDraft?: () => Promise<boolean>) => void;
+  /** Told when a change was refused because someone else changed the document first. */
+  onStale: () => void;
+  /** Opens this document afresh, from its newest record. */
+  onReopen: () => void;
 }) {
   const { backend, site } = useCms();
   const kind = entry.kind;
@@ -324,29 +573,79 @@ export default function DocEditor({
   const [view, setView] = useState('home');
   const [shared, setShared] = useState<{ site: any | null; home: any | null }>({ site: null, home: null });
   const [state, setState] = useState<DocMeta | null>(meta);
+  // every change made here is counted, so an action can tell whether anything was changed while it was on its way
+  const edits = useRef(0);
+  const dataNow = useRef<any>(null);
+  dataNow.current = data;
 
   const waiting = !!(state && state.pendingRev > 0);
-  const current = useCallback(
-    async () => (state && state.publishedRev > 0 && (await backend.loadContent(site, entry.id, 'published'))) || (isNew ? null : loadBaseline(site, entry.id)),
-    [backend, site, entry.id, isNew, state],
-  );
+
+  /** The page as the website was built with it. Null only when the website never had it. */
+  const built = useCallback(async () => {
+    let page: any = null;
+    try {
+      page = await loadBaselineIfAny(site, entry.id);
+    } catch {
+      throw new Error('The page as the website has it could not be loaded. Check your connection and try again.');
+    }
+    if (!page && !isNew) throw new Error('The page as the website has it is missing from this copy of the editor.');
+    return page;
+  }, [site, entry.id, isNew]);
+
+  /**
+   * What the website has for this document now: the last version published
+   * from the editor, else the site as it was built. Null only for something
+   * that has never been on the website. If the website's version exists but
+   * cannot be loaded this fails, instead of passing for "nothing there".
+   */
+  const current = useCallback(async () => {
+    const published = state && state.publishedRev > 0 ? await backend.loadContent(site, entry.id, 'published') : null;
+    if (published) return published;
+    const page = await built();
+    if (!page && state && state.publishedRev > 0) throw new Error('The version on the website could not be loaded.');
+    return page;
+  }, [backend, site, entry.id, built, state]);
 
   /** What to show: a waiting request first, then unpublished changes, then what is published, then the site as built. */
   const open = useCallback(
     async (m: DocMeta | null) => {
+      const stored = async (which: 'draft' | 'published' | 'pending') => {
+        try {
+          return await backend.loadContent(site, entry.id, which);
+        } catch (e: any) {
+          const what = which === 'pending' ? 'waiting request' : which === 'draft' ? 'draft' : 'published version';
+          throw new Error(`The ${what} could not be read (${String((e && e.message) || e).slice(0, 120)}).`);
+        }
+      };
       let d: any = null;
-      if (m && m.pendingRev > 0 && m.pendingAction === 'publish') d = await backend.loadContent(site, entry.id, 'pending');
-      if (!d && m && m.hasDraft) d = await backend.loadContent(site, entry.id, 'draft');
-      if (!d && m && m.publishedRev > 0) d = await backend.loadContent(site, entry.id, 'published');
-      if (!d && !isNew) d = await loadBaseline(site, entry.id);
-      if (!d) d = blank(kind, entry.title);
+      const asked = !!(m && m.pendingRev > 0 && m.pendingAction === 'publish');
+      if (asked) {
+        d = await stored('pending');
+        // the bar above the page says "asked to publish these changes": nothing else may ever be shown under it
+        if (!d) throw new Error('The waiting request could not be loaded.');
+      }
+      if (!d && m && m.hasDraft) d = await stored('draft');
+      if (!d && m && m.publishedRev > 0) d = await stored('published');
+      if (!d) d = await built();
+      if (!d) {
+        // Only something that has never been on the website may start empty. A page that is, or was, on the
+        // website must not open as a blank one: whatever was then typed would replace the whole page, and the
+        // comparison shown to the approver would have nothing to set it against.
+        if (m && m.publishedRev > 0) throw new Error('What the website has for this could not be loaded, so it is not opened: an empty page here could replace the real one.');
+        d = blank(kind, entry.title);
+      }
+      const problem = cannotShow(kind, d, asked);
+      if (problem) throw new Error(problem);
       await resolveMedia(backend, site, d);
       setData(d);
       setFormKey((k) => k + 1);
       setDirty(false);
+      setLoadError('');
     },
-    [backend, site, entry.id, entry.title, isNew, kind],
+    [backend, site, entry.id, entry.title, built, kind],
   );
+  /** Loads the document again after its record changed. If that fails, the recovery view takes over. */
+  const reload = (m: DocMeta | null) => open(m).catch((e: any) => setLoadError(e?.message || 'This document could not be opened.'));
 
   useEffect(() => {
     let cancelled = false;
@@ -354,7 +653,7 @@ export default function DocEditor({
       if (!cancelled) setLoadError(e?.message || 'This document could not be opened.');
     });
     // every page is drawn with the current menus and footer (and the homepage with the current homepage)
-    const latest = async (id: string) => (await backend.loadContent(site, id, 'published').catch(() => null)) || (await loadBaseline(site, id).catch(() => null));
+    const latest = async (id: string) => (await backend.loadContent(site, id, 'published').catch(() => null)) || (await loadBaselineIfAny(site, id).catch(() => null));
     Promise.all([kind === 'site' ? null : latest('settings.site'), kind === 'home' ? null : latest('settings.home')]).then(async ([s, h]) => {
       if (h) await resolveMedia(backend, site, h);
       if (!cancelled) setShared({ site: s, home: h });
@@ -376,21 +675,27 @@ export default function DocEditor({
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  // The workspace is kept told, because it is the one place every way out of
+  // this document passes through (another document, the other site, New, Sign
+  // out), and it saves unsaved work before an idle sign-out.
+  const saveNow = useRef<() => Promise<boolean>>(async () => false);
+  useEffect(() => {
+    onDirty(dirty, () => saveNow.current());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty]);
+  useEffect(
+    () => () => onDirty(false),
+    // only when this document is closed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   const change = useCallback((next: any) => {
+    edits.current += 1;
     setData(next);
     setDirty(true);
     setNotice('');
   }, []);
-
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-  const openOther = useCallback(
-    (id: string) => {
-      if (dirtyRef.current && !window.confirm('Leave this page without saving your changes?')) return;
-      onOpen(id);
-    },
-    [onOpen],
-  );
 
   const ref = () => ({ id: entry.id, kind, title: titleOf(kind, data, entry.title) });
 
@@ -398,17 +703,20 @@ export default function DocEditor({
     setBusy(label);
     setErrors([]);
     setNotice('');
+    const before = edits.current;
     try {
       const next = await action();
       setRev(next.rev);
       setState(next);
-      setDirty(false);
+      // anything changed while this was on its way was not part of it, and is still unsaved
+      setDirty(edits.current !== before);
       setNotice(done);
       onSaved(next);
       return next;
     } catch (e: any) {
       if (e instanceof ConflictError) {
         setErrors(['Someone else has changed this since you opened it. Copy anything you need, then reopen it from the list to get the latest version.']);
+        onStale(); // the list is read again, so that reopening really does bring the latest version
       } else {
         setErrors([e?.message || 'That did not work. Check your connection and try again.']);
       }
@@ -419,25 +727,48 @@ export default function DocEditor({
   }
 
   const saveDraft = () => run('save', () => backend.saveDraft(site, ref(), data, rev), 'Draft saved. It is not on the website yet.');
+  saveNow.current = async () => !busy && !!(await saveDraft());
   const ask = () => {
-    const found = validateDoc(kind, data);
+    // the publish step makes these same checks, but it can only tell a log; here the person who can fix it is told
+    const found = wouldBeRefused(kind, data);
     if (found.length) {
       setErrors(found);
       setNotice('');
       return;
     }
-    return run('ask', () => backend.request(site, ref(), 'publish', data, rev), 'Sent for approval. It will be published as soon as another owner approves it.');
+    const sent = data;
+    return run('ask', () => backend.request(site, ref(), 'publish', sent, rev), 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => {
+      // What is waiting is exactly what was sent. If something was still changed while it was on its way, the
+      // page goes back to what was sent, and says so, rather than showing words that are not in the request.
+      if (m && dataNow.current !== sent) {
+        setData(sent);
+        setFormKey((k) => k + 1);
+        setDirty(false);
+        setNotice('Sent for approval. What was changed while it was being sent is not part of the request and is no longer shown; withdraw the request to add it.');
+      }
+    });
   };
-  const approve = () =>
-    run(
+  const approve = () => {
+    // Checked again before approving: the publish step would refuse a document that fails, and the website
+    // would quietly keep its old version while this screen said "published".
+    if (state && (state.pendingAction || 'publish') === 'publish') {
+      const found = wouldBeRefused(kind, data, false);
+      if (found.length) {
+        setErrors([...found, 'It cannot be approved as it is. Send it back so that it can be corrected.']);
+        setNotice('');
+        return;
+      }
+    }
+    return run(
       'approve',
       () => backend.approve(site, ref(), rev),
       state && state.pendingAction === 'remove' ? 'Approved. It will be taken off the website within a few minutes.' : 'Approved and published. It will appear on the website within a few minutes.',
-    ).then((m) => m && open(m));
-  const sendBack = () => run('back', () => backend.sendBack(site, ref(), rev), 'It is a draft again and can be edited.').then((m) => m && open(m));
+    ).then((m) => m && reload(m));
+  };
+  const sendBack = () => run('back', () => backend.sendBack(site, ref(), rev), 'It is a draft again and can be edited.').then((m) => m && reload(m));
   const discard = () => {
     if (!window.confirm('Throw away the unpublished changes to this document?')) return;
-    return run('discard', () => backend.discardDraft(site, ref(), rev), 'Unpublished changes thrown away.').then((m) => m && open(m));
+    return run('discard', () => backend.discardDraft(site, ref(), rev), 'Unpublished changes thrown away.').then((m) => m && reload(m));
   };
   const askToRemove = () => {
     if (!window.confirm(`Ask to take "${titleOf(kind, data, entry.title)}" off the website? Another owner has to approve it, and it can be put back later.`)) return;
@@ -445,11 +776,17 @@ export default function DocEditor({
   };
   const askToRestore = () => run('ask', () => backend.request(site, ref(), 'restore', null, rev), 'Sent for approval. The page will be back once another owner approves.');
 
-  if (loadError) return <p className="cms-error cms-pad">{loadError}</p>;
+  if (loadError) {
+    return <Recovery entry={entry} meta={state} message={loadError} onSaved={onSaved} onStale={onStale} onReopen={onReopen} />;
+  }
   if (!data) return <p className="cms-hint cms-pad">Opening…</p>;
 
   const removed = !!(state && state.deleted);
   const onPage = kind === 'page' || kind === 'story';
+  // on the website: it was there when the editor was built, or something has since been published for it
+  const onWebsite = !isNew || !!(state && state.publishedRev > 0);
+  // while a request, an approval or a discard is on its way the page takes no changes (saving a draft does not stop the typing)
+  const frozen = !!busy && busy !== 'save';
   const status = waiting
     ? 'Waiting for approval'
     : removed
@@ -495,7 +832,8 @@ export default function DocEditor({
                     Ask to put back on the website
                   </button>
                 ) : (
-                  !isNew && (
+                  // offered for anything that is on the website, whether it began on the site or was created here
+                  onWebsite && (
                     <button type="button" className="cms-btn cms-btn--quiet cms-btn--danger" disabled={!!busy || dirty} onClick={askToRemove}>
                       Ask to remove from website
                     </button>
@@ -545,15 +883,16 @@ export default function DocEditor({
           data={data}
           formKey={formKey}
           locked={waiting || previewing}
+          frozen={frozen}
           view={view}
           phone={phone}
           shared={shared}
           onChange={change}
-          onOpen={openOther}
+          onOpen={onOpen}
         />
       </div>
       {settings && (
-        <div className={`cms-side cms-side--settings${waiting ? ' cms-fields--locked' : ''}`}>
+        <div className={`cms-side cms-side--settings${waiting || frozen ? ' cms-fields--locked' : ''}`}>
           <div className="cms-preview-bar">
             <span>All settings</span>
             <button type="button" className="cms-btn cms-btn--small" onClick={() => setSettings(false)}>
@@ -571,11 +910,14 @@ export default function DocEditor({
         <History
           id={entry.id}
           kind={kind}
-          before={() => (isNew ? Promise.resolve(null) : loadBaseline(site, entry.id))}
+          before={built}
           onClose={() => setShowHistory(false)}
           onRestore={async (old) => {
             if (waiting) return;
+            // the older version takes the place of what is on screen: not over unsaved work without asking
+            if (dirty && !window.confirm('Replace your unsaved changes with this older version?')) return;
             await resolveMedia(backend, site, old);
+            edits.current += 1;
             setData(old);
             setFormKey((k) => k + 1);
             setDirty(true);

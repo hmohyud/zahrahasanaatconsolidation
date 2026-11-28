@@ -48,32 +48,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build site (+ Tina admin when Tina Cloud secrets exist)
+      # The old Tina editor (/admin) is no longer built. The site editor in cms/
+      # replaced it, and Tina Cloud's access to this repository let changes skip
+      # the second person's approval.
+      - name: Build site
         env:
-          # the Tina admin bundle sits near Node's default ~2 GB heap and can run
-          # out of memory mid-build; the runner has far more RAM than that
+          # the build can approach Node's default ~2 GB heap; the runner has far more RAM than that
           NODE_OPTIONS: --max-old-space-size=6144
           SITE_BASE_PATH: ${{ vars.SITE_BASE_PATH }}
           NEXT_PUBLIC_SITE_INDEXABLE: ${{ vars.SITE_INDEXABLE }}
-          NEXT_PUBLIC_TINA_CLIENT_ID: ${{ secrets.TINA_CLIENT_ID }}
-          TINA_TOKEN: ${{ secrets.TINA_TOKEN }}
-          TINA_SEARCH_TOKEN: ${{ secrets.TINA_SEARCH_TOKEN }}
-          GITHUB_BRANCH: main
         run: |
           BASE="${SITE_BASE_PATH:-/zahrahasanaatconsolidation}"
           if [ "$BASE" = "/" ]; then BASE=""; fi
           export NEXT_PUBLIC_BASE_PATH="$BASE"
           echo "Building for base path: '${BASE}'"
-          if [ -n "$NEXT_PUBLIC_TINA_CLIENT_ID" ] && [ -n "$TINA_TOKEN" ]; then
-            echo "Tina Cloud credentials found — building /admin"
-            # --skip-cloud-checks: TinaCloud re-indexes the schema asynchronously
-            # after a push, so without this the site build fails whenever the
-            # schema changed in the same commit. Page content is read from the
-            # filesystem at build time, so the published site is unaffected.
-            npx tinacms build --skip-cloud-checks
-          else
-            echo "No Tina Cloud credentials — building site without /admin"
-          fi
           npm run build
 
       # the finished site, as plain files: this is all any host needs

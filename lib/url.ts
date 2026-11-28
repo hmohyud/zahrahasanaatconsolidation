@@ -26,3 +26,26 @@ export function asset(src?: string | null): string | undefined {
   const bp = process.env.NEXT_PUBLIC_BASE_PATH || '';
   return src.startsWith('/') ? `${bp}${src}` : `${bp}/${src}`;
 }
+
+/**
+ * A picture's address as a CSS value, url("..."), for use in a style.
+ *
+ * Every component that puts an address into a style must use this. The address
+ * goes between double quotes, and any character that could end or escape a
+ * quoted piece of CSS (a quote, a backslash, a line break) is written as %XX
+ * first; brackets, single quotes and spaces are too, for good measure. So
+ * whatever the address holds, it stays one value and can never add CSS of its
+ * own to the page. Returns undefined when there is no picture.
+ */
+export function cssUrl(src?: string | null): string | undefined {
+  const url = asset(src);
+  if (!url) return undefined;
+  let safe = '';
+  for (const ch of url) {
+    const code = ch.charCodeAt(0);
+    // 34 " and 39 '   40 ( and 41 )   92 backslash   up to 32: space, tab, line breaks and other control codes
+    const risky = code <= 32 || code === 34 || code === 39 || code === 40 || code === 41 || code === 92 || code === 127;
+    safe += risky ? `%${code.toString(16).toUpperCase().padStart(2, '0')}` : ch;
+  }
+  return `url("${safe}")`;
+}
