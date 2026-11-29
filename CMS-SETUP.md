@@ -768,6 +768,17 @@ Three ways, easiest first:
    (see "People"). The publish step notices the new database and applies
    everything published there once.
 
+**Decided for the organisation's own project (29 Nov 2026).**
+- **No People screen in the editor.** People are added and removed only at
+  the root, by the project's admin account, with a script still to be
+  written. Until the move, the People screen stays: one owner asks, a
+  different owner approves.
+- **The admin account itself needs two people to open.** One keeps the
+  password and the other the security key. It is used for nothing else.
+- **Nobody keeps standing admin rights.** Admin rights are granted for a few
+  hours at a time, and a second person approves each grant.
+- **Every owner is told of any change made outside the editor.**
+
 `export-data.mjs` is also the backup tool. Keep its output private: it holds
 email addresses, unpublished drafts and the activity log. It refuses to write
 inside either project folder, or any other git repository, because one
