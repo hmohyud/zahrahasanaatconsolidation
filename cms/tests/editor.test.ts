@@ -894,6 +894,25 @@ async function main() {
     check(JSON.stringify(stored('page.about').pending).includes('And more.') && kept('page.about') === null, 'sending them puts them in the request, and this computer forgets them');
   });
 
+  await section('the bar folds away and a small tab brings it back; the page keeps its tools and changes meanwhile', async () => {
+    await start();
+    await openDoc('About us');
+    await typeOnPage('Folded words.');
+    await click(labelled('Hide the bar'));
+    const folded = () => String($('.cms-top').className).includes('cms-top--hidden');
+    check(folded() && !!labelled('Show the bar'), 'hiding it leaves only the small tab');
+    check(!!button('Send for approval') && changed(), "the page's tools are only out of sight, and its changes are untouched");
+    check(win.localStorage.getItem('zh-cms-bar-hidden') === '1', 'this computer remembers that it is folded');
+    await happen('pagehide');
+    await reopenTab();
+    check(folded() && !!labelled('Show the bar'), 'a new tab opens with it folded');
+    await click(labelled('Show the bar'));
+    check(!folded() && !labelled('Show the bar'), 'the tab brings the bar back');
+    check(win.localStorage.getItem('zh-cms-bar-hidden') === null, 'and this computer forgets that it was folded');
+    await openDoc('About us');
+    check(shownText().includes('Folded words.') && changed(), `the changes are still there ("${status()}")`);
+  });
+
   await section('while a request is on its way the page takes no changes, and what waits is what is shown', async () => {
     await start();
     await openDoc('Contact us');

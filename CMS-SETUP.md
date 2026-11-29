@@ -191,13 +191,17 @@ button or menu item to change it or add, move and remove items.
   (`public/admin/index.html` sends people to the editor's own address; if the
   editor moves, change that address too). The editor opens on the homepage.
   Click a menu tab or link to go to that page, as on the website; Back
-  returns. "⚙ Menus" on the page edits the menus and footer. "All pages"
-  lists every page and story of both sites (with "+ New"), and owners see
-  "To approve" with what is waiting.
+  returns. A small cog on each menu item, shown when the mouse is over it,
+  edits the menus and footer. Where you are, at the left of the bar, opens
+  "All pages": every page and story of both sites (with "+ New"). Owners see
+  "Pending" when something is waiting for approval.
+- **The bar** at the top holds everything. The arrow at its right end folds
+  it into a thin strip to show more of the page; the small tab in the middle
+  of the strip brings it back. The editor remembers which way it was left.
 - **Undo and Redo** (also Ctrl+Z and Ctrl+Y, on the page too) go back and
   forth in steps: typing in one place is one step until a pause of a second
   and a half, the end of a sentence, or work somewhere else.
-- **The label beside the title** says where the page stands: "Same as the
+- **The label in the bar** says where the page stands: "Same as the
   website", "Saving…", "Saved on this computer · not sent yet", or "Waiting
   for approval".
 - **Changes and requests.** What you change is kept in this browser, on this
@@ -209,7 +213,7 @@ button or menu item to change it or add, move and remove items.
   changes" forgets what you have not sent. Drafts that earlier versions of
   the editor saved to the database still open and can still be discarded.
 - **Other people's work shows up by itself**, normally as it happens. A new
-  request shows under "To approve" and in "All pages" without reloading. If
+  request shows under "Pending" and in "All pages" without reloading. If
   someone changes the page you have open and you have no changes on it, it is
   opened again with a note. If you have changes they are left alone: a yellow
   line says who changed the page and offers "Reload, keeping my changes";

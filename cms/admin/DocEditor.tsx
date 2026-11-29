@@ -994,7 +994,7 @@ export default function DocEditor({
       </span>
       <span className="cms-fill" />
       {!waiting && (
-        <div className="cms-group" role="group" aria-label="Undo and redo">
+        <div className="cms-btn-group" role="group" aria-label="Undo and redo">
           <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!!busy || removed || steps.back === 0} onClick={undo}>
             <UndoIcon />
           </button>
@@ -1003,7 +1003,7 @@ export default function DocEditor({
           </button>
         </div>
       )}
-      <div className="cms-group" role="group" aria-label="Page width">
+      <div className="cms-btn-group" role="group" aria-label="Page width">
         <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Desktop" title="As on a computer" aria-pressed={!phone} onClick={() => setPhone(false)}>
           <DesktopIcon />
         </button>

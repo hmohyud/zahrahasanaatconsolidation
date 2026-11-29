@@ -13,12 +13,14 @@ import DocEditor, { OpenHow, Recovery, titleOf } from './DocEditor';
 import { readUnsent, unsentIds } from './local';
 import { CmsContext, Dialog } from './FieldForm';
 import HekEditor from './HekEditor';
-import { BackIcon, HomeIcon } from './icons';
+import { BackIcon, ChevronDownIcon, ChevronUpIcon, HomeIcon } from './icons';
 import { css } from './styles';
 import { BaselineEntry, MediaEntry, docIdFor, loadBaselineIndex, loadMediaList, mergeMetas, slugify, slugOf, timeAgo } from './util';
 
 /** A sign-in is remembered on this computer for this long; then Google and the authenticator code are asked for again. */
 const REMEMBER_DAYS = 30;
+// set while the bar at the top is folded away, so a new tab opens the same way
+const BAR_HIDDEN = 'zh-cms-bar-hidden';
 /** How often the document list is read again while the editor is in view, so that other people's changes show up. */
 const REFRESH_SECONDS = 60;
 /** Coming back to the editor's window reads it again too, unless it was read this recently. */
@@ -287,6 +289,37 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
   const [picker, setPicker] = useState(false);
   const [approvals, setApprovals] = useState(false);
   const [account, setAccount] = useState(false);
+  // the bar can be folded away to see more of the page; a small tab at the top brings it back
+  const [barHidden, setBarHidden] = useState(() => {
+    try {
+      return window.localStorage.getItem(BAR_HIDDEN) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const hideButton = useRef<HTMLButtonElement>(null);
+  const showTag = useRef<HTMLButtonElement>(null);
+  const folded = useRef(false);
+  const foldBar = (hidden: boolean) => {
+    setPicker(false);
+    setApprovals(false);
+    setAccount(false);
+    folded.current = true;
+    setBarHidden(hidden);
+    try {
+      if (hidden) window.localStorage.setItem(BAR_HIDDEN, '1');
+      else window.localStorage.removeItem(BAR_HIDDEN);
+    } catch {
+      /* private browsing: folded for now only */
+    }
+  };
+  // the keyboard goes with the button that was pressed, to where it now is
+  useEffect(() => {
+    if (!folded.current) return;
+    folded.current = false;
+    const to = barHidden ? showTag.current : hideButton.current;
+    if (to) to.focus();
+  }, [barHidden]);
   // requests waiting on the other site (this site's are in the list itself)
   const [elsewhere, setElsewhere] = useState<{ site: SiteId; meta: DocMeta }[]>([]);
   // every site's own list of pages, for "All pages"
@@ -707,8 +740,8 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
 
   return (
     <CmsContext.Provider value={ctx}>
-      <div className="cms-top" role="banner">
-        <div className="cms-group" role="group" aria-label="Where to go">
+      <div className={`cms-top${barHidden ? ' cms-top--hidden' : ''}`} role="banner">
+        <div className="cms-btn-group" role="group" aria-label="Where to go">
           <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Back" title="Back to where you were" disabled={!trail.length} onClick={back}>
             <BackIcon />
           </button>
@@ -771,6 +804,9 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
           }}
         >
           {(user.name || user.email || '?').trim().charAt(0).toUpperCase()}
+        </button>
+        <button ref={hideButton} type="button" className="cms-btn cms-btn--small cms-btn--icon cms-btn--ghost" aria-label="Hide the bar" title="Hide the bar" onClick={() => foldBar(true)}>
+          <ChevronUpIcon />
         </button>
         {(picker || approvals || account) && (
           <div
@@ -906,7 +942,14 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
           </div>
         )}
       </div>
-      {backend.mode === 'demo' && (
+      {barHidden && (
+        <button ref={showTag} type="button" className="cms-tag" aria-label="Show the bar" title="Show the bar" onClick={() => foldBar(false)}>
+          <span className="cms-tag-handle">
+            <ChevronDownIcon />
+          </span>
+        </button>
+      )}
+      {backend.mode === 'demo' && !barHidden && (
         <div className="cms-banner">
           Demo on this computer only. Nothing here is saved to the cloud or published to a website. You are <strong>{user.name}</strong>.{' '}
           <button type="button" className="cms-link" onClick={() => leave(() => (backend as any).switchPerson())}>
