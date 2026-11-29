@@ -734,8 +734,8 @@ where they go is one setting (repository variables, used by
 | `SITE_BASE_PATH` | not set = `/zahrahasanaatconsolidation`; `/` once the site has its own domain |
 | `SITE_INDEXABLE` | `1` lets search engines list the site |
 
-To add a host, copy the `deploy-github-pages` job and replace its last three
-steps with that host's upload. (If that upload has to sign in to Google from
+To add a host, copy the `deploy-github-pages` job and replace every step
+after "Fetch the built site" with that host's upload. (If that upload has to sign in to Google from
 GitHub, give it a pool and an account of its own: see step 6.) Then tell the
 editor the website's new address, and build and deploy the editor again as in
 step 5:
