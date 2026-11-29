@@ -773,8 +773,10 @@ Three ways, easiest first:
   the root, by the project's admin account, with a script still to be
   written. Until the move, the People screen stays: one owner asks, a
   different owner approves.
-- **The admin account itself needs two people to open.** One keeps the
-  password and the other the security key. It is used for nothing else.
+- **The admin account is made extra secure.** It uses Google's Advanced
+  Protection and a physical security key, with a spare key kept somewhere
+  safe. It is used for nothing else. It does not have to be split between
+  two people.
 - **Nobody keeps standing admin rights.** Admin rights are granted for a few
   hours at a time, and a second person approves each grant.
 - **Every owner is told of any change made outside the editor.**
