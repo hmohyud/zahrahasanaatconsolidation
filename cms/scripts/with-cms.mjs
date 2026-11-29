@@ -31,9 +31,12 @@ import path from 'path';
 
 const mode = process.argv[2];
 if (mode !== 'dev' && mode !== 'build' && mode !== 'stage') {
-  console.error('usage: node cms/scripts/with-cms.mjs dev|build|stage');
+  console.error('usage: node cms/scripts/with-cms.mjs dev [--demo]|build|stage');
   process.exit(1);
 }
+// `dev --demo` (npm run cms:demo): the editor on this computer with the demo store, whatever .env.local says:
+// nothing is read from or saved to the real database. Only for dev; a build always uses the real project.
+const demo = mode === 'dev' && process.argv.includes('--demo');
 
 const root = process.cwd();
 const pages = ['cms.tsx', 'cms-frame.tsx'];
@@ -51,6 +54,9 @@ if (fs.existsSync(path.join(root, '.env.local'))) {
   }
 }
 const env = { ...local, ...process.env, NEXT_PUBLIC_CMS_BUILD: '1', NEXT_PUBLIC_BASE_PATH: '' };
+// Every setting of the real project is set, though empty: Next then leaves it as it is instead of reading it from
+// .env.local, so the editor uses the demo store, and the page frame and pictures of this computer.
+if (demo) for (const key of Object.keys(local)) env[key] = '';
 
 /* ---------------------------------------------------------------- staging */
 

@@ -11,6 +11,7 @@
     "start": "next start",
     "prebuild": "node cms/scripts/clean.mjs && node scripts/build-search-index.mjs",
     "cms:dev": "node cms/scripts/with-cms.mjs dev",
+    "cms:demo": "node cms/scripts/with-cms.mjs dev --demo",
     "cms:build": "node cms/scripts/with-cms.mjs build",
     "cms:test": "tsx cms/tests/content.test.mjs && tsx cms/tests/pipeline.test.ts && tsx cms/tests/hek.test.ts && tsx cms/tests/tools.test.mjs && tsx cms/tests/editor.test.ts && node cms/scripts/self-test.mjs",
     "cms:fetch": "node cms/pipeline/fetch.mjs",
