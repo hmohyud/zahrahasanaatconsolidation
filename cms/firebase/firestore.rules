@@ -85,15 +85,6 @@ service cloud.firestore {
       return listed() && myRecord().role == 'owner';
     }
 
-    // TEMPORARY, for testing: an owner whose own entry has solo: true may
-    // approve their own changes to pages, stories and settings (not to the
-    // people list). The flag can only be set by hand in the Firebase console:
-    // the editor cannot write it. To end it, delete this function and its one
-    // use in approving() below, then remove the flag.
-    function solo() {
-      return myRecord().get('solo', false) == true;
-    }
-
     function canEdit(site) {
       return site in ['zh', 'hek'] && listed() && site in myRecord().sites;
     }
@@ -304,7 +295,7 @@ service cloud.firestore {
         let was = resource.data;
         return isOwner()
           && was.pendingRev > 0
-          && (was.pendingBy != me() || solo())
+          && was.pendingBy != me()
           // a request stops counting once the person who made it can no longer
           // edit this site (removed, or moved off it); it can then only be sent back
           && site in get(/databases/$(database)/documents/editors/$(was.pendingBy)).data.sites

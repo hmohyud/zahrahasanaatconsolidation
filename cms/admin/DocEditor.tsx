@@ -211,7 +211,7 @@ export function ReviewBar({
   onApprove: () => void;
   onSendBack: () => void;
 }) {
-  const { backend, site, me, role, solo, media } = useCms();
+  const { backend, site, me, role, media } = useCms();
   const [lines, setLines] = useState<{ op: string; text: string }[] | null>(null);
   // '' = compared; 'new' = nothing on the website to compare with; 'failed' = the website's version could not be loaded
   const [compared, setCompared] = useState<'' | 'new' | 'failed'>('');
@@ -253,7 +253,7 @@ export function ReviewBar({
       <div>
         <strong>{mine ? `You asked to ${wants}.` : `${meta.pendingBy} asked to ${wants}.`}</strong>{' '}
         <span className="cms-hint">
-          {timeAgo(meta.pendingAt)}. {mine ? (solo ? 'Testing mode: you can approve it yourself.' : 'A different owner has to approve it before it reaches the website.') : role === 'owner' ? 'Check it, then approve it or send it back.' : 'An owner has to approve it.'}
+          {timeAgo(meta.pendingAt)}. {mine ? 'A different owner has to approve it before it reaches the website.' : role === 'owner' ? 'Check it, then approve it or send it back.' : 'An owner has to approve it.'}
         </span>
       </div>
       <div className="cms-row">
@@ -282,7 +282,7 @@ export function ReviewBar({
             {lines || compared === 'failed' ? 'Hide changes' : 'What would change'}
           </button>
         )}
-        {(!mine || solo) && role === 'owner' && (
+        {!mine && role === 'owner' && (
           <button type="button" className="cms-btn cms-btn--primary" disabled={busy || held} onClick={onApprove}>
             {action === 'publish' ? 'Approve and publish' : 'Approve'}
           </button>
@@ -598,7 +598,7 @@ export default function DocEditor({
   /** Opens this document afresh, from its newest record. */
   onReopen: () => void;
 }) {
-  const { backend, site, me, solo, barSlot } = useCms();
+  const { backend, site, me, barSlot } = useCms();
   const kind = entry.kind;
   const def = (KINDS as any)[kind];
   const [data, setData] = useState<any>(null);
@@ -903,7 +903,7 @@ export default function DocEditor({
       return;
     }
     const sent = data;
-    return run('ask', () => backend.request(site, ref(), 'publish', sent, rev), solo ? 'Sent. You can approve it yourself (testing mode).' : 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => {
+    return run('ask', () => backend.request(site, ref(), 'publish', sent, rev), 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => {
       if (m) forget(); // what was kept here is now the request
       // What is waiting is exactly what was sent. If something was still changed while it was on its way, the
       // page goes back to what was sent, and says so, rather than showing words that are not in the request.

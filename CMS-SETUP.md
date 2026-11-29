@@ -4,22 +4,18 @@ The editor in `cms/` edits both websites: Zahra Hasanaat (this project) and
 Humrahe Khair (the `humrahekhair` folder next to it). It replaces nothing yet:
 the Tina editor at `/admin` keeps working until the switch is made.
 
-**Status (28 Nov 2026).** The editor is at
+**Status (29 Nov 2026).** The editor is at
 https://zahra-hasanaat-editor.web.app, on the Firebase project
-`zahra-hasanaat-editor` (free plan, database in Mumbai; for now on the
+`zahra-hasanaat-editor` (Blaze plan, database in Mumbai; for now on the
 developer's own Google account, see "Moving to another Google account").
-Google sign-in and authenticator codes are on, and the first two owners are
-set up. No change has been approved there yet, so nothing has been published
-from it. Zahra Hasanaat is published by a GitHub workflow (see "Publishing");
-Humrahe Khair changes are applied by hand for now (see "Humrahe Khair").
-
-**Not live yet.** These notes describe the code in this repository. A security
-review on 28 Nov 2026 changed much of it, and the live editor and the live
-database rules are still the versions from before. None of those changes is
-in force until the rules and both of the editor's web addresses have been
-deployed together, from one build (see "Bringing the live project up to
-date"). Until then both addresses still serve the whole build, public pages
-included. Do it before anyone starts using the editor.
+Google sign-in and authenticator codes are on, and the first two owners are on
+the People list. The live editor and database rules are the ones in this
+repository. Changes have been published from it while a testing mode let one
+owner approve their own changes. That mode is gone: every change now needs a
+second owner, and none has been approved that way yet. Zahra Hasanaat is
+published by a GitHub workflow that starts the moment a change is approved
+(see "Publishing"); Humrahe Khair changes are applied by hand for now (see
+"Humrahe Khair").
 
 **Three kinds of owner.** In these notes an *owner* is a person on the
 editor's People list who may approve changes. *The owner of the Google
@@ -32,36 +28,24 @@ may be one person or three; each step says which one it needs.
 
 Besides the deployment above:
 
-1. **No approval has ever been made in the live project.** The first publish,
-   removal, put-back, send-back, picture upload and change to the people list
-   each need watching from start to finish ("Bringing the live project up to
-   date", step 5).
-2. **There are only two owners.** With two, neither can be removed, and if one
-   is lost the people list can never be changed again. Add a third ("People").
-3. **The Tina Cloud app can still write to this repository** until the
-   repository's owner removes it: GitHub → Settings → Applications → Tina
-   Cloud → Configure → remove this repository. The site build no longer
-   includes the Tina editor at `/admin`. Until the app is removed, whoever
-   controls it can change the website without going through the editor. It
-   cannot reach the database access: the publish workflow's fetch job sets up
-   Node before anything is checked out, checks out only its two reviewed
-   scripts, and checks their SHA-256 ("Publishing").
-4. **Nothing yet ties a person to the authenticator app they set up.** Whoever
+1. **No change has been approved by a second owner yet.** Publishing was tried
+   while a testing mode (now removed) let one owner approve their own changes.
+   The first two-person approval, and the first removal, put-back, send-back,
+   picture upload and change to the people list, each need watching from
+   start to finish ("Bringing the live project up to date", step 5).
+2. **There are only two owners.** Every change waits for the one other owner,
+   neither can be removed, and if one is lost the people list can never be
+   changed again. Add a third ("People").
+3. **Nothing yet ties a person to the authenticator app they set up.** Whoever
    signs in first with a listed Google account links the app. Recording each
    person's confirmed app, so that the database accepts no other, is designed
    but not built. Until it is, "People" has to be followed to the letter.
-5. **Publishing starts the moment an edit is approved.** The function in
+4. **Publishing starts the moment an edit is approved.** The function in
    `cms/functions/` starts the workflow, and a daily run is the safety net
    ("Publishing", "What starts it").
-6. **Humrahe Khair is published by hand**, on the computer of the owner of the
+5. **Humrahe Khair is published by hand**, on the computer of the owner of the
    Google project, where one of the safeguards below does not hold ("Humrahe
    Khair").
-7. **Testing mode (temporary).** An owner whose entry in `editors` has
-   `solo: true` can approve their own changes to pages, stories and settings
-   (not to the people list). One owner has it while the editor is being
-   tested. Deleting that field in the Firebase console (Firestore → editors →
-   the owner) ends it at once. Then remove `solo()` and its one use from
-   `cms/firebase/firestore.rules`, and redeploy the rules.
 
 ## Try it now (no accounts needed)
 
@@ -172,7 +156,7 @@ but it is saved in that browser only and nothing reaches a website.
 - **The GitHub account is a key to the website too.** Whoever can push to this
   repository can change the site without the editor, so keep two-step sign-in
   on for that GitHub account and add no other collaborators. The Tina Cloud
-  app is such a key today (see "After the switch").
+  app was one until the repository's owner removed its access (28 Nov 2026).
 - **So is the Google account that owns the project.** In Google's consoles,
   and with the admin scripts in `cms/scripts/`, it reads and changes the
   database directly, and the database's rules do not apply to it. Keep
@@ -443,7 +427,7 @@ this one (it is only read). In it:
 
 It also says when the SHA-256 lines in the publish workflow need changing.
 
-The second runs the database rules in Google's own emulator: 354 checks that
+The second runs the database rules in Google's own emulator: 357 checks that
 everything the editor does is allowed and every way round the safeguards we
 know of is refused, then 49 checks that the publish step reads exactly what
 was published and nothing private. It needs the Firebase command-line tool
@@ -634,9 +618,9 @@ needs two owners.
 3. **Harden.** Do step 7 of "Connecting it" as it is now written. If the web
    API key was ever restricted to a web address, take that restriction off.
 4. **Add a third owner**, and from then on follow "People".
-5. **Watch the first of each kind of change.** No approval has ever been made
-   in the live project, and no test runs the editor against the real
-   database. With two owners at two computers, do each of these once and
+5. **Watch the first of each kind of change.** No change has yet been
+   approved by a second owner in the live project, and no test runs the
+   editor against the real database. With two owners at two computers, do each of these once and
    follow it to the end:
    - **A publish with a new picture.** One owner changes a page, uploads a
      picture into it and sends it for approval. The request should appear in
@@ -664,8 +648,8 @@ needs two owners.
    - *A refused upload.* The fingerprint check in the picture rule, which has
      only been tried in the emulator.
 
-When all five are done, take this section, the "Not live yet" paragraph and
-point 1 of "What is still open" out of these notes.
+When all five are done, take this section and point 1 of "What is still
+open" out of these notes.
 
 ## People
 

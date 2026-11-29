@@ -276,7 +276,7 @@ export default function HekEditor({
   /** Opens this page afresh, from its newest record. */
   onReopen?: () => void;
 }) {
-  const { backend, site, me, solo, barSlot } = useCms();
+  const { backend, site, me, barSlot } = useCms();
   // the page at the width of a computer, or of a phone
   const [phone, setPhone] = useState(false);
   const origin = useMemo(() => previewOrigin(), []);
@@ -704,7 +704,7 @@ export default function HekEditor({
       return;
     }
     // afterwards the screen shows the stored request itself, not what happened to be on it
-    return run('publish', () => backend.request(site, ref(), 'publish', sent, rev), solo ? 'Sent. You can approve it yourself (testing mode).' : 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => {
+    return run('publish', () => backend.request(site, ref(), 'publish', sent, rev), 'Sent for approval. It will be published as soon as another owner approves it.').then((m) => {
       if (!m) return;
       forget(); // what was kept here is now the request
       return reload(m);

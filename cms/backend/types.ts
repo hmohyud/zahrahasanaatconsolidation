@@ -19,8 +19,6 @@ export interface CmsUser {
 export interface Access {
   role: 'owner' | 'editor';
   sites: SiteId[];
-  /** TEMPORARY, for testing: may approve their own changes (set by hand on the editors entry) */
-  solo?: boolean;
 }
 
 /** One row in the document list. The content itself is loaded separately. */

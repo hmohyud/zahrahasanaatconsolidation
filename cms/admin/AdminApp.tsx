@@ -734,8 +734,8 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
     ) : null;
 
   const ctx = useMemo(
-    () => ({ backend, site, me: user.email, role: access.role, solo: !!access.solo, index: rows, media, uploaded, barSlot, addUploaded: (p: string) => setUploaded((u) => (u.includes(p) ? u : [p, ...u])) }),
-    [backend, site, user.email, access.role, access.solo, rows, media, uploaded, barSlot],
+    () => ({ backend, site, me: user.email, role: access.role, index: rows, media, uploaded, barSlot, addUploaded: (p: string) => setUploaded((u) => (u.includes(p) ? u : [p, ...u])) }),
+    [backend, site, user.email, access.role, rows, media, uploaded, barSlot],
   );
 
   return (

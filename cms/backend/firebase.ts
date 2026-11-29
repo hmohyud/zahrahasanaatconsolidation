@@ -121,9 +121,6 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
   let awaitingCode: MultiFactorResolver | null = null;
   let newSecret: TotpSecret | null = null;
 
-  // TEMPORARY, for testing: whether this person may approve their own changes (see solo() in the rules)
-  let soloMode = false;
-
   const email = () => {
     const e = auth.currentUser && auth.currentUser.email;
     if (!e) throw new Error('You are signed out. Sign in again to continue.');
@@ -294,8 +291,7 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
         const snap = await getDoc(doc(db, 'editors', email()));
         if (!snap.exists()) return null;
         const d = snap.data();
-        soloMode = d.role === 'owner' && d.solo === true;
-        return { role: d.role === 'owner' ? 'owner' : 'editor', sites: (d.sites || []).filter((s: string) => s === 'zh' || s === 'hek'), solo: soloMode };
+        return { role: d.role === 'owner' ? 'owner' : 'editor', sites: (d.sites || []).filter((s: string) => s === 'zh' || s === 'hek') };
       } catch {
         return null; // the rules refuse anyone who is not on the list
       }
@@ -366,7 +362,7 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
       try {
         return await change(site, ref, expectRev, 'approve', (tx, docRef, cur, rev) => {
           if (!cur || !cur.pendingRev) throw new Error('There is nothing waiting for approval here.');
-          if (cur.pendingBy === email() && !soloMode) throw new Error('A change cannot be approved by the person who asked for it.');
+          if (cur.pendingBy === email()) throw new Error('A change cannot be approved by the person who asked for it.');
           const action = cur.pendingAction || 'publish';
           if (action === 'publish') {
             if (!pendingSnap.exists() || pendingSnap.data().rev !== cur.pendingRev) throw new ConflictError();

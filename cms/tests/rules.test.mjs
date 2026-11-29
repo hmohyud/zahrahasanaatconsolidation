@@ -373,6 +373,17 @@ await reset();
   await allowed('that person swapping their own request for one to remove the page (their own waiting content is cleared)', wipe(as(EDITOR2), EDITOR2, 6));
 }
 
+// an owner can never approve their own request, whatever their entry says
+// (the "solo" flag of the old testing mode no longer does anything)
+await reset();
+{
+  await seedWaiting({ by: OWNER1 });
+  await refused('an owner approving their own request', approve(as(OWNER1), OWNER1, 3, { author: OWNER1 }));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'editors', OWNER1), { name: 'Test', role: 'owner', sites: ['zh', 'hek'], solo: true }));
+  await refused('an owner approving their own request, with the old testing flag on their entry', approve(as(OWNER1), OWNER1, 3, { author: OWNER1 }));
+  await allowed('a different owner approving it', approve(as(OWNER2), OWNER2, 3, { author: OWNER1 }));
+}
+
 /* =============================================================== 4. removing a page and putting it back */
 await reset();
 {

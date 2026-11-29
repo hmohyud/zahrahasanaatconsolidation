@@ -14,7 +14,6 @@ export type CmsContextValue = {
   site: SiteId;
   me: string; // the signed-in person's address
   role: 'owner' | 'editor';
-  solo?: boolean; // TEMPORARY, for testing: may approve their own changes
   index: BaselineEntry[]; // every page and story, for link suggestions
   media: MediaEntry[]; // pictures already on the website
   uploaded: string[]; // pictures uploaded during this session
