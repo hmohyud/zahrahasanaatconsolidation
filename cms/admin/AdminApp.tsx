@@ -13,6 +13,7 @@ import DocEditor, { OpenHow, Recovery, titleOf } from './DocEditor';
 import { readUnsent, unsentIds } from './local';
 import { CmsContext, Dialog } from './FieldForm';
 import HekEditor from './HekEditor';
+import { BackIcon, HomeIcon } from './icons';
 import { css } from './styles';
 import { BaselineEntry, MediaEntry, docIdFor, loadBaselineIndex, loadMediaList, mergeMetas, slugify, slugOf, timeAgo } from './util';
 
@@ -240,7 +241,14 @@ class Fence extends React.Component<{ children: React.ReactNode; fallback: (mess
 }
 
 /** Where the editor is: a document of one site, and for the menus and footer, which page they are shown on and whether they are being edited (the cog). */
-type Place = { site: SiteId; id: string; view: string; menus: boolean };
+type Place = { site: SiteId; id: string; view: string; menus: boolean; focus?: string; under?: string };
+/** The site's own listing pages, which are parts of the menus-and-footer settings. */
+const LISTINGS = [
+  { view: 'stories', title: 'Stories page' },
+  { view: 'sitemap', title: 'Site index' },
+  { view: 'search', title: 'Search page' },
+  { view: 'notfound', title: 'Page not found' },
+];
 /** Where each site opens: its homepage. */
 const HOME: Record<SiteId, string> = { zh: 'settings.home', hek: 'page.index' };
 const placeTitle = (kind: Kind, title: string): string => (kind === 'home' ? 'Homepage' : kind === 'site' ? 'Menus and footer' : title);
@@ -271,6 +279,11 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
   // for the menus and footer: which listing page they are shown on ('' = the homepage), and whether the cog opened them
   const [view, setView] = useState('');
   const [menus, setMenus] = useState(false);
+  // with the menus: the item whose cog was clicked, and the page it was clicked on
+  const [focus, setFocus] = useState('');
+  const [under, setUnder] = useState('');
+  // where the open page puts its tools: the one bar at the top
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [picker, setPicker] = useState(false);
   const [approvals, setApprovals] = useState(false);
   const [account, setAccount] = useState(false);
@@ -424,6 +437,8 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
         const target = want && want.site === site && (known.has(want.id) || unsentIds(user.email, site).includes(want.id)) ? want : { site, id: HOME[site], view: '', menus: false };
         setView(target.view);
         setMenus(target.menus);
+        setFocus(target.focus || '');
+        setUnder(target.under || '');
         show(target.id);
       })
       .catch(() => {
@@ -543,8 +558,8 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
   menusNow.current = menus;
   /** Goes to a document on either site, remembering where the editor was, so that Back returns there. */
   const go = useCallback(
-    (to: { site?: SiteId; id: string; view?: string; menus?: boolean }, remember = true) => {
-      const target: Place = { site: to.site || siteNow.current, id: to.id, view: to.view || '', menus: !!to.menus };
+    (to: { site?: SiteId; id: string; view?: string; menus?: boolean; focus?: string; under?: string }, remember = true) => {
+      const target: Place = { site: to.site || siteNow.current, id: to.id, view: to.view || '', menus: !!to.menus, focus: to.focus, under: to.under };
       if (!access.sites.includes(target.site)) return;
       if (remember && openNow.current) {
         const here: Place = { site: siteNow.current, id: openNow.current, view: viewNow.current, menus: menusNow.current };
@@ -561,6 +576,8 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
       }
       setView(target.view);
       setMenus(target.menus);
+      setFocus(target.focus || '');
+      setUnder(target.under || '');
       fetchAndShow(target.id);
     },
     [access.sites, fetchAndShow],
@@ -573,7 +590,10 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
         setNote('That page cannot be changed in the editor.');
         return;
       }
-      go({ site: where, id, view: how && how.view, menus: how && how.menus });
+      // the menus opened from a page are shown over that page
+      const here = rowsNow.current.find((r) => r.id === openNow.current);
+      const beneath = how && how.menus && where === siteNow.current && here && ['page', 'story', 'home'].includes(here.kind) ? here.id : undefined;
+      go({ site: where, id, view: how && how.view, menus: how && how.menus, focus: how && how.focus, under: beneath });
     },
     [go],
   );
@@ -681,36 +701,34 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
     ) : null;
 
   const ctx = useMemo(
-    () => ({ backend, site, me: user.email, role: access.role, solo: !!access.solo, index: rows, media, uploaded, addUploaded: (p: string) => setUploaded((u) => (u.includes(p) ? u : [p, ...u])) }),
-    [backend, site, user.email, access.role, access.solo, rows, media, uploaded],
+    () => ({ backend, site, me: user.email, role: access.role, solo: !!access.solo, index: rows, media, uploaded, barSlot, addUploaded: (p: string) => setUploaded((u) => (u.includes(p) ? u : [p, ...u])) }),
+    [backend, site, user.email, access.role, access.solo, rows, media, uploaded, barSlot],
   );
 
   return (
     <CmsContext.Provider value={ctx}>
       <div className="cms-top" role="banner">
-        <div className="cms-top-left">
-          <strong className="cms-brand">Site editor</strong>
-          <div className="cms-group" role="group" aria-label="Where to go">
-            <button type="button" className="cms-btn cms-btn--small" aria-label="Back" title="Back to where you were" disabled={!trail.length} onClick={back}>
-              ←
-            </button>
-            <button type="button" className="cms-btn cms-btn--small" aria-label="Homepage" title="The homepage" onClick={() => go({ site: allowed[0].id, id: HOME[allowed[0].id] })}>
-              ⌂
-            </button>
-          </div>
-          <button
-            type="button"
-            className={`cms-btn cms-btn--small${picker ? ' is-active' : ''}`}
-            aria-expanded={picker}
-            onClick={() => {
-              setApprovals(false);
-              setAccount(false);
-              setPicker(!picker);
-            }}
-          >
-            All pages ▾
+        <div className="cms-group" role="group" aria-label="Where to go">
+          <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Back" title="Back to where you were" disabled={!trail.length} onClick={back}>
+            <BackIcon />
           </button>
-          <span className="cms-where" title={`${siteName(site)}${where ? ` › ${where}` : ''}`}>
+          <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Homepage" title="The homepage" onClick={() => go({ site: allowed[0].id, id: HOME[allowed[0].id] })}>
+            <HomeIcon />
+          </button>
+        </div>
+        <button
+          type="button"
+          className={`cms-btn cms-btn--small cms-loc${picker ? ' is-active' : ''}`}
+          aria-label="All pages"
+          aria-expanded={picker}
+          title="All pages"
+          onClick={() => {
+            setApprovals(false);
+            setAccount(false);
+            setPicker(!picker);
+          }}
+        >
+          <span className="cms-where">
             {siteName(site)}
             {where ? (
               <>
@@ -719,44 +737,41 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
               </>
             ) : null}
           </span>
-        </div>
-        <div className="cms-top-right">
-          {access.role === 'owner' && (
-            <button
-              type="button"
-              className={`cms-btn cms-btn--small cms-approve${waiting.length ? ' cms-btn--wait' : ''}${approvals ? ' is-active' : ''}`}
-              aria-expanded={approvals}
-              onClick={() => {
-                setPicker(false);
-                setAccount(false);
-                if (!approvals) lookElsewhere();
-                setApprovals(!approvals);
-              }}
-            >
-              To approve
-              {waiting.length ? (
-                <>
-                  {' '}
-                  <span className="cms-count">{waiting.length}</span>
-                </>
-              ) : null}
-            </button>
-          )}
+          <span className="cms-caret" aria-hidden="true">
+            ▾
+          </span>
+        </button>
+        <div className="cms-top-tools" ref={setBarSlot} />
+        {access.role === 'owner' && waiting.length > 0 && (
           <button
             type="button"
-            className="cms-avatar"
-            aria-label="Your account"
-            aria-expanded={account}
-            title={user.email}
+            className={`cms-btn cms-btn--small cms-approve cms-btn--wait${approvals ? ' is-active' : ''}`}
+            aria-expanded={approvals}
+            title="Changes waiting for approval"
             onClick={() => {
               setPicker(false);
-              setApprovals(false);
-              setAccount(!account);
+              setAccount(false);
+              if (!approvals) lookElsewhere();
+              setApprovals(!approvals);
             }}
           >
-            {(user.name || user.email || '?').trim().charAt(0).toUpperCase()}
+            Pending <span className="cms-count">{waiting.length}</span>
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          className="cms-avatar"
+          aria-label="Your account"
+          aria-expanded={account}
+          title={user.email}
+          onClick={() => {
+            setPicker(false);
+            setApprovals(false);
+            setAccount(!account);
+          }}
+        >
+          {(user.name || user.email || '?').trim().charAt(0).toUpperCase()}
+        </button>
         {(picker || approvals || account) && (
           <div
             className="cms-backdrop"
@@ -815,10 +830,16 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
             {allowed.map((s) => {
               const list: { id: string; kind: Kind; title: string; meta?: DocMeta | null; isNew?: boolean }[] = s.id === site ? rows : indexes[s.id] || [];
               const shown = list.filter((r) => (showRemoved || !(r.meta && r.meta.deleted)) && (!q || placeTitle(r.kind, r.title).toLowerCase().includes(q) || r.id.includes(q)));
-              const groups: { label: string; rows: typeof shown; add?: 'page' | 'story' }[] =
+              const groups: { label: string; rows: ((typeof shown)[number] & { view?: string })[]; add?: 'page' | 'story' }[] =
                 s.id === 'zh'
                   ? [
-                      { label: 'Main', rows: shown.filter((r) => r.kind === 'home' || r.kind === 'site') },
+                      {
+                        label: 'Main',
+                        rows: [
+                          ...shown.filter((r) => r.kind === 'home' || r.kind === 'site'),
+                          ...LISTINGS.filter((l) => !q || l.title.toLowerCase().includes(q)).map((l) => ({ id: 'settings.site', kind: 'site' as Kind, title: l.title, view: l.view })),
+                        ],
+                      },
                       { label: 'Pages', rows: shown.filter((r) => r.kind === 'page'), add: 'page' },
                       { label: 'Stories', rows: shown.filter((r) => r.kind === 'story'), add: 'story' },
                     ]
@@ -845,17 +866,17 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
                       </div>
                       {g.rows
                         .slice()
-                        .sort((a, b) => placeTitle(a.kind, a.title).localeCompare(placeTitle(b.kind, b.title)))
+                        .sort((a, b) => (a.view ? a.title : placeTitle(a.kind, a.title)).localeCompare(b.view ? b.title : placeTitle(b.kind, b.title)))
                         .map((r) => (
                           <button
                             type="button"
-                            key={r.id}
-                            className={`cms-nav-item${s.id === site && (wanted || openId) === r.id ? ' is-active' : ''}`}
-                            title={`${slugOf(r.id)}.html`}
-                            onClick={() => go({ site: s.id, id: r.id, menus: r.kind === 'site' })}
+                            key={`${r.id}:${r.view || ''}`}
+                            className={`cms-nav-item${s.id === site && (wanted || openId) === r.id && (r.kind !== 'site' || (r.view || '') === view) ? ' is-active' : ''}`}
+                            title={r.view ? undefined : `${slugOf(r.id)}.html`}
+                            onClick={() => go({ site: s.id, id: r.id, view: r.view, menus: r.kind === 'site' && !r.view })}
                           >
-                            <span className="cms-nav-name">{placeTitle(r.kind, r.title)}</span>
-                            {s.id === site ? badge(r) : null}
+                            <span className="cms-nav-name">{r.view ? r.title : placeTitle(r.kind, r.title)}</span>
+                            {s.id === site && !r.view ? badge(r) : null}
                           </button>
                         ))}
                       {!g.rows.length && <p className="cms-hint">{loading && s.id === site ? 'Loading…' : 'None'}</p>}
@@ -948,6 +969,8 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
                   isNew={current.isNew}
                   initialView={view || undefined}
                   menus={menus}
+                  focus={focus || undefined}
+                  underId={under || undefined}
                   onSaved={saved}
                   onOpen={openLinked}
                   onDirty={report}

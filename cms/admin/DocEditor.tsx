@@ -5,6 +5,7 @@
  * publish step picks it up from there.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ConflictError, DocMeta, HistoryEntry, Kind, SiteId } from '../backend/types';
 import { KINDS } from '../shared/schema.mjs';
 import { describeDoc, diffLines, summariseDiff } from '../shared/describe.mjs';
@@ -12,11 +13,13 @@ import { validateDoc } from '../shared/validate.mjs';
 import { applyChange, changeProblem } from '../shared/tagging.mjs';
 import { readBackProblems, render } from '../shared/format';
 import { Dialog, FieldForm, MediaPicker, useCms } from './FieldForm';
+import { DesktopIcon, PhoneIcon, RedoIcon, UndoIcon } from './icons';
 import { dropUnsent, keepUnsent, readUnsent } from './local';
 import { BaselineEntry, checkUploads, historyKey, loadBaselineIfAny, pendingMedia, previewOrigin, resolveMedia, timeAgo, tooDeep } from './util';
 
 /** Where a link or the cog asks the editor to go: another document, perhaps on the other site, in a given view. */
-export type OpenHow = { site?: SiteId; view?: string; menus?: boolean };
+export type OpenHow = { site?: SiteId; view?: string; menus?: boolean; focus?: string };
+type Under = { kind: 'page' | 'story' | 'home'; data: any };
 
 /** Undo steps: typing in one place is one step until a pause this long, the end of a sentence, or work somewhere else. */
 export const STEP_PAUSE_MS = 1500;
@@ -337,14 +340,6 @@ export function ReviewBar({
 
 /* ------------------------------------------------------------ the page itself */
 
-const SITE_VIEWS = [
-  { id: 'home', label: 'Homepage' },
-  { id: 'stories', label: 'Stories page' },
-  { id: 'search', label: 'Search page' },
-  { id: 'sitemap', label: 'Site index page' },
-  { id: 'notfound', label: '"Page not found" page' },
-];
-
 /**
  * The website itself, drawn by its own components inside a frame at a separate
  * address, with everything on it editable where it stands (cms/frame/SiteFrame.tsx).
@@ -360,6 +355,8 @@ function PageFrame({
   frozen,
   view,
   menus,
+  focus,
+  under,
   phone,
   shared,
   onChange,
@@ -374,6 +371,8 @@ function PageFrame({
   frozen: boolean; // the page is asked not to take changes for a moment, but any that still arrive are kept
   view: string;
   menus: boolean; // opened with the cog: the menus and footer are what is being edited
+  focus: string; // with the menus: the item to open at once ('nav.2')
+  under: Under | null; // with the menus: the page they were opened from
   phone: boolean;
   shared: { site: any | null; home: any | null };
   /** A change on the page; `where` names the part of the document it was made in. */
@@ -430,6 +429,7 @@ function PageFrame({
           site: m.site === 'zh' || m.site === 'hek' ? m.site : undefined,
           view: typeof m.view === 'string' ? m.view : undefined,
           menus: m.menus === true,
+          focus: typeof m.focus === 'string' ? m.focus : undefined,
         });
       }
     };
@@ -439,8 +439,8 @@ function PageFrame({
 
   useEffect(() => {
     if (!ready) return;
-    send({ type: 'doc', kind, docId, data, formKey, locked: locked || frozen, view, menus, ack: ack.current, site: shared.site, home: shared.home, index, media, uploaded, pending: pendingMedia() });
-  }, [ready, send, kind, docId, data, formKey, locked, frozen, view, menus, shared, index, media, uploaded, tick]);
+    send({ type: 'doc', kind, docId, data, formKey, locked: locked || frozen, view, menus, focus, under, ack: ack.current, site: shared.site, home: shared.home, index, media, uploaded, pending: pendingMedia() });
+  }, [ready, send, kind, docId, data, formKey, locked, frozen, view, menus, focus, under, shared, index, media, uploaded, tick]);
 
   if (!origin) return <p className="cms-preview-note cms-pad">The page view is not set up for this copy of the editor (see CMS-SETUP.md).</p>;
   return (
@@ -570,6 +570,8 @@ export default function DocEditor({
   isNew,
   initialView,
   menus,
+  focus,
+  underId,
   onSaved,
   onOpen,
   onDirty,
@@ -583,6 +585,10 @@ export default function DocEditor({
   initialView?: string;
   /** Opened with the cog: the menus and footer are what is being edited, so clicking them selects them. */
   menus?: boolean;
+  /** With the menus: the item whose cog was clicked ('nav.2'), opened at once. */
+  focus?: string;
+  /** With the menus: the page they were opened from, drawn beneath them. */
+  underId?: string;
   onSaved: (meta: DocMeta) => void;
   onOpen: (docId: string, how?: OpenHow) => void;
   /** Told whether there are unsaved changes, with a way to save them as a draft (true when that worked). */
@@ -592,7 +598,7 @@ export default function DocEditor({
   /** Opens this document afresh, from its newest record. */
   onReopen: () => void;
 }) {
-  const { backend, site, me, solo } = useCms();
+  const { backend, site, me, solo, barSlot } = useCms();
   const kind = entry.kind;
   const def = (KINDS as any)[kind];
   const [data, setData] = useState<any>(null);
@@ -605,25 +611,7 @@ export default function DocEditor({
   const [notice, setNotice] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [previewing, setPreviewing] = useState(false);
   const [phone, setPhone] = useState(false);
-  // how to edit: shown until it is put away (remembered in this browser), and again with ?
-  const [help, setHelp] = useState(() => {
-    try {
-      return !window.localStorage.getItem('zh-cms-help-off');
-    } catch {
-      return true;
-    }
-  });
-  const showHelp = (on: boolean) => {
-    setHelp(on);
-    try {
-      if (on) window.localStorage.removeItem('zh-cms-help-off');
-      else window.localStorage.setItem('zh-cms-help-off', '1');
-    } catch {
-      /* not remembered */
-    }
-  };
   const [view, setView] = useState(initialView || 'home');
   const [shared, setShared] = useState<{ site: any | null; home: any | null }>({ site: null, home: null });
   const [state, setState] = useState<DocMeta | null>(meta);
@@ -645,6 +633,25 @@ export default function DocEditor({
   const historyNow = useRef<{ undo: () => void; redo: () => void }>({ undo: () => undefined, redo: () => undefined });
 
   const waiting = !!(state && state.pendingRev > 0);
+
+  // with the menus: the page they were opened from, drawn beneath them (with any changes kept on this computer)
+  const [under, setUnder] = useState<Under | null>(null);
+  useEffect(() => {
+    const underKind = underId === 'settings.home' ? 'home' : underId && underId.startsWith('page.') ? 'page' : underId && underId.startsWith('story.') ? 'story' : null;
+    if (kind !== 'site' || !underId || !underKind) return;
+    let cancelled = false;
+    (async () => {
+      const kept = readUnsent(me, site, underId);
+      const d = (kept && kept.data) || (await backend.loadContent(site, underId, 'published').catch(() => null)) || (await loadBaselineIfAny(site, underId).catch(() => null));
+      if (!d || cancelled) return;
+      await resolveMedia(backend, site, d);
+      if (!cancelled) setUnder({ kind: underKind, data: d });
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, underId]);
 
   /** The page as the website was built with it. Null only when the website never had it. */
   const built = useCallback(async () => {
@@ -979,121 +986,83 @@ export default function DocEditor({
             ? 'New page · nothing written yet'
             : 'Same as the website';
   const detail = !dirty && !waiting && !removed && state && state.publishedRev > 0 ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? `, approved by ${state.publishedBy}` : ''}` : '';
+  // the open page's tools, in the one bar at the top of the editor
+  const bar = (
+    <>
+      <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`} title={detail || undefined}>
+        {status}
+      </span>
+      <span className="cms-fill" />
+      {!waiting && (
+        <div className="cms-group" role="group" aria-label="Undo and redo">
+          <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!!busy || removed || steps.back === 0} onClick={undo}>
+            <UndoIcon />
+          </button>
+          <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!!busy || removed || steps.forward === 0} onClick={redo}>
+            <RedoIcon />
+          </button>
+        </div>
+      )}
+      <div className="cms-group" role="group" aria-label="Page width">
+        <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Desktop" title="As on a computer" aria-pressed={!phone} onClick={() => setPhone(false)}>
+          <DesktopIcon />
+        </button>
+        <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Phone" title="As on a phone" aria-pressed={phone} onClick={() => setPhone(true)}>
+          <PhoneIcon />
+        </button>
+      </div>
+      <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" aria-pressed={settings} onClick={() => setSettings(!settings)} title="Everything about this page, including what does not show on it">
+        Settings
+      </button>
+      <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" onClick={() => setShowHistory(true)} title="Every published version">
+        History
+      </button>
+      {!waiting && (dirty || (state && state.hasDraft)) && (
+        <button type="button" className="cms-btn cms-btn--small cms-btn--quiet" disabled={!!busy} onClick={discard} title="Throw away the changes you have not sent">
+          Discard
+        </button>
+      )}
+      {!waiting && (
+        <button type="button" className="cms-btn cms-btn--small cms-btn--primary" disabled={!!busy || removed || (!dirty && !(state && state.hasDraft))} onClick={ask}>
+          {busy === 'ask' ? 'Sending…' : 'Send for approval'}
+        </button>
+      )}
+    </>
+  );
   // the text of a page is edited on the page itself, so it is left out of the full list
   const settingsFields = def.fields.filter((f: any) => f.type !== 'richtext');
 
   return (
     <div className={`cms-editor${settings ? '' : ' cms-editor--wide'}`}>
       <div className="cms-form">
-        <div className="cms-actions">
-          <div className="cms-bar">
-            <div className="cms-bar-title">
-              <strong title={titleOf(kind, data, entry.title)}>{titleOf(kind, data, entry.title)}</strong>
-              <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`}>{status}</span>
-              {detail && <span className="cms-status-detail">{detail}</span>}
-            </div>
-            <div className="cms-bar-tools">
-              {!waiting && (
-                <div className="cms-group" role="group" aria-label="Undo and redo">
-                  <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || removed || steps.back === 0} onClick={undo} title="Undo (Ctrl+Z)">
-                    ↶ Undo
-                  </button>
-                  <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || removed || steps.forward === 0} onClick={redo} title="Redo (Ctrl+Y)">
-                    ↷ Redo
-                  </button>
-                </div>
-              )}
-              <div className="cms-group" role="group" aria-label="How the page is shown">
-                <button type="button" className="cms-btn cms-btn--small" aria-pressed={previewing} onClick={() => setPreviewing(!previewing)} title="The page without the editing outlines">
-                  Preview
-                </button>
-                <button type="button" className="cms-btn cms-btn--small" aria-pressed={phone} onClick={() => setPhone(!phone)} title="The page at the width of a phone">
-                  Phone
-                </button>
-              </div>
-              {kind === 'site' && (
-                <select className="cms-select" value={view} onChange={(e) => setView(e.target.value)} aria-label="Show the menus and footer on">
-                  {SITE_VIEWS.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      Show on: {v.label}
-                    </option>
+        {barSlot ? createPortal(bar, barSlot) : <div className="cms-actions cms-bar">{bar}</div>}
+        {(waiting || notice || errors.length > 0) && (
+          <div className="cms-actions">
+            {waiting && state && <ReviewBar meta={state} kind={kind} busy={!!busy} loadWaiting={() => Promise.resolve(data)} loadCurrent={current} onApprove={approve} onSendBack={sendBack} />}
+            {notice && <p className="cms-notice">{notice}</p>}
+            {errors.length > 0 && (
+              <div className="cms-problems" role="alert">
+                <strong>{errors.length === 1 ? 'This needs fixing first:' : 'These need fixing first:'}</strong>
+                <ul>
+                  {errors.map((e, i) => (
+                    <li key={i}>{e}</li>
                   ))}
-                </select>
-              )}
-              <span className="cms-sep" aria-hidden="true" />
-              <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" aria-pressed={settings} onClick={() => setSettings(!settings)} title="Everything about this page, including what does not show on it">
-                Settings
-              </button>
-              <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" onClick={() => setShowHistory(true)} title="Every published version">
-                History
-              </button>
-              {!waiting &&
-                onPage &&
-                (removed ? (
-                  <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" disabled={!!busy} onClick={askToRestore}>
-                    Ask to put back on the website
-                  </button>
-                ) : (
-                  // offered for anything that is on the website, whether it began on the site or was created here
-                  onWebsite && (
-                    <button type="button" className="cms-btn cms-btn--small cms-btn--ghost cms-btn--danger" disabled={!!busy || dirty} onClick={askToRemove}>
-                      Ask to remove from website
-                    </button>
-                  )
-                ))}
-              <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" aria-pressed={help} aria-label="How to edit" title="How to edit" onClick={() => showHelp(!help)}>
-                ?
-              </button>
-            </div>
-            {!waiting && (
-              <div className="cms-bar-send">
-                {(dirty || (state && state.hasDraft)) && (
-                  <button type="button" className="cms-btn cms-btn--quiet" disabled={!!busy} onClick={discard}>
-                    Discard changes
-                  </button>
-                )}
-                <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || removed || (!dirty && !(state && state.hasDraft))} onClick={ask}>
-                  {busy === 'ask' ? 'Sending…' : 'Send for approval'}
-                </button>
+                </ul>
               </div>
             )}
           </div>
-          {waiting && state && (
-            <div className="cms-bar-review">
-              <ReviewBar meta={state} kind={kind} busy={!!busy} loadWaiting={() => Promise.resolve(data)} loadCurrent={current} onApprove={approve} onSendBack={sendBack} />
-            </div>
-          )}
-          {help && !waiting && (
-            <p className="cms-help">
-              {menus
-                ? 'Click a menu or footer item to change it. ← returns to the page you were on.'
-                : 'Click any text or picture on the page to change it. Click a menu tab or link to go to that page; ⚙ Menus changes the menus. Undo and Redo (Ctrl+Z, Ctrl+Y) go back a sentence or a pause at a time.'}{' '}
-              <button type="button" className="cms-link" onClick={() => showHelp(false)}>
-                Hide
-              </button>
-            </p>
-          )}
-          {notice && <p className="cms-notice">{notice}</p>}
-          {errors.length > 0 && (
-            <div className="cms-problems" role="alert">
-              <strong>{errors.length === 1 ? 'This needs fixing first:' : 'These need fixing first:'}</strong>
-              <ul>
-                {errors.map((e, i) => (
-                  <li key={i}>{e}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
+        )}
         <PageFrame
           kind={kind}
           docId={entry.id}
           data={data}
           formKey={formKey}
-          locked={waiting || previewing}
+          locked={waiting}
           frozen={frozen}
           view={view}
           menus={!!menus}
+          focus={focus || ''}
+          under={under}
           phone={phone}
           shared={shared}
           onChange={change}
@@ -1104,13 +1073,27 @@ export default function DocEditor({
       {settings && (
         <div className={`cms-side cms-side--settings${waiting || frozen ? ' cms-fields--locked' : ''}`}>
           <div className="cms-preview-bar">
-            <span>All settings</span>
+            <span>Settings</span>
             <button type="button" className="cms-btn cms-btn--small" onClick={() => setSettings(false)}>
               Close
             </button>
           </div>
           <div className="cms-settings">
             <p className="cms-hint">Everything about this {onPage ? 'page' : 'part of the site'}, including what does not show on the page.{onPage ? ' Its text is edited on the page itself.' : ''}</p>
+            {!waiting &&
+              onPage &&
+              (removed ? (
+                <button type="button" className="cms-btn cms-btn--small" disabled={!!busy} onClick={askToRestore}>
+                  Ask to put back on the website
+                </button>
+              ) : (
+                // offered for anything that is on the website, whether it began on the site or was created here
+                onWebsite && (
+                  <button type="button" className="cms-btn cms-btn--small cms-btn--danger" disabled={!!busy || dirty} onClick={askToRemove}>
+                    Ask to remove from website
+                  </button>
+                )
+              ))}
             <FieldForm key={formKey} fields={settingsFields} value={data} onChange={waiting ? () => undefined : change} />
             {onPage && <p className="cms-hint">Web address: {entry.id.slice(entry.id.indexOf('.') + 1)}.html</p>}
           </div>

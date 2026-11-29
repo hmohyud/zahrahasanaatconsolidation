@@ -17,12 +17,14 @@
  *     which piece was clicked, and what was typed into a piece of text.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Backend, ConflictError, DocMeta, SiteId } from '../backend/types';
 import { describeDoc, setHekPage } from '../shared/describe.mjs';
 import { HEK_BASE, HEK_KEY } from '../shared/schema.mjs';
 import { urlProblem } from '../shared/urls.mjs';
 import { validateDoc } from '../shared/validate.mjs';
 import { History, OpenHow, Recovery, ReviewBar, STEP_PAUSE_MS, sentenceEnds } from './DocEditor';
+import { DesktopIcon, PhoneIcon, RedoIcon, UndoIcon } from './icons';
 import { dropUnsent, keepUnsent, readUnsent } from './local';
 import { Dialog, FieldForm, useCms } from './FieldForm';
 import { BaselineEntry, IMAGE_ACCEPT, MediaEntry, destination, historyKey, loadBaseline, prepareImage, previewOrigin, timeAgo, tooDeep } from './util';
@@ -274,7 +276,9 @@ export default function HekEditor({
   /** Opens this page afresh, from its newest record. */
   onReopen?: () => void;
 }) {
-  const { backend, site, me, solo } = useCms();
+  const { backend, site, me, solo, barSlot } = useCms();
+  // the page at the width of a computer, or of a phone
+  const [phone, setPhone] = useState(false);
   const origin = useMemo(() => previewOrigin(), []);
   const frame = useRef<HTMLIFrameElement>(null);
   const [page, setPage] = useState<Page | null>(null);
@@ -783,64 +787,73 @@ export default function HekEditor({
         : 'Same as the website';
   const detail = !dirty && !waiting && state && state.publishedRev > 0 ? `Published ${timeAgo(state.publishedAt)}${state.publishedBy ? `, approved by ${state.publishedBy}` : ''}` : '';
 
+  // the open page's tools, in the one bar at the top of the editor
+  const bar = (
+    <>
+      <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`} title={detail || undefined}>
+        {status}
+      </span>
+      <span className="cms-fill" />
+      {!waiting && (
+        <div className="cms-group" role="group" aria-label="Undo and redo">
+          <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!!busy || steps.back === 0} onClick={undo}>
+            <UndoIcon />
+          </button>
+          <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!!busy || steps.forward === 0} onClick={redo}>
+            <RedoIcon />
+          </button>
+        </div>
+      )}
+      <div className="cms-group" role="group" aria-label="Page width">
+        <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Desktop" title="As on a computer" aria-pressed={!phone} onClick={() => setPhone(false)}>
+          <DesktopIcon />
+        </button>
+        <button type="button" className="cms-btn cms-btn--small cms-btn--icon" aria-label="Phone" title="As on a phone" aria-pressed={phone} onClick={() => setPhone(true)}>
+          <PhoneIcon />
+        </button>
+      </div>
+      <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" onClick={() => setShowHistory(true)} title="Every published version">
+        History
+      </button>
+      {!waiting && (dirty || (state && state.hasDraft)) && (
+        <button type="button" className="cms-btn cms-btn--small cms-btn--quiet" disabled={!!busy} onClick={discard} title="Throw away the changes you have not sent">
+          Discard
+        </button>
+      )}
+      {!waiting && (
+        <button type="button" className="cms-btn cms-btn--small cms-btn--primary" disabled={!!busy || (!dirty && !(state && state.hasDraft))} onClick={publish}>
+          {busy === 'publish' ? 'Sending…' : 'Send for approval'}
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div className="cms-hek">
-      <div className="cms-actions">
-        <div className="cms-bar">
-          <div className="cms-bar-title">
-            <strong title={entry.title}>{entry.title}</strong>
-            <span className={`cms-status${dirty ? ' cms-status--changed' : ''}`}>{status}</span>
-            {detail && <span className="cms-status-detail">{detail}</span>}
-          </div>
-          <div className="cms-bar-tools">
-            {!waiting && (
-              <div className="cms-group" role="group" aria-label="Undo and redo">
-                <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || steps.back === 0} onClick={undo} title="Undo (Ctrl+Z)">
-                  ↶ Undo
-                </button>
-                <button type="button" className="cms-btn cms-btn--small" disabled={!!busy || steps.forward === 0} onClick={redo} title="Redo (Ctrl+Y)">
-                  ↷ Redo
-                </button>
-              </div>
-            )}
-            <span className="cms-sep" aria-hidden="true" />
-            <button type="button" className="cms-btn cms-btn--small cms-btn--ghost" onClick={() => setShowHistory(true)} title="Every published version">
-              History
-            </button>
-          </div>
-          {!waiting && (
-            <div className="cms-bar-send">
-              {(dirty || (state && state.hasDraft)) && (
-                <button type="button" className="cms-btn cms-btn--quiet" disabled={!!busy} onClick={discard}>
-                  Discard changes
-                </button>
-              )}
-              <button type="button" className="cms-btn cms-btn--primary" disabled={!!busy || (!dirty && !(state && state.hasDraft))} onClick={publish}>
-                {busy === 'publish' ? 'Sending…' : 'Send for approval'}
-              </button>
+      {barSlot ? createPortal(bar, barSlot) : <div className="cms-actions cms-bar">{bar}</div>}
+      {(waiting || notice || errors.length > 0) && (
+        <div className="cms-actions">
+          {waiting && state && (
+            <>
+              {/* both sides of the comparison come from storage, never from this screen */}
+              <ReviewBar meta={state} kind="hek" busy={!!busy} {...reviewSources(backend, site, entry.id, state.publishedRev)} onApprove={approve} onSendBack={sendBack} />
+              <p className="cms-help">The page shows the request as it is stored, with each changed piece outlined in blue. Nothing can be edited until it is approved or sent back.</p>
+            </>
+          )}
+          {notice && <p className="cms-notice">{notice}</p>}
+          {errors.length > 0 && (
+            <div className="cms-problems" role="alert">
+              <strong>{errors.length === 1 ? 'This needs fixing first:' : 'These need fixing first:'}</strong>
+              <ul>
+                {errors.map((e, i) => (
+                  <li key={i}>{e}</li>
+                ))}
+              </ul>
             </div>
           )}
         </div>
-        {waiting && state && (
-          <div className="cms-bar-review">
-            {/* both sides of the comparison come from storage, never from this screen */}
-            <ReviewBar meta={state} kind="hek" busy={!!busy} {...reviewSources(backend, site, entry.id, state.publishedRev)} onApprove={approve} onSendBack={sendBack} />
-            <p className="cms-help">The page shows the request as it is stored, with each changed piece outlined in blue. Nothing can be edited until it is approved or sent back.</p>
-          </div>
-        )}
-        {notice && <p className="cms-notice">{notice}</p>}
-        {errors.length > 0 && (
-          <div className="cms-problems" role="alert">
-            <strong>{errors.length === 1 ? 'This needs fixing first:' : 'These need fixing first:'}</strong>
-            <ul>
-              {errors.map((e, i) => (
-                <li key={i}>{e}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
-      <div className="cms-hek-stage">
+      )}
+      <div className={`cms-hek-stage${phone ? ' cms-hek-stage--phone' : ''}`}>
         <iframe key={frameKey} ref={frame} title={entry.title} src={`${origin}${BASE}/cms-data/hek/site/${file}`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" />
         <div className="cms-hek-panel" role="complementary">
           {!ready && <p className="cms-hint">Loading the page…</p>}

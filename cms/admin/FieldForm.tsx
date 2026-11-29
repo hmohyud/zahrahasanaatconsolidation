@@ -18,6 +18,7 @@ export type CmsContextValue = {
   index: BaselineEntry[]; // every page and story, for link suggestions
   media: MediaEntry[]; // pictures already on the website
   uploaded: string[]; // pictures uploaded during this session
+  barSlot?: HTMLElement | null; // where the open page puts its tools: the one bar at the top
   addUploaded: (path: string) => void;
   /** The newest published menus/footer and homepage, so every page is drawn with the current ones. */
   shared?: { site: any | null; home: any | null };

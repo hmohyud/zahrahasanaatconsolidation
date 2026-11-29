@@ -29,10 +29,18 @@ export const css = `
 .cms-pad { padding:24px; }
 .cms-caret { display:inline-block; width:14px; color:var(--c-soft); }
 
-.cms-top { position:relative; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 14px; min-height:52px; background:var(--c-card); border-bottom:1px solid var(--c-line); flex:none; }
+.cms-top { position:relative; display:flex; align-items:center; gap:8px; padding:8px 12px; min-height:52px; background:var(--c-card); border-bottom:1px solid var(--c-line); flex:none; }
+.cms-loc { display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:min(34vw, 420px); }
+.cms-caret { color:var(--c-soft); font-size:11px; flex:none; }
+.cms-top-tools { display:flex; align-items:center; gap:8px; flex:1 1 auto; min-width:0; }
+.cms-top-tools .cms-status { margin-left:2px; white-space:nowrap; }
+.cms-fill { flex:1 1 auto; }
+.cms-btn--icon { display:inline-flex; align-items:center; justify-content:center; padding:5px 8px; line-height:0; }
+.cms-btn--icon svg { width:16px; height:16px; }
+.cms-actions.cms-bar { display:flex; align-items:center; gap:8px; }
 .cms-top-left { display:flex; align-items:center; gap:8px; min-width:0; flex:1 1 auto; }
 .cms-top-right { display:flex; align-items:center; gap:10px; flex:none; }
-.cms-where { color:var(--c-soft); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; margin-left:4px; }
+.cms-where { color:var(--c-soft); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .cms-where b { color:var(--c-ink); font-weight:600; }
 .cms-backdrop { position:fixed; inset:0; z-index:40; }
 .cms-drop { position:absolute; top:calc(100% + 4px); left:16px; z-index:50; width:400px; max-width:calc(100vw - 32px); max-height:75vh; overflow-y:auto; overflow-x:hidden; padding:12px; background:var(--c-card); border:1px solid var(--c-line); border-radius:10px; box-shadow:0 12px 40px rgba(0,0,0,.18); }
@@ -92,7 +100,7 @@ export const css = `
 .cms-help .cms-link { color:var(--c-accent); }
 /* a narrow window: the page's name is in the page bar already, so the top bar keeps only its buttons */
 @media (max-width: 760px) {
-  .cms-brand, .cms-where, .cms-sep { display:none; }
+  .cms-sep { display:none; }
   .cms-top { padding:8px 10px; }
   .cms-actions { padding:8px 10px; }
 }
@@ -252,6 +260,13 @@ textarea.cms-input { resize:vertical; }
 .cms-hek { flex:1; min-height:0; display:flex; flex-direction:column; }
 .cms-hek-stage { flex:1; min-height:0; display:flex; background:#e6e8e2; }
 .cms-hek-stage iframe { flex:1; border:0; background:#fff; min-width:0; }
+.cms-hek-stage--phone iframe { flex:none; width:390px; max-width:100%; margin:12px auto; border:1px solid var(--c-line); border-radius:10px; }
+/* a narrow window: the page tools go to a second row under where you are */
+@media (max-width: 900px) {
+  .cms-top { flex-wrap:wrap; }
+  .cms-loc { max-width:none; flex:1 1 0; }
+  .cms-top-tools { order:5; flex-basis:100%; flex-wrap:wrap; }
+}
 .cms-hek-panel { width:320px; flex:none; overflow-y:auto; padding:14px; background:var(--c-card); border-left:1px solid var(--c-line); }
 
 @media (max-width: 1100px) {
@@ -287,7 +302,10 @@ html.cms-frame .cms-rich--page { margin:0; }
 .cms-pop-body { padding:12px; display:flex; flex-direction:column; gap:4px; }
 .cms-pop-body .cms-field { margin-bottom:10px; }
 .cms-pop-foot { padding:8px 12px; border-top:1px solid var(--c-line); display:flex; flex-direction:column; gap:6px; background:#fafaf7; border-radius:0 0 10px 10px; }
-/* the cog that opens the menus and footer for editing (clicking the menus themselves goes to their pages) */
-html.cms-frame .cms-gear { position:fixed; top:calc(var(--cms-top, 0px) + 10px); right:14px; z-index:2147482000; padding:8px 14px; border-radius:999px; border:1px solid var(--c-line); background:#fff; color:var(--c-ink); font:600 13px/1 Inter,system-ui,sans-serif; box-shadow:0 4px 14px rgba(0,0,0,.18); cursor:pointer; }
+/* a cog on each menu item, shown while the pointer is on it: it opens the item for editing (the item itself goes to its page) */
+html.cms-frame #mainNav li { position:relative; }
+html.cms-frame .cms-gear { position:absolute; top:-6px; right:-8px; z-index:20; width:22px; height:22px; padding:0; border-radius:50%; border:1px solid var(--c-line); background:#fff; color:var(--c-ink); display:none; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(0,0,0,.22); cursor:pointer; }
+html.cms-frame .cms-gear svg { width:13px; height:13px; }
+html.cms-frame #mainNav li:hover > .cms-gear, html.cms-frame .cms-gear:focus-visible { display:flex; }
 html.cms-frame .cms-gear:hover { background:var(--c-ok-bg); color:var(--c-accent); }
 `;

@@ -212,6 +212,8 @@ async function main() {
   const button = (label: string) => $$('button').find((b) => text(b) === label) || null;
   /** A button known by what it is called rather than what it shows (the arrows and icons in the bars). */
   const labelled = (label: string) => $$('button').find((b) => b.getAttribute('aria-label') === label) || null;
+  /** Whether a button known by its label is switched off. */
+  const offL = (label: string) => !!labelled(label) && labelled(label).hasAttribute('disabled');
   const off = (label: string) => !!(button(label) && button(label).hasAttribute('disabled'));
   async function click(el: any) {
     if (!el) throw new Error(`nothing to click (the screen says: ${pane().slice(0, 200)})`);
@@ -240,7 +242,7 @@ async function main() {
   const tickBox = (input: any) => setBox(input, 'checked', true, 'click');
   /** Opens "All pages" (unless it is open already) and finds a page in it. Clicking anything in it closes it again. */
   async function listed(title: string) {
-    if (!$('.cms-drop[aria-label="All pages"]') && button('All pages ▾')) await click(button('All pages ▾'));
+    if (!$('.cms-drop[aria-label="All pages"]') && labelled('All pages')) await click(labelled('All pages'));
     return $$('.cms-drop .cms-nav-item').find((b) => text(b.querySelector('.cms-nav-name')) === title) || null;
   }
   async function badge(title: string) {
@@ -268,7 +270,7 @@ async function main() {
   const SAVED = 'Saved on this computer · not sent yet';
   /** The page has changes of its own: just made (being kept), or kept on this computer. */
   const changed = () => status() === 'Saving…' || status() === SAVED;
-  const detail = () => text($('.cms-status-detail'));
+  const detail = () => ($('.cms-status') && $('.cms-status').getAttribute('title')) || '';
   const status = () => text($('.cms-status'));
   const banner = () => text($('.cms-main .cms-banner'));
   const problems = () => text($('.cms-problems'));
@@ -419,7 +421,7 @@ async function main() {
     check((await badge('About us')) === '', 'nothing has told this window yet (so the next check is a real one)');
     await comeBack();
     check((await badge('About us')) === 'to approve', `coming back to the window shows the new request (badge: "${await badge('About us')}")`);
-    check(text($('.cms-approve')) === 'To approve 1', `and "To approve" counts it ("${text($('.cms-approve'))}")`);
+    check(text($('.cms-approve')) === 'Pending 1', `and "Pending" counts it ("${text($('.cms-approve'))}")`);
 
     await other(() => elsewhere.saveDraft('zh', ref('page.contact'), page('Contact us', 'A draft by the other owner.'), 0));
     await tick(60_000);
@@ -573,8 +575,8 @@ async function main() {
     quiet = true;
     await openDoc('About us');
     check(!!(await listed('Contact us')) && !!$('.cms-main'), 'the editor is still standing after opening it');
-    check(!!button('Discard changes') && !!button('History'), `Discard changes and History are offered (the screen says: ${pane().slice(0, 120)})`);
-    await press('Discard changes');
+    check(!!button('Discard') && !!button('History'), `Discard changes and History are offered (the screen says: ${pane().slice(0, 120)})`);
+    await press('Discard');
     await frameReady();
     check(stored('page.about').draft === null && stored('page.about').meta.hasDraft === false, 'the draft is gone from the store');
     check(shownText().includes('Original about text.'), 'and the page opens again as the website has it');
@@ -592,8 +594,8 @@ async function main() {
     check(!!button('Send back') && !!button('History'), 'Send back and History are offered');
     await press('Send back');
     check(stored('story.story-camp').meta.pendingRev === 0 && stored('story.story-camp').meta.hasDraft === true, 'sending it back made it a draft');
-    check(!!button('Discard changes'), `which can be thrown away (the screen says: ${pane().slice(0, 120)})`);
-    await press('Discard changes');
+    check(!!button('Discard'), `which can be thrown away (the screen says: ${pane().slice(0, 120)})`);
+    await press('Discard');
     await frameReady();
     check(stored('story.story-camp').draft === null && shownText().includes('Original story text.'), 'after that the story opens as the website has it');
   });
@@ -773,9 +775,12 @@ async function main() {
     check(asked.length === 0 && shownText().includes('Original contact text.'), 'a link on the page goes to that page, without a question');
     await click(labelled('Back'));
     await frameReady();
-    await fromFrame({ type: 'open', docId: 'settings.site', menus: true });
+    await fromFrame({ type: 'open', docId: 'settings.site', menus: true, focus: 'nav.1' });
     await frameReady();
+    await settle();
     check(text($('.cms-where')).includes('Menus and footer') && shown().menus === true, `the cog opens the menus and footer for editing ("${text($('.cms-where'))}")`);
+    check(shown().focus === 'nav.1', 'the menu item whose cog was clicked is passed on, to be opened at once');
+    check(!!shown().under && shown().under.kind === 'page' && JSON.stringify(shown().under.data).includes('My words.'), 'and the page it was clicked on is drawn beneath the menus, with its unsent changes');
     await fromFrame({ type: 'open', docId: 'settings.site', view: 'stories' });
     await frameReady();
     check(text($('.cms-where')).includes('Stories') && shown().menus === false && shown().view === 'stories', `the Stories tab opens the stories page ("${text($('.cms-where'))}")`);
@@ -813,7 +818,7 @@ async function main() {
     // Discard changes forgets them, after asking
     answer = true;
     asked = [];
-    await press('Discard changes');
+    await press('Discard');
     await frameReady();
     check(asked.length === 1 && kept('page.about') === null && shownText().includes('Original about text.') && status() === 'Same as the website', `Discard changes asks, then forgets them ("${status()}")`);
 
@@ -831,7 +836,7 @@ async function main() {
   await section('undo and redo go back and forth in useful steps', async () => {
     await start();
     await openDoc('About us');
-    check(off('↶ Undo') && off('↷ Redo'), 'there is nothing to undo or redo at first');
+    check(offL('Undo') && offL('Redo'), 'there is nothing to undo or redo at first');
     // a sentence typed a few letters at a time is one step; the next sentence is another
     await typeOnPage('Hello');
     await typeOnPage('Hello wor');
@@ -843,20 +848,20 @@ async function main() {
     ahead += 2000;
     await typeOnPage('Hello world. Second one. Third part');
 
-    await press('↶ Undo');
+    await click(labelled('Undo'));
     await frameReady();
     check(shownText().includes('Third') && !shownText().includes('Third part'), 'Undo takes back what was typed after the pause');
-    await press('↶ Undo');
+    await click(labelled('Undo'));
     await frameReady();
     check(shownText().includes('Second one.') && !shownText().includes('Third'), 'then the words before it');
-    await press('↶ Undo');
+    await click(labelled('Undo'));
     await frameReady();
     check(shownText().includes('Hello world.') && !shownText().includes('Second'), 'then the second sentence, as a whole');
-    await press('↶ Undo');
+    await click(labelled('Undo'));
     await frameReady();
-    check(shownText().includes('Original about text.') && status() === 'Same as the website' && kept('page.about') === null && off('↶ Undo'), `and all the way back: no changes, nothing kept ("${status()}")`);
+    check(shownText().includes('Original about text.') && status() === 'Same as the website' && kept('page.about') === null && offL('Undo'), `and all the way back: no changes, nothing kept ("${status()}")`);
 
-    await press('↷ Redo');
+    await click(labelled('Redo'));
     await frameReady();
     check(shownText().includes('Hello world.') && changed(), `Redo brings the first sentence back ("${status()}")`);
     await fromFrame({ type: 'undo' });
@@ -866,7 +871,7 @@ async function main() {
     await frameReady();
     check(shownText().includes('Hello world.'), 'and Ctrl+Y to redo one');
     await typeOnPage('Hello world.', 'Something new.');
-    check(off('↷ Redo') && !off('↶ Undo'), 'a new change ends what could be redone');
+    check(offL('Redo') && !offL('Undo'), 'a new change ends what could be redone');
   });
 
   await section('changes are kept on this computer, and are still there when the editor is opened again', async () => {
@@ -914,7 +919,8 @@ async function main() {
     await start(() => plant('page.summer-camp', { published: page('Summer camp', 'Camp text.'), meta: { title: 'Summer camp', rev: 3, publishedRev: 3, publishedBy: OTHER, publishedAt: realNow(), hasDraft: false } }));
     await openDoc('Summer camp');
     check(detail().startsWith('Published') && shownText().includes('Camp text.'), 'the published page opens with its content');
-    check(!!button('Ask to remove from website'), 'and "Ask to remove from website" is offered');
+    await press('Settings');
+    check(!!button('Ask to remove from website'), 'and "Ask to remove from website" is offered in Settings');
     await press('Ask to remove from website');
     check(stored('page.summer-camp').meta.pendingAction === 'remove', 'the request to remove it is made');
   });
@@ -1132,6 +1138,7 @@ async function main() {
     await press('What changed');
     check($$('.cms-dialog .cms-diff-line').some((l) => text(l).includes('Camp text.')), 'History lists what was published');
     await press('Close');
+    await press('Settings');
     await press('Ask to remove from website'); // offered although the page was made in the editor
     check(text($('.cms-review')).includes('You asked to take this page off the website'), 'its removal is asked for');
 
@@ -1141,6 +1148,7 @@ async function main() {
     await frameReady();
     check(status() === 'Taken off the website' && !(await listed('Summer camp')), `the first owner approves the removal ("${status()}")`);
     await click($('.cms-backdrop'));
+    await press('Settings');
     await press('Ask to put back on the website');
     await switchPerson();
     await showRemoved();

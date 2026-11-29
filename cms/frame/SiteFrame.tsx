@@ -23,6 +23,7 @@ import { asset } from '../../lib/url';
 import { CmsContext, CmsContextValue, FieldForm } from '../admin/FieldForm';
 import RichText from '../admin/RichText';
 import { frameCss } from '../admin/styles';
+import { GearIcon } from '../admin/icons';
 import { destination, editorOrigin, historyKey, reportActivity } from '../admin/util';
 import { KINDS } from '../shared/schema.mjs';
 import { applyChange, fieldsAt, harmless, hasMarker, markDocument, markersIn, pathInWords, valueAt } from '../shared/tagging.mjs';
@@ -39,6 +40,8 @@ type DocMessage = {
   locked: boolean;
   view: string;
   menus: boolean; // opened with the cog: the menus and footer are what is being edited
+  focus: string; // with the menus: the item whose cog was clicked (e.g. 'nav.2'), opened at once
+  under: { kind: UnderKind; data: any } | null; // with the menus: the page they were opened from, drawn beneath them
   site: any | null;
   home: any | null;
   index: { id: string; kind: any; title: string }[];
@@ -46,6 +49,34 @@ type DocMessage = {
   uploaded: string[];
 };
 type Selection = { fieldId: number; nth: number } | null;
+type UnderKind = 'page' | 'story' | 'home';
+
+/**
+ * Where a menu item drawn on the page is in the menus: its place among the drawn
+ * items, turned into its place in the stored list (an item without a label is not drawn).
+ */
+function navPathOf(li: Element, nav: any[]): string | null {
+  const chain: number[] = [];
+  for (let cur: Element | null = li; cur && cur.tagName === 'LI'; ) {
+    const list: Element | null = cur.parentElement;
+    if (!list) return null;
+    chain.unshift(Array.prototype.indexOf.call(list.children, cur));
+    const up: Element | null = list.parentElement;
+    cur = up && up.tagName === 'LI' ? up : null;
+  }
+  const path: (string | number)[] = ['nav'];
+  let items: any[] = Array.isArray(nav) ? nav : [];
+  for (let d = 0; d < chain.length; d++) {
+    const index = d === 0 ? chain[d] : items.map((c, n) => (c && c.label ? n : -1)).filter((n) => n >= 0)[chain[d]];
+    if (index === undefined || !items[index]) return null;
+    path.push(index);
+    if (d < chain.length - 1) {
+      path.push('children');
+      items = Array.isArray(items[index].children) ? items[index].children : [];
+    }
+  }
+  return path.join('.');
+}
 
 
 const KINDS_HERE = ['page', 'story', 'home', 'site'];
@@ -280,6 +311,8 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
           locked: !!m.locked,
           view: String(m.view || ''),
           menus: !!m.menus,
+          focus: typeof m.focus === 'string' ? m.focus : '',
+          under: m.under && typeof m.under === 'object' && ['page', 'story', 'home'].includes(m.under.kind) && m.under.data && typeof m.under.data === 'object' ? { kind: m.under.kind, data: m.under.data } : null,
           site: m.site && typeof m.site === 'object' ? m.site : null,
           home: m.home && typeof m.home === 'object' ? m.home : null,
           index: Array.isArray(m.index) ? m.index : [],
@@ -385,6 +418,28 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
   const marked = useMemo(() => (doc && safe && !doc.locked ? markDocument(doc.kind, safe) : null), [doc, safe]);
   const fields: Field[] = marked ? (marked.fields as Field[]) : [];
   const shown = marked ? marked.data : safe;
+  const underShown = useMemo(() => (doc && doc.under ? harmless(doc.under.kind, doc.under.data, urlProblem) : null), [doc]);
+
+  // the menu item whose cog was clicked is opened for editing at once
+  const focused = useRef('');
+  useEffect(() => {
+    if (!doc || !doc.menus || !doc.focus) return;
+    const key = `${doc.docId}:${doc.formKey}:${doc.focus}`;
+    if (focused.current === key) return;
+    const field = fields.find((x) => x.marked && x.path.join('.') === `${doc.focus}.label`);
+    if (!field) return;
+    focused.current = key;
+    setSel({ fieldId: field.id, nth: 0 });
+  }, [doc, fields]);
+
+  // A cog on each menu item, shown when the pointer is on it: it opens that item for editing, while a click on
+  // the item itself goes to its page. Not while the menus themselves are open for editing.
+  const [cogs, setCogs] = useState<{ el: Element; path: string }[]>([]);
+  useLayoutEffect(() => {
+    const nav = doc && !doc.menus ? (doc.kind === 'site' ? shown : doc.site || builtSite) : null;
+    const found = nav ? Array.from(document.querySelectorAll('#mainNav li')).map((el) => ({ el, path: navPathOf(el, (nav && nav.nav) || []) || '' })).filter((c) => c.path) : [];
+    setCogs((now) => (now.length === found.length && now.every((c, i) => c.el === found[i].el && c.path === found[i].path) ? now : found));
+  });
 
   // find, in what was just drawn, where every field ended up
   useLayoutEffect(() => {
@@ -503,6 +558,11 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
         body={<RichText key={`${doc.docId}:${doc.formKey}`} variant="page" value={doc.data.body} readOnly={doc.locked} onChange={(body) => send({ type: 'patch', path: ['body'], value: body })} />}
       />
     );
+  } else if (doc.kind === 'site' && underShown && doc.under && (doc.under.kind === 'page' || doc.under.kind === 'story')) {
+    drawn = <ContentView kind={doc.under.kind} doc={underShown} site={site} />;
+  } else if (doc.kind === 'site' && underShown && doc.under && doc.under.kind === 'home') {
+    const under = ((underShown.featuredStories || []) as string[]).map((slug) => stories.find((x) => x.slug === slug)).filter(Boolean).slice(0, 3) as StoryCard[];
+    drawn = <HomeView site={site} home={underShown} featured={under} />;
   } else if (doc.kind === 'site' && doc.view === 'stories') {
     drawn = <StoriesView site={site} stories={stories} themes={Array.from(new Set(stories.flatMap((s) => s.tags))).sort()} />;
   } else if (doc.kind === 'site' && doc.view === 'sitemap') {
@@ -521,10 +581,25 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
       <div ref={page}>
         <Guard watch={doc.data}>{drawn}</Guard>
       </div>
-      {!doc.menus && (
-        <button type="button" data-cms-ui="" className="cms-gear" title="Change the menus and footer" onClick={() => post({ type: 'open', docId: 'settings.site', menus: true })}>
-          ⚙ Menus
-        </button>
+      {cogs.map((c) =>
+        createPortal(
+          <button
+            type="button"
+            data-cms-ui=""
+            className="cms-gear"
+            title="Change this menu item"
+            aria-label="Change this menu item"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              post({ type: 'open', docId: 'settings.site', menus: true, focus: c.path });
+            }}
+          >
+            <GearIcon />
+          </button>,
+          c.el,
+          c.path,
+        ),
       )}
       {sel && place && !doc.locked && fields[sel.fieldId] && <Popover doc={doc} fields={fields} located={located.current} sel={sel} place={place} post={send} onClose={() => setSel(null)} />}
     </CmsContext.Provider>
