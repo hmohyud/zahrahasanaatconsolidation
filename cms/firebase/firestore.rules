@@ -51,12 +51,16 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // step one: a Google account
+    // step one: a Google account, or an account of an organisation whose own
+    // sign-in (SAML) has been connected to this project as saml.<name>. Only
+    // the owner of the Google project can connect one, and the organisation
+    // vouches for the address it signs in.
     function googleUser() {
       return request.auth != null
         && request.auth.token.email is string
-        && request.auth.token.email_verified == true
-        && request.auth.token.firebase.sign_in_provider == 'google.com';
+        && ((request.auth.token.firebase.sign_in_provider == 'google.com'
+              && request.auth.token.email_verified == true)
+            || request.auth.token.firebase.sign_in_provider.matches('saml[.][a-z0-9-]+'));
     }
 
     // step two: this session was signed in with an authenticator-app code

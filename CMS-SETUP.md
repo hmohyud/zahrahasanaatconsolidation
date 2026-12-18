@@ -88,7 +88,9 @@ but it is saved in that browser only and nothing reaches a website.
 - **The websites stay plain files.** No editor, login or database connection
   is in them (every build of the site first removes any editor file left
   behind), so there is nothing on the web host to break into.
-- **Two steps to sign in.** A Google account, then a six-digit code from an
+- **Two steps to sign in.** A Google account (or an account of an organisation
+  whose own sign-in is connected: see "Signing in with an organisation's
+  accounts"), then a six-digit code from an
   authenticator app. The database refuses any session without both. (The
   second step protects an account only once the person it belongs to has set
   it up: see "People".)
@@ -427,7 +429,7 @@ this one (it is only read). In it:
 
 It also says when the SHA-256 lines in the publish workflow need changing.
 
-The second runs the database rules in Google's own emulator: 357 checks that
+The second runs the database rules in Google's own emulator: 362 checks that
 everything the editor does is allowed and every way round the safeguards we
 know of is refused, then 49 checks that the publish step reads exactly what
 was published and nothing private. It needs the Firebase command-line tool
@@ -721,6 +723,44 @@ project does it in the Firebase console:
    was turned on as described under "Where a change came from").
 6. If that leaves fewer than three owners, add one by hand as in step 3 of
    "Connecting it", and bring the list back to three.
+
+## Signing in with an organisation's accounts
+
+Besides Google, people can sign in with the accounts of one organisation,
+through that organisation's own sign-in (SAML). Its admin decides who can
+sign in that way at all; the People list still decides who gets into the
+editor and what they may do. The database accepts such a sign-in only from a
+provider connected to this project (`saml.<name>`), which only the owner of
+the Google project can do, and the authenticator code is still required.
+
+1. **The organisation's admin** adds a custom SAML app (Google Workspace:
+   Admin console, Apps, Web and mobile apps, Add app). The values to enter
+   are printed by step 2 without `--apply`. Roles and groups are not needed:
+   permissions are set in the editor. The app is turned on only for the
+   people who will edit, with 2-Step Verification enforced for them. They
+   send back the app's metadata file.
+2. **The owner of the Google project** connects it (bash, one line, token in
+   front as always):
+   ```
+   CMS_ACCESS_TOKEN=$(gcloud auth print-access-token) node cms/scripts/saml.mjs --project <id> --metadata <file> --provider saml.fd --name "<organisation>" --apply
+   ```
+3. Then shows the button and deploys:
+   ```
+   node cms/scripts/configure.mjs --project <id> --saml-provider saml.fd --saml-label "<organisation>"
+   npm run cms:build
+   npx firebase-tools deploy --only hosting
+   ```
+4. Each person's address on that domain is added in "People" like any other.
+
+The sign-in returns to the editor's own address (the ACS URL is
+`https://<editor address>/__/auth/handler`), so after a move to another
+project or address the organisation's admin changes that one value, and step
+2 is run again for the new project.
+
+Not yet confirmed: whether the authenticator code can be set up after this
+kind of sign-in. If the first person to try it cannot, the editor's code is
+not available for it, and the rules would have to rely on the organisation's
+own 2-Step Verification instead.
 
 ## Moving the websites to another host
 

@@ -129,8 +129,10 @@ export interface Backend {
   onUser(cb: (user: CmsUser | null) => void): () => void;
   /** When this person last really signed in (Google and the authenticator code), in milliseconds; null if not known. */
   signedInAt?(): Promise<number | null>;
-  /** Google sign-in. Resolves to 'code' when the authenticator code is needed to finish. */
-  signIn(): Promise<'ok' | 'code'>;
+  /** Signs in with Google, or with an organisation's own accounts (SAML) when `domainLabel` is set. Resolves to 'code' when the authenticator code is needed to finish. */
+  signIn(how?: 'google' | 'domain'): Promise<'ok' | 'code'>;
+  /** The organisation whose own accounts can sign in too (SAML), when that is set up. */
+  domainLabel?: string;
   finishSignIn(code: string): Promise<void>;
   signOut(): Promise<void>;
   twoStep(): Promise<TwoStep>;

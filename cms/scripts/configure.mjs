@@ -32,7 +32,7 @@ const stop = (...lines) => {
   console.error(lines.join(NL));
   process.exit(1);
 };
-const USAGE = 'usage: node cms/scripts/configure.mjs --project <id> [--api-key <key> --app-id <id>] [--preview-site <id>] [--public-site <https address>] [--app-check <key>] [--support-email <address>]';
+const USAGE = 'usage: node cms/scripts/configure.mjs --project <id> [--api-key <key> --app-id <id>] [--preview-site <id>] [--public-site <https address>] [--app-check <key>] [--support-email <address>] [--saml-provider saml.<name> --saml-label <organisation>]';
 const ID = /^[a-z0-9-]{4,40}$/;
 const readJson = (file) => {
   try {
@@ -83,6 +83,12 @@ try {
 }
 if (!publicOrigin) stop(USAGE, '--public-site is the https address of the live website.');
 const appCheck = given('app-check') || lastTime('NEXT_PUBLIC_FIREBASE_APPCHECK_KEY');
+// An organisation's own sign-in (SAML), besides Google: see "Signing in with an
+// organisation's accounts" in CMS-SETUP.md. Its id in Firebase, and its name on the button.
+const samlProvider = given('saml-provider') || lastTime('NEXT_PUBLIC_CMS_SAML_PROVIDER');
+const samlLabel = given('saml-label') || lastTime('NEXT_PUBLIC_CMS_SAML_LABEL');
+if (samlProvider && !/^saml[.][a-z0-9-]+$/.test(samlProvider)) stop(USAGE, '--saml-provider is the id the sign-in was connected with, like saml.fd.');
+if (samlLabel && !/^[A-Za-z0-9 .,&()'-]{1,40}$/.test(samlLabel)) stop(USAGE, '--saml-label is a short name, in letters, digits and spaces.');
 const editor = `https://${project}.web.app`;
 const preview = `https://${previewSite}.web.app`;
 
@@ -122,6 +128,8 @@ fs.writeFileSync(
     `NEXT_PUBLIC_CMS_EDITOR_ORIGIN=${editor}`,
     `NEXT_PUBLIC_CMS_PREVIEW_ORIGIN=${preview}`,
     `NEXT_PUBLIC_CMS_ASSET_BASE=${publicSite}`,
+    samlProvider ? `NEXT_PUBLIC_CMS_SAML_PROVIDER=${samlProvider}` : '# NEXT_PUBLIC_CMS_SAML_PROVIDER=',
+    samlProvider ? `NEXT_PUBLIC_CMS_SAML_LABEL=${samlLabel || 'your organisation'}` : '# NEXT_PUBLIC_CMS_SAML_LABEL=',
     '',
   ].join(NL),
 );

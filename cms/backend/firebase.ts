@@ -20,6 +20,7 @@ import {
   Auth,
   GoogleAuthProvider,
   MultiFactorResolver,
+  SAMLAuthProvider,
   TotpMultiFactorGenerator,
   TotpSecret,
   browserLocalPersistence,
@@ -76,6 +77,9 @@ export type FirebaseConfig = {
   projectId: string;
   appId: string;
   appCheckSiteKey?: string;
+  /** An organisation's own sign-in (SAML), besides Google: its id in Firebase (saml.<name>) and its name on the button. */
+  samlProvider?: string;
+  samlLabel?: string;
 };
 
 /**
@@ -209,6 +213,7 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
 
   return {
     mode: 'firebase',
+    domainLabel: config.samlProvider ? config.samlLabel || 'your organisation' : undefined,
 
     onUser(cb) {
       return onAuthStateChanged(auth, (u) => {
@@ -222,10 +227,15 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
       const at = token ? Date.parse(token.authTime) : NaN;
       return Number.isFinite(at) ? at : null;
     },
-    async signIn() {
+    async signIn(how: 'google' | 'domain' = 'google') {
       await ready;
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
+      let provider: GoogleAuthProvider | SAMLAuthProvider;
+      if (how === 'domain' && config.samlProvider) {
+        provider = new SAMLAuthProvider(config.samlProvider);
+      } else {
+        provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+      }
       try {
         await signInWithPopup(auth, provider);
         return 'ok';

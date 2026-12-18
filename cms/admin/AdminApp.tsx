@@ -1304,6 +1304,20 @@ export default function AdminApp() {
       </Gate>
     );
   } else if (!user) {
+    const begin = async (how: 'google' | 'domain') => {
+      setError('');
+      setNotice('');
+      setBusy(true);
+      try {
+        if ((await backend.signIn(how)) === 'code') setNeedCode(true);
+      } catch (e: any) {
+        if (!(e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request'))) {
+          setError('Sign-in did not complete. Allow pop-ups for this page and try again.');
+        }
+      } finally {
+        setBusy(false);
+      }
+    };
     screen = (
       <Gate title="Site editor">
         <p>For the Zahra Hasanaat and Humrahe Khair websites.</p>
@@ -1312,26 +1326,18 @@ export default function AdminApp() {
           type="button"
           className="cms-btn cms-btn--primary cms-btn--big"
           disabled={busy}
-          onClick={async () => {
-            setError('');
-            setNotice('');
-            setBusy(true);
-            try {
-              if ((await backend.signIn()) === 'code') setNeedCode(true);
-            } catch (e: any) {
-              if (!(e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request'))) {
-                setError('Sign-in did not complete. Allow pop-ups for this page and try again.');
-              }
-            } finally {
-              setBusy(false);
-            }
-          }}
+          onClick={() => begin('google')}
         >
           {backend.mode === 'demo' ? 'Open the demo' : 'Sign in with Google'}
         </button>
+        {backend.domainLabel && (
+          <button type="button" className="cms-btn cms-btn--big" disabled={busy} onClick={() => begin('domain')}>
+            Sign in with a {backend.domainLabel} account
+          </button>
+        )}
         {error && <p className="cms-error">{error}</p>}
         {backend.mode === 'demo' && <p className="cms-hint">Demo mode: runs on this computer only, with no real sign-in and nothing saved to the cloud.</p>}
-        {backend.mode === 'firebase' && <p className="cms-hint">You will be asked for your Google account, then a code from your authenticator app.</p>}
+        {backend.mode === 'firebase' && <p className="cms-hint">You will be asked to sign in, then for a code from your authenticator app.</p>}
       </Gate>
     );
   } else if (access === undefined || two === undefined) {

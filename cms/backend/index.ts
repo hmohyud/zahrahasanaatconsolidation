@@ -22,6 +22,8 @@ export function getBackend(): Backend | null {
       projectId,
       appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '',
       appCheckSiteKey: process.env.NEXT_PUBLIC_FIREBASE_APPCHECK_KEY || undefined,
+      samlProvider: process.env.NEXT_PUBLIC_CMS_SAML_PROVIDER || undefined,
+      samlLabel: process.env.NEXT_PUBLIC_CMS_SAML_LABEL || undefined,
     });
   } else if (process.env.NODE_ENV !== 'production') {
     backend = createDemoBackend();
