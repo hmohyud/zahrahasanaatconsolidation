@@ -15,7 +15,7 @@ import { CmsContext, Dialog } from './FieldForm';
 import HekEditor from './HekEditor';
 import { BackIcon, ChevronDownIcon, ChevronUpIcon, HomeIcon } from './icons';
 import { css } from './styles';
-import { BaselineEntry, MediaEntry, docIdFor, loadBaselineIndex, loadMediaList, mergeMetas, slugify, slugOf, timeAgo } from './util';
+import { BaselineEntry, MediaEntry, docIdFor, editorOrigin, loadBaselineIndex, loadMediaList, mergeMetas, slugify, slugOf, timeAgo } from './util';
 
 /** A sign-in is remembered on this computer for this long; then Google and the authenticator code are asked for again. */
 const REMEMBER_DAYS = 30;
@@ -1043,6 +1043,14 @@ function Workspace({ backend, user, access, openEditor }: { backend: Backend; us
   );
 }
 
+/** What to tell someone whose sign-in failed. The reason is always shown, so a failure can be traced. */
+function signInProblem(code: string): string {
+  if (code === 'auth/popup-blocked') return 'Your browser blocked the sign-in window. Allow pop-ups for this page and try again.';
+  if (code === 'auth/unauthorized-domain') return `Signing in does not work at this address yet. Use ${editorOrigin() || 'the usual editor address'} instead.`;
+  if (code === 'auth/network-request-failed') return 'Could not reach the sign-in service. Check the connection and try again.';
+  return `Sign-in did not complete (${code ? code.replace(/^auth\//, '') : 'no reason given'}). Try again.`;
+}
+
 function Gate({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="cms-gate">
@@ -1311,9 +1319,8 @@ export default function AdminApp() {
       try {
         if ((await backend.signIn(how)) === 'code') setNeedCode(true);
       } catch (e: any) {
-        if (!(e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request'))) {
-          setError('Sign-in did not complete. Allow pop-ups for this page and try again.');
-        }
+        const code: string = (e && e.code) || '';
+        if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') setError(signInProblem(code));
       } finally {
         setBusy(false);
       }
