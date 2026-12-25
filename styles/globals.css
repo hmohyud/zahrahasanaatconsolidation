@@ -3003,32 +3003,18 @@ nav a:hover .ext-icon { opacity: 1; }
 .page-hero--keel::after, .page-hero--lattice::after { content: none; }
 .page-hero--lattice::before { transform: none; opacity: 0.32; }
 
-/* Stories without a photo: five grounds and motifs taking turns, so no neighbours are alike */
+/* Stories without a photo: the same vine coils in from the edge on each */
 .story-img-wrapper.is-ph {
   position: relative;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  background: linear-gradient(200deg, #163f33, var(--color-dark));
 }
 .story-img-wrapper.is-ph::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--orn-roundel) center / auto 86% no-repeat;
-  opacity: 0.55;
+  background: var(--orn-vine) 100% 46% / auto 108% no-repeat;
+  opacity: 0.75;
 }
-.story-card:nth-child(5n + 2) .is-ph { background: linear-gradient(135deg, var(--color-dark), var(--color-dark-lighter)); }
-.story-card:nth-child(5n + 2) .is-ph::after {
-  background: var(--gold-line);
-  -webkit-mask: var(--orn-lattice) center / 124px auto, radial-gradient(farthest-side, #000 20%, transparent);
-  -webkit-mask-composite: source-in;
-  mask: var(--orn-lattice) center / 124px auto, radial-gradient(farthest-side, #000 20%, transparent);
-  mask-composite: intersect;
-}
-.story-card:nth-child(5n + 3) .is-ph { background: linear-gradient(135deg, #fbf6ec, #ecdfc6); }
-.story-card:nth-child(5n + 3) .is-ph::after { background: var(--orn-rosette) 12% 50% / auto 165% no-repeat; opacity: 0.9; }
-.story-card:nth-child(5n + 4) .is-ph { background: linear-gradient(200deg, #163f33, var(--color-dark)); }
-.story-card:nth-child(5n + 4) .is-ph::after { background: var(--orn-vine) 100% 46% / auto 108% no-repeat; opacity: 0.75; }
-.story-card:nth-child(5n + 5) .is-ph { background: radial-gradient(70% 90% at 50% 100%, rgba(207, 174, 88, 0.22), transparent), linear-gradient(180deg, var(--color-secondary), var(--color-primary)); }
-.story-card:nth-child(5n + 5) .is-ph::after { background: var(--orn-keel) center bottom / auto 88% no-repeat; opacity: 0.7; }
 
 /* On a phone the list of stories is a list: a small picture beside each title */
 @media (max-width: 639px) {
