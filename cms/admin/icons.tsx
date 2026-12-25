@@ -143,9 +143,10 @@ export const TrashIcon = () => (
   </Svg>
 );
 
+/** Two boxes that become one */
 export const JoinIcon = () => (
   <Svg>
-    <path d="M4 5h16M12 20V10M8 14l4-4 4 4" />
+    <path d="M5 8V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M5 16v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M12 6v4.5M9.8 8.5 12 10.7l2.2-2.2M12 18v-4.5M9.8 15.5 12 13.3l2.2 2.2" />
   </Svg>
 );
 

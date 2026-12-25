@@ -269,6 +269,13 @@ const mustRefuse = (kind, name, doc) => {
 for (const [name, doc] of Object.entries(hostile)) mustRefuse('page', name, doc);
 const card = validateDoc('page', body(block('ContactCard', { address: 'Hall 2, near the station. connect@zahrahasanaat.org, a.name+x@hospital.example', note: 'or x@humrahekhair.org' })));
 if (card.length) fail(`the email addresses in an ordinary contact card are refused: ${card[0]}`);
+// each problem says where it is, for the editor to go there
+const row = { type: 'root', children: [p({ type: 'a', url: '', title: null, children: [t('Help a family')] })] };
+const list = { type: 'ul', children: [{ type: 'li', children: [{ type: 'lic', children: [t('One')] }] }, { type: 'li', children: [{ type: 'lic', children: [t('Your heading')] }] }] };
+mustRefuse('page', 'a button that leads nowhere', body(block('ButtonRow', { children: row })));
+const places = checks.problemsOf('page', { ...body(p(t('x')), block('ButtonRow', { children: row }), block('CoverCard', { children: { type: 'root', children: [p(t('x')), list] } })), related: [{ title: 'More', links: [{ label: 'x', href: 'about.html' }, { label: 'y', href: 'http://x.org' }] }] });
+const at = places.map((one) => `${one.at.join('.')}: ${checks.shortly(one)}`).sort().join(' | ');
+if (at !== 'body.children.1.props.children.children.0: "Help a family" has no link | body.children.2.props.children.children.1.children.1.children.0: Still says "Your heading" | related.0.links.1.href: Link must start with https://, not http://') fail(`the places of what is wrong: ${at}`);
 const menu = { siteTitle: 'x', nav: [{ label: 'x', href: 'javascript:alert(1)', children: [{ label: 'y', href: 'data:text/html,x' }] }] };
 hostileCount++;
 if (validateDoc('site', menu).length >= 2) refused++;
@@ -425,6 +432,7 @@ const misleading = [
   [/^may only fill in an email's subject and text$/, ...['bcc=thief@evil.example', 'cc=thief@evil.example&subject=Gift', 'subject=Gift&BCC=thief@evil.example', 'to=thief@evil.example', 'b%63c=thief@evil.example', 'subject=Gift%0D%0ABcc:thief@evil.example', 'subject=Gift&amp;bcc=thief@evil.example', 'attach=/etc/passwd'].map((more) => `mailto:info@zahrahasanaat.org?${more}`)],
   [/^leads to a program [(][.]exe[)]$/, 'https://evil.example/invoice.exe', 'https://evil.example/invoice.EXE?download=1', 'https://evil.example/invoice.exe/download', 'https://evil.example/get?file=invoice%2Eexe&x=1', 'https://evil.example/invoice.exe.', 'assets/invoice.exe'],
   [/^leads to a program [(][.][a-z0-9]+[)]$/, ...['apk', 'dmg', 'pkg', 'msi', 'msix', 'bat', 'cmd', 'scr', 'jar', 'js', 'vbs', 'ps1', 'hta', 'lnk', 'iso'].map((ending) => `https://evil.example/files/update.${ending}`)],
+  [/^leads to no page of this website$/, 'getinvolved', 'about', 'about.htm', 'example.org/help', 'www.example.org', '#', '#/example.org', 'about.html.', 'about html', '?page=about.html'],
   [/^is not a valid phone link$/, 'tel:*21*0123456789#', 'tel:%2A21%2A0123456789%23', 'tel:12'],
   [/^must start with https:[/][/], mailto: or tel:$/, 'sms:+100', 'whatsapp://send?phone=1', 'ftp://example.org/x', 'intent://scan/#Intent;end', 'javascript:alert(1)'],
 ];

@@ -23,15 +23,23 @@ export function useMedia(query: string): boolean {
   return now;
 }
 
-/** Shows the page in another size. `thing`, or else what is in the middle of the window, keeps its place on the screen */
-function resize(page: HTMLElement, thing: DOMRect | void, change: () => void) {
+/** The height on the screen at which a thing is seen, or else the middle of the window */
+function heightOf(thing: DOMRect | void): number {
+  const box = thing || { top: 0, bottom: window.innerHeight };
+  const [top, bottom] = [Math.max(box.top, 0), Math.min(box.bottom, window.innerHeight)];
+  return top <= bottom ? (top + bottom) / 2 : window.innerHeight / 2;
+}
+/** Where the pointer or the finger presses at this moment */
+const pressed = (): number | undefined => (window.event instanceof MouseEvent && window.event.detail ? window.event.clientY : undefined);
+
+/** Shows the page in another size. What is at the height `y` on the screen stays there */
+function resize(page: HTMLElement, y: number, change: () => void) {
   const before = page.getBoundingClientRect();
   if (!before.height) return change();
-  const middle = thing ? Math.min(Math.max(thing.top + thing.height / 2, 0), window.innerHeight) : window.innerHeight / 2;
-  const part = (middle - before.top) / before.height;
+  const part = (y - before.top) / before.height;
   change();
-  const { top, height } = page.getBoundingClientRect();
-  window.scrollBy(0, top + part * height - middle);
+  const now = page.getBoundingClientRect();
+  window.scrollBy(0, now.top + part * now.height - y);
   // what lies over the page finds its place again
   const settled = () => window.dispatchEvent(new Event('resize'));
   if (isCalm()) return settled();
@@ -45,8 +53,21 @@ function resize(page: HTMLElement, thing: DOMRect | void, change: () => void) {
   };
 }
 
+/** Moves the page, if it must, so that something is seen: between the site's bar and a drawer from below, or anywhere in
+ *  the window beside it. All of it, if there is room, or a good part */
+export function reveal(box: DOMRect | void, drawer: Element | null, atOnce = isCalm()) {
+  if (!box || !box.height) return;
+  const isBeside = !!drawer && is(WIDE);
+  const from = isBeside ? 0 : document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0;
+  const to = drawer && !isBeside ? drawer.getBoundingClientRect().top : window.innerHeight;
+  const seen = Math.min(box.bottom, to) - Math.max(box.top, from);
+  const room = to - from;
+  if (seen >= Math.min(box.height, isBeside || box.height > room ? room * 0.4 : room)) return;
+  window.scrollBy({ top: box.top - from - Math.max(0, room - box.height) / 2, behavior: atOnce ? 'instant' : 'smooth' });
+}
+
 /** While a drawer is open. `thing`: what it is about, on the page */
-export function useBeside(drawer: RefObject<HTMLElement>, thing: () => DOMRect | void): boolean {
+export function useBeside(drawer: RefObject<HTMLElement>, thing: () => DOMRect | void) {
   const isBeside = useMedia(WIDE);
   const now = useRef(thing);
   now.current = thing;
@@ -60,7 +81,11 @@ export function useBeside(drawer: RefObject<HTMLElement>, thing: () => DOMRect |
       const scale = (window.innerWidth - side) / width;
       Object.assign(page.style, { width: `${width}px`, transform: `scale(${scale})`, marginBottom: `${page.offsetHeight * (scale - 1)}px` });
     };
-    resize(page, now.current(), () => {
+    // what was pressed stays where it is under the pointer, now and when the drawer closes
+    const start = pressed() ?? heightOf(now.current());
+    const { top, height } = page.getBoundingClientRect();
+    const part = (start - top) / height;
+    resize(page, start, () => {
       root.classList.add('cms-beside');
       lay();
     });
@@ -70,7 +95,9 @@ export function useBeside(drawer: RefObject<HTMLElement>, thing: () => DOMRect |
     return () => {
       eye.disconnect();
       window.removeEventListener('resize', lay);
-      resize(page, undefined, () => {
+      const { top, height } = page.getBoundingClientRect();
+      const y = top + part * height;
+      resize(page, y > 0 && y < window.innerHeight ? y : heightOf(now.current()), () => {
         root.classList.remove('cms-beside');
         Object.assign(page.style, { width: '', transform: '', marginBottom: '' });
       });

@@ -56,6 +56,7 @@ type Props = {
   phone: boolean;
   onPhone: (phone: boolean) => void;
   onVersions: () => void;
+  isLooking: boolean;
   /** Look and settings of the whole page */
   onSettings?: () => void;
   /** Answers whether it was published. `isWithOthers`: what is to be said about that is said for all of them */
@@ -63,7 +64,7 @@ type Props = {
   canPublish: boolean;
   isBusy: boolean;
 };
-export default function PageBar({ name, state, undo, redo, canUndo, canRedo, phone, onPhone, onVersions, onSettings, onPublish, canPublish, isBusy }: Props) {
+export default function PageBar({ name, state, undo, redo, canUndo, canRedo, phone, onPhone, onVersions, isLooking, onSettings, onPublish, canPublish, isBusy }: Props) {
   const { slots, closeMenus, others } = useCms();
   const more = others.list.length;
   const isOff = isBusy || !(canPublish || more);
@@ -72,10 +73,10 @@ export default function PageBar({ name, state, undo, redo, canUndo, canRedo, pho
   const tools: Record<string, Tool> = {
     undo: { name: 'Undo', icon: <UndoIcon />, on: undo, off: !canUndo },
     redo: { name: 'Redo', icon: <RedoIcon />, on: redo, off: !canRedo },
-    versions: { name: 'Earlier versions', more: 'Bring one back, or see what changed', icon: <ClockIcon />, on: onVersions },
+    versions: { name: 'Earlier versions', more: 'See the page as it was, and bring it back', icon: <ClockIcon />, on: onVersions, pressed: isLooking },
     desktop: { name: isTablet ? 'As on this screen' : 'As on a computer', icon: isTablet ? <TabletIcon /> : <DesktopIcon />, on: () => onPhone(false), pressed: !phone },
     phone: { name: 'As on a phone', icon: <PhoneIcon />, on: () => onPhone(true), pressed: phone },
-    settings: { name: 'This page', more: 'Its look, photo and settings', icon: <GearIcon />, on: onSettings || (() => undefined) },
+    settings: { name: 'This page', more: 'Its look, photo and settings', icon: <GearIcon />, on: onSettings || (() => undefined), off: isBusy },
   };
   const status = (
     <span className={`cms-status${state.isChanged ? ' cms-status--changed' : ''}`} data-tip={state.more} role="status">

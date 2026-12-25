@@ -99,6 +99,8 @@ const isProgram = (ending) => `leads to a program (${ending})`;
 const SITE_FILE = /^[/]?assets[/][A-Za-z0-9._~!$&+,=@%/-]+$/;
 const HEK_FILE = /^images[/][A-Za-z0-9._~+,@%/-]+$/;
 const BAD_FILE_NAME = 'has a space, bracket or quote in its file name';
+// What a link without a scheme can lead to: a page of the site, a place on one, or a file
+const SITE_LINK = /^([/]|#[^/]+|[/]?([\w-]+[/])*[\w-]+[.]html([?][^#]*)?(#.*)?|[/]?(assets|images)[/].+)$/i;
 
 const RULES = {
   link: { schemes: ['https', 'mailto', 'tel'] },
@@ -158,7 +160,8 @@ export function urlProblem(value, kind) {
     if (!/^[A-Za-z0-9\-._~!$&'()*+,;=@%/?# ]+$/.test(value)) return 'has characters that a link cannot have';
     // to a browser, what follows "//" can be another site
     if (value.split(/[?#]/)[0].includes('//')) return 'must not contain "//"';
-    return programIn(value) ? isProgram(programIn(value)) : null;
+    if (programIn(value)) return isProgram(programIn(value));
+    return SITE_LINK.test(value) ? null : 'leads to no page of this website';
   }
   if (kind === 'hekimage') {
     if (value.includes('..')) return 'must not contain ".."'; // the page frame (cms/hek/frame.js) refuses these too

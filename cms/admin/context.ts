@@ -4,7 +4,8 @@ import type { Backend, SiteId } from '../backend/types';
 import type { Ask } from './Dialog';
 import type { Steps } from './steps';
 import type { Other } from './Unpublished';
-import type { BaselineEntry, MediaEntry } from './util';
+import type { Row } from './Pages';
+import type { MediaEntry } from './util';
 
 /** The window that shows the site (Stage.tsx) */
 export type Stage = {
@@ -27,7 +28,7 @@ export type CmsContextValue = {
   /** Before anything is published: asks the person to sign in again if their sign-in is too old for it. False if they did not. */
   confirm: () => Promise<boolean>;
   ask: Ask;
-  index: BaselineEntry[]; // every page and story
+  index: Row[]; // every page and story, each with its record
   /** What can be undone on a page of this site: it stays for as long as the editor is open */
   stepsOf: (id: string) => Steps;
   media: MediaEntry[]; // pictures already on the website

@@ -39,6 +39,28 @@ export function sectionsOf(page: PMNode): Section[] {
 }
 export const sectionAt = (sections: Section[], pos: number): Section => [...sections].reverse().find((s) => s.from <= pos) || sections[0];
 
+/** What tells the sections of a page apart: their first words */
+export const wordsOf = (page: PMNode): string[] => {
+  const { doc } = flatten(page);
+  return sectionsOf(page).map(({ from, to }) => doc.textBetween(from, to, ' ').slice(0, 200));
+};
+/** Which section a section is after an undo, if it is still there: `before` and `after` are the words of them all */
+export function sameIn(before: string[], after: string[], index: number): number | undefined {
+  const isIt = (words: string) => words === before[index];
+  if (before.length === after.length && (isIt(after[index]) || !after.some(isIt))) return index;
+  if (before.filter(isIt).length === 1 && after.filter(isIt).length === 1) return after.findIndex(isIt);
+  // the ones above it are the same as before, or the ones below it
+  const most = Math.min(before.length, after.length);
+  const same = (from: number, by: 1 | -1, limit: number) => {
+    let n = 0;
+    while (n < limit && before.at(from + by * n) === after.at(from + by * n)) n++;
+    return n;
+  };
+  const above = same(0, 1, most);
+  if (index < above) return index;
+  return before.length - index <= same(-1, -1, most - above) ? index + after.length - before.length : undefined;
+}
+
 /**
  * After a change, sections still begin at these places: a heading that would not begin one by itself has an empty
  * look for it. At the top of the text an empty look says nothing, and goes.

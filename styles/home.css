@@ -136,6 +136,7 @@
    What is white in it so becomes the paper. For that no element around it may be a layer of its own */
 .programme--first .programme-photo:not(:empty) { background: none; mix-blend-mode: multiply; -webkit-mask: var(--fade); mask: var(--fade); }
 .on-dark .programme--first .programme-photo { mix-blend-mode: normal; }
+@media (forced-colors: active) { .programme--first .programme-photo:not(:empty) { mix-blend-mode: normal; } }
 
 /* ---------- FIGURES ---------- */
 .home-figures > .container { display: grid; }

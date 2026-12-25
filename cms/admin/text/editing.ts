@@ -14,10 +14,30 @@ import { dropPoint, ReplaceStep, Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { isInk } from '../../../lib/photo.mjs';
 import { arrange, flatten, fromFile, isPiece, moved, plainly, settle, toPage, toPlain, undress, type Dress, type Page } from './arrange';
+import { reveal } from './beside';
 import { photoSizes, type PageInfo } from './drawing';
 import { add } from './blocks';
 import { blockOf, isUnfinished, placeOf, pointOut } from './nodes';
-import { sectionAt, sectionsOf } from './sections';
+import { readied } from './pasting';
+import { sectionAt, sectionsOf, type Section } from './sections';
+
+/** Enter at the end of a quotation goes on below it, and after a heading in the line that waits there to be written */
+function goOn({ state, view }: Editor): boolean {
+  const { $from, empty } = state.selection;
+  if (!empty || $from.depth < 1 || $from.parentOffset < $from.parent.content.size) return false;
+  const [around, i] = [$from.node(-1), $from.index(-1)];
+  const next = around.maybeChild(i + 1);
+  const { tr } = state;
+  if (around.type.name === 'blockquote' && !next) {
+    const at = $from.after(-1);
+    tr.insert(at, state.schema.nodes.paragraph.create());
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)));
+    return true;
+  }
+  if ($from.parent.type.name !== 'heading' || !next?.isTextblock || !isUnfinished(next)) return false;
+  view.dispatch(tr.setSelection(TextSelection.create(tr.doc, $from.after() + 1, $from.after() + 1 + next.content.size)));
+  return true;
+}
 
 const PAUSE = 700; // milliseconds without a key before the page is set out again
 /** On a transaction: it is an action of its own, which one press of undo takes back */
@@ -101,6 +121,8 @@ export class PageEditing {
   onTools: (key: string) => void = () => undefined;
   /** A link is asked for with Ctrl+K */
   onLink: () => void = () => undefined;
+  /** Something is to be said in a few words */
+  onNote: (words: string) => void = () => undefined;
   private isMarked = false;
   private timer = 0;
 
@@ -228,6 +250,19 @@ export class PageEditing {
     return done;
   }
 
+  /** Brings what was just added into sight, once the drawer is gone and a photo is there: a whole section, or the thing with the cursor in it or on it */
+  seeAdded(isSection = false) {
+    requestAnimationFrame(() => {
+      const { view, state } = this.editor;
+      const { selection } = state;
+      const thing = (isSection ? this.elementHere() : view.nodeDOM(selection instanceof NodeSelection ? selection.from : selection.$from.before())) as Element;
+      const photo = thing?.querySelector('img');
+      const see = () => reveal(thing.getBoundingClientRect(), document.querySelector('.cms-drawer'));
+      if (photo && !photo.complete) photo.addEventListener('load', see, { once: true });
+      else if (thing) see();
+    });
+  }
+
   /** The words that a link is for are seen to be marked while the cursor is in the box for it: those selected, or else the link or the word around the cursor */
   mark(on: boolean) {
     const { state, commands, view } = this.editor;
@@ -238,12 +273,14 @@ export class PageEditing {
     view.dispatch(view.state.tr);
   }
 
-  /** The part of the page that a place in the plain document is in; or else the one with the cursor in it */
+  /** The part of the page that a place in the plain document is in */
   partOf(at: number): Element {
     const { view, state } = this.editor;
     return view.nodeDOM(sectionAt(sectionsOf(state.doc), at).page) as Element;
   }
-  elementHere = (): Element => this.partOf(this.plain().selection.from);
+  /** The section with the cursor in it, and its element */
+  sectionHere = (): Section => sectionAt(sectionsOf(this.editor.state.doc), this.plain().selection.from);
+  elementHere = (): Element => this.editor.view.nodeDOM(this.sectionHere().page) as Element;
   /** The element of the block at a place in the plain document */
   elementOf(at: number): Element | null {
     const { view, state } = this.editor;
@@ -295,6 +332,7 @@ export class PageEditing {
     if (event.keyCode === 229) return acrossLines(selection) && this.run((e) => e.commands.deleteSelection()) && false;
     const back = event.key === 'Backspace';
     if (event.key === 'Enter' && isBlock(selection)) return this.run((editor) => add(editor, editor.schema.nodes.paragraph.create()));
+    if (event.key === 'Enter' && !event.shiftKey && this.run((editor) => goOn(editor))) return true;
     if (event.key === 'Tab') return this.run((editor) => this.keys(editor, editor.view, event)) || (!event.shiftKey && (this.onTools(event.key), true));
     if (!back && event.key !== 'Delete') return this.run((editor) => this.keys(editor, editor.view, event));
     const { $from, empty } = selection;
@@ -387,6 +425,11 @@ export class PageEditing {
             handleDrop: (_, event, slice, moving) => text.onDrop(event as DragEvent, slice, moving),
             // what is copied is the text itself, without what the site puts around it
             transformCopied: (slice, view) => (slice.eq(view.state.selection.content()) ? text.plain().selection.content() : new Slice(undress(slice.content), slice.openStart, slice.openEnd)),
+            transformPastedHTML(html) {
+              const { html: ready, isLess } = readied(html);
+              if (isLess) text.onNote('Pictures left out. Add your own copies.');
+              return ready;
+            },
             transformPasted: (slice) => new Slice(plainly(slice.content), slice.openStart, slice.openEnd),
             clipboardTextSerializer: (slice) => slice.content.textBetween(0, slice.content.size, LF + LF, (leaf) => (leaf.type.name === 'hardBreak' ? LF : '')),
           },

@@ -5,7 +5,10 @@ export const textCss = `
 .cms-text { outline:none; }
 /* (in place of what ProseMirror asks for: lines break where they do on the site, and letters join as there) */
 .ProseMirror.cms-text { white-space:pre-wrap; font-variant-ligatures:inherit; font-feature-settings:inherit; }
-.cms-text .ProseMirror-selectednode { outline:3px solid #d89b2b; outline-offset:3px; }
+.cms-text.ProseMirror-focused .ProseMirror-selectednode { outline:3px solid #d89b2b; outline-offset:3px; }
+html.cms-frame .part[data-cms-sel] { outline-offset:-3px; }
+/* (what the bin is about to take) */
+html.cms-frame:has(.cms-drawer [aria-label="Delete"]:is(:hover, :focus-visible)) [data-cms-sel] { outline-color:var(--c-warn) !important; }
 .cms-text .selectedCell { background:rgba(216,155,43,.18); }
 .cms-text .opening-art, .cms-text img, html:has(.cms-text) .page-hero { cursor:pointer; }
 /* what ProseMirror puts beside a photo that stands among words. On the site a photo is a line of its own */
@@ -27,11 +30,14 @@ blockquote > cms-line:not(:only-child) { display:block; }
 /* a line in bold that the site sets as a small heading, no bolder than others */
 .cms-label strong { font-weight:inherit; }
 .cms-outside { display:flex; align-items:center; justify-content:center; width:100%; min-height:90px; padding:16px; background:#eef0ea; color:#5d6a63; font:14px/1.4 Inter,system-ui,sans-serif; text-align:center; }
+/* the form of another site, as high as it is there: the names of its boxes, and the boxes */
+.cms-form { max-width:50rem; height:1560px; margin-inline:auto; padding:40px 32px 48px; border-radius:12px; background:linear-gradient(#e2dac6 10px, transparent 0) content-box 0 0 / 130px 92px repeat-y, linear-gradient(transparent 20px, #f4efe4 0 62px, transparent 0) content-box 0 0 / 100% 92px, #fff; }
+
 /* in an earlier version, what is another than in the one before it. (A border's picture takes no room and lies under the words) */
 [data-cms-changed] { border-image:linear-gradient(90deg, #d89b2b 0 3px, rgba(216,155,43,.16) 3px) fill 0 / 0 / 6px 14px; }
 :is(.part, .page-hero, .hero, .home)[data-cms-changed] { border-image-outset:0; }
 /* still to be written, or to be chosen */
-.cms-unfinished, cms-line.cms-unfinished > * { opacity:.6; }
+.cms-unfinished:not(.media-row), cms-line.cms-unfinished > *, .cms-unfinished > .media-row-media { opacity:.6; }
 
 /* the bar for text lies over the site's own bar, so that it covers none of the page */
 .cms-toolbar { --high:calc(var(--c-tap) + 10px); position:fixed; top:max(4px, calc((var(--cms-top, 64px) - var(--high)) / 2)); left:6px; z-index:2147482000; display:flex; gap:2px; align-items:center; height:var(--high); padding:4px; background:#fff; border:1px solid var(--c-line); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.18); font:14px/1 Inter,system-ui,sans-serif; color:var(--c-ink); }
@@ -49,6 +55,15 @@ blockquote > cms-line:not(:only-child) { display:block; }
 .cms-linkbox { position:absolute; z-index:2147482000; display:flex; align-items:flex-start; gap:8px; width:min(380px, calc(100vw - 12px)); padding:10px; border:1px solid var(--c-line); border-radius:10px; background:#fff; box-shadow:0 8px 28px rgba(0,0,0,.2); color:var(--c-ink); font:14px/1.4 Inter,system-ui,sans-serif; }
 .cms-linkbox .cms-link-field { flex:1; }
 .cms-marked { background:rgba(216,155,43,.3); }
+
+/* an entry without words */
+[data-cms-pale] { opacity:.5; }
+
+/* what is said for a few seconds. What was just taken out can be had back from there */
+.cms-note { position:fixed; bottom:20px; left:50%; z-index:2147482400; display:flex; align-items:center; height:calc(var(--c-tap) + 6px); padding:0 18px; border-radius:999px; background:var(--c-ink); color:#fff; font:14px/1 Inter,system-ui,sans-serif; white-space:nowrap; transform:translateX(-50%); }
+.cms-note button { height:100%; margin-right:-18px; padding:0 18px 0 14px; border:0; border-radius:999px; background:none; color:#f3c768; font-weight:600; }
+/* (a second press on the bin would hit the page that comes in its place) */
+.cms-moving .cms-page { pointer-events:none; }
 
 /* the cogs, and the "+" between sections: over the page, or in an entry of the menu where they are smaller */
 html.cms-frame .cms-gear { position:absolute; display:flex; align-items:center; justify-content:center; width:var(--c-tap); height:var(--c-tap); padding:0; border:1px solid var(--c-line); border-radius:50%; background:#fff; color:var(--c-ink); box-shadow:0 2px 8px rgba(0,0,0,.22); }
@@ -83,6 +98,7 @@ body:has(> .cms-drawer) { padding-bottom:var(--drawer); }
   html.cms-frame { --side:clamp(320px, 26vw, 340px); }
   body:has(> .cms-drawer) { padding-bottom:0; }
   .cms-drawer { inset:0 0 0 auto; width:var(--side); height:auto; animation-name:cms-enter; }
+  html.cms-beside #__next { display:flow-root; } /* (or the room that the smaller page leaves below it would stay empty) */
   html.cms-beside { scrollbar-width:none; }
   html.cms-beside::-webkit-scrollbar { display:none; }
   html.cms-beside .site-header { position:relative; }
@@ -99,24 +115,27 @@ body:has(> .cms-drawer) { padding-bottom:var(--drawer); }
 .cms-drawer h2:first-child { padding-left:8px; }
 .cms-drawer h3 { font-size:13px; }
 .cms-drawer-actions { display:flex; gap:2px; }
+.cms-sideways { display:inline-flex; transform:rotate(-90deg); }
 .cms-drawer-body { position:relative; flex:1; min-height:0; padding:12px 16px 20px; overflow:hidden auto; overscroll-behavior:contain; scrollbar-width:thin; }
 .cms-part + .cms-part { margin-top:18px; }
 .cms-part-head { display:flex; align-items:center; gap:6px; min-height:24px; margin-bottom:6px; }
 .cms-more { min-height:var(--c-tap); margin:-6px 0 -6px auto; padding:0 0 0 14px; border:0; background:none; color:var(--c-accent); font-size:13px; font-weight:600; }
 .cms-more:hover { text-decoration:underline; }
 .cms-tiles + .cms-field { margin-top:12px; }
+/* what is said about a photo stands over it, however wide the drawer is */
+.cms-photo:has(> .cms-point) { width:fit-content; max-width:100%; }
+.cms-icon--word { width:auto; margin-right:4px; padding:0 8px; font-size:13px; font-weight:600; }
 .cms-drawer-body > .cms-input { margin-bottom:12px; }
 .cms-drawer-body > .cms-btn { margin:18px 0 0 -12px; }
 
-/* pictures to choose from. A few: in the drawer from below they are one row to push along, in the one at the side they stand beside each other */
-.cms-tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:8px; }
+/* pictures to choose from: as many in a row as there is room for, and those with much to see are larger */
+.cms-tiles { --least:max(80px, 13vw); display:grid; grid-template-columns:repeat(auto-fill, minmax(var(--least), 1fr)); gap:8px; }
+.cms-tiles:is(.cms-tiles--art, .cms-tiles--drawing, .cms-tiles--ending, .cms-tiles--header, .cms-tiles--photo) { --least:max(104px, 15vw); }
+.cms-tiles:is(.cms-tiles--heading, .cms-tiles--headings) { --least:52px; }
 .cms-tiles h3 { grid-column:1 / -1; margin-top:12px; }
 .cms-tiles h3:first-child { margin-top:0; }
-.cms-part > .cms-tiles { display:flex; margin:0 -16px; padding:3px 16px; overflow:auto hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
-.cms-part > .cms-tiles .cms-tile { flex:0 0 116px; }
-.cms-part > .cms-tiles:is(.cms-tiles--heading, .cms-tiles--headings) .cms-tile { flex-basis:56px; }
 @media ${WIDE} {
-  .cms-tiles, .cms-part > .cms-tiles { display:grid; grid-template-columns:repeat(var(--row, 3), minmax(0, 1fr)); margin:0; padding:0; overflow:visible; }
+  .cms-tiles { grid-template-columns:repeat(var(--row, 3), minmax(0, 1fr)); }
   .cms-tiles:is(.cms-tiles--art, .cms-tiles--drawing, .cms-tiles--ending, .cms-tiles--header, .cms-tiles--photo, .cms-tiles--section, .cms-tiles--words) { --row:2; }
   .cms-tiles:is(.cms-tiles--heading, .cms-tiles--headings) { --row:6; gap:6px; }
 }

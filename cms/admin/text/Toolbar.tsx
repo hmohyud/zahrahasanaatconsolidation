@@ -48,7 +48,7 @@ function LinkBox({ text, onClose }: { text: PageEditing; onClose: () => void }) 
     <div ref={box} className="cms-linkbox" data-cms-ui="" role="dialog" aria-label="Link" onKeyDown={(e) => e.key === 'Enter' && isRight && (e.preventDefault(), set(href))}>
       {/* (the arrow to the page is only for a link that is there) */}
       <Forms.Provider value={{ ...forms, way: href === current ? forms.way : undefined }}>
-        <LinkInput id="cms-link" value={href} onChange={(to = '') => setHref(to)} onPage={set} />
+        <LinkInput id="cms-link" value={href} onChange={(to = '') => setHref(to)} onTyping={setHref} onPage={set} />
       </Forms.Provider>
       {href !== current && (
         <button type="button" className="cms-btn cms-btn--primary" disabled={!isRight} onClick={() => set(href)}>
@@ -108,6 +108,7 @@ export default function Toolbar({ text, bar, onOpen }: { text: PageEditing; bar:
     if (!paths.length) return;
     const { image, gallery, paragraph } = editor.schema.nodes;
     text.act((plain) => add(plain, paths.length > 1 ? gallery.create({ images: paths.map((url) => ({ url, alt: '' })) }) : paragraph.create(null, image.create({ src: paths[0] }))));
+    text.seeAdded();
   };
   const level = [2, 3, 4].find((l) => editor.isActive('heading', { level: l }));
   const around = isNarrow && BLOCKS.find(([name]) => editor.isActive(name));

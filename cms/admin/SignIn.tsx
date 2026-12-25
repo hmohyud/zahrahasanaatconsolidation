@@ -1,8 +1,10 @@
 /** Everything about signing in: the way into the editor, the code from the person's phone, and doing it again before something important */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Backend } from '../backend/types';
 import { Dialog, Face, saying, Wrong, type Said } from './Dialog';
-import { Why } from './Tip';
+import { CopyIcon } from './icons';
+import { FINGER, is } from './text/beside';
+import { tip, Why } from './Tip';
 import { editorOrigin } from './util';
 
 /** The person closed the sign-in window themselves: nothing went wrong, so there is nothing to say. */
@@ -33,18 +35,29 @@ export const Gate = ({ title, why, children }: { title: string; why?: string; ch
 const CODE = 'The six digits in the authenticator app on your phone. Lost the phone? Ask an owner of the website.';
 function CodeForm({ busy, onSubmit }: { busy: boolean; onSubmit: (code: string) => void }) {
   const [code, setCode] = useState('');
+  const box = useRef<HTMLInputElement>(null);
+  // the sixth digit sends it; one that was not right is marked, and the next takes its place
+  const take = (typed: string) => {
+    const digits = typed.replace(/[^0-9]/g, '').slice(0, 6);
+    setCode(digits);
+    if (digits.length === 6 && digits !== code && !busy) onSubmit(digits);
+  };
+  useEffect(() => {
+    if (!busy && code.length === 6) box.current?.select?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy]);
   return (
-    <form className="cms-row" onSubmit={(e) => (e.preventDefault(), code.length === 6 && onSubmit(code))}>
+    <form className="cms-row" onSubmit={(e) => (e.preventDefault(), code.length === 6 && !busy && onSubmit(code))}>
       <input
+        ref={box}
         className="cms-input cms-code"
         inputMode="numeric"
         autoComplete="one-time-code"
-        maxLength={6}
         autoFocus
         aria-label="Six-digit code"
         placeholder="000000"
         value={code}
-        onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))}
+        onChange={(e) => take(e.target.value)}
       />
       <button type="submit" className="cms-btn cms-btn--primary cms-btn--big" disabled={busy || code.length !== 6}>
         {busy ? 'Checking…' : 'Continue'}
@@ -144,9 +157,27 @@ export function ConfirmSignIn({ backend, how, what, email, onDone }: Confirming 
   );
 }
 
-/** First visit: links an authenticator app to this account. */
+/** The letters that stand for the picture, to be typed or put into the app by hand */
+function Key({ letters }: { letters: string }) {
+  const [isCopied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(letters).then(() => setCopied(true), () => undefined);
+  return (
+    <p className="cms-key">
+      <code>{letters}</code>
+      <button type="button" className="cms-icon" {...tip(isCopied ? 'Copied' : 'Copy')} onClick={copy}>
+        <CopyIcon />
+      </button>
+    </p>
+  );
+}
+
+/**
+ * First visit: links an authenticator app to this account. The app that is on this very device cannot scan its own
+ * screen: there a link opens it with the account filled in. (It says what the picture says, and goes nowhere but to the app.)
+ */
 export function Enrol({ backend, onDone }: { backend: Backend; onDone: () => void }) {
-  const [setup, setSetup] = useState<{ key: string; qr: string } | null>(null);
+  const [setup, setSetup] = useState<{ key: string; qr: string; uri: string } | null>(null);
+  const [isTouch] = useState(() => is(FINGER));
   const { busy, problem, attempt } = useSteps();
   useEffect(() => {
     let cancelled = false;
@@ -154,7 +185,7 @@ export function Enrol({ backend, onDone }: { backend: Backend; onDone: () => voi
       const { uri, key } = await backend.startEnrolment();
       const QRCode = (await import('qrcode')).default;
       const qr = await QRCode.toDataURL(uri, { margin: 1, width: 360 });
-      if (!cancelled) setSetup({ key, qr });
+      if (!cancelled) setSetup({ key, qr, uri });
     });
     return () => {
       cancelled = true;
@@ -165,14 +196,30 @@ export function Enrol({ backend, onDone }: { backend: Backend; onDone: () => voi
     <Gate title="Set up two-step sign-in" why="A code from your phone is a second proof that it is you. This is set up once.">
       <ol className="cms-steps">
         <li>
-          Open an authenticator app <Why>It is on your phone, or can be: Google Authenticator, Microsoft Authenticator and Authy all work.</Why>
+          {isTouch ? 'Have an authenticator app' : 'Open an authenticator app'}{' '}
+          <Why>{`${isTouch ? 'An iPhone or iPad has one already: Passwords.' : 'It is on your phone, or can be.'} Google Authenticator, Microsoft Authenticator and Authy all work.`}</Why>
         </li>
         <li>
-          Scan this <Why>In the app, add an account and point the camera here. If it cannot be scanned, type the letters below into the app.</Why>
+          {isTouch ? (
+            <>
+              {setup && (
+                <a className="cms-btn cms-btn--primary cms-btn--big" href={setup.uri}>
+                  Add it on this device
+                </a>
+              )}{' '}
+              <Why>The app opens with everything filled in. If none does, copy the letters below into it. If it is on another phone, scan the picture with that one.</Why>
+            </>
+          ) : (
+            <>
+              Scan this <Why>In the app, add an account and point the camera here. If it cannot be scanned, type the letters below into the app.</Why>
+            </>
+          )}
           {setup ? (
             <>
-              <img src={setup.qr} alt="QR code for your authenticator app" />
-              <code>{setup.key}</code>
+              <a className="cms-scan" href={setup.uri}>
+                <img src={setup.qr} alt="QR code for your authenticator app" />
+              </a>
+              <Key letters={setup.key} />
             </>
           ) : (
             !problem && <p className="cms-hint">Loading…</p>

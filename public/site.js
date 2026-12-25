@@ -51,9 +51,15 @@
     document.querySelectorAll('#mainNav .expanded').forEach(function (li) { if (li !== but) setOpen(li, false); });
   }
 
+  var watcher; // while the menu covers the page, the Back button of an Android phone closes it, instead of leaving the page
   function showMenu(open) {
     if (html.classList.contains('nav-open') === open) return;
     html.classList.toggle('nav-open', open);
+    if (watcher) { watcher.destroy(); watcher = null; }
+    if (open && window.CloseWatcher) {
+      watcher = new CloseWatcher();
+      watcher.onclose = function () { watcher = null; showMenu(false); };
+    }
     var toggle = document.getElementById('navToggle');
     toggle.setAttribute('aria-expanded', open);
     toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
@@ -218,6 +224,13 @@
         cover.replaceWith(place);
         player.focus();
         if (!youtube) start(player);
+      }
+      // one without a title is called after the heading it stands under
+      if (cover.getAttribute('aria-label') === 'Play video') {
+        var part = cover.closest('.part');
+        var heading = part && part.querySelector('h2, h3');
+        if (!heading || heading.textContent.length > 80) heading = document.querySelector('h1');
+        if (heading) cover.setAttribute('aria-label', 'Play video: ' + heading.textContent.trim());
       }
       cover.setAttribute('role', 'button');
       cover.addEventListener('click', play);
@@ -400,47 +413,41 @@
 
   /* ---------- the stories page: one theme at a time ----------
      The theme is kept in the address (stories.html#theme=Medical), so that going back from a story
-     returns to it. The first story shown is the large one. */
-  var themes = document.getElementById('storyThemes');
-  if (themes) {
-    var themeButtons = [].slice.call(themes.querySelectorAll('.theme'));
-    var storyCards = [].slice.call(document.querySelectorAll('#storyList .story-card'));
-    var chosen = themeButtons[0];
-    // says how many stories are left
-    var shownNote = document.createElement('p');
-    shownNote.className = 'sr-only';
-    shownNote.setAttribute('role', 'status');
-    document.body.appendChild(shownNote);
-    var showTheme = function (button) {
-      var theme = button.getAttribute('data-theme');
-      var shown = storyCards.filter(function (card) {
-        card.hidden = theme !== 'all' && card.getAttribute('data-themes').split('|').indexOf(theme) < 0;
-        card.classList.remove('story-card--lead');
-        return !card.hidden;
-      });
-      if (shown[0]) shown[0].classList.add('story-card--lead');
-      themeButtons.forEach(function (b) { b.setAttribute('aria-pressed', b === button); });
-      document.getElementById('storiesEmpty').hidden = shown.length > 0;
-      chosen = button;
-      return shown.length;
-    };
-    themeButtons.forEach(function (button) {
-      button.addEventListener('click', function () {
-        var theme = button.getAttribute('data-theme');
-        var count = showTheme(button);
-        shownNote.textContent = button.firstElementChild.textContent + ': ' + count + (count === 1 ? ' story' : ' stories');
-        history.replaceState(history.state, '', theme === 'all' ? location.pathname : '#theme=' + encodeURIComponent(theme));
-      });
+     returns to it. The first story shown is the large one. Like the menu it looks for its page each time. */
+  function themeButtons() { return [].slice.call(document.querySelectorAll('#storyThemes .theme')); }
+  function showTheme(button) {
+    var theme = button.getAttribute('data-theme');
+    var shown = [].slice.call(document.querySelectorAll('#storyList .story-card')).filter(function (card) {
+      card.hidden = theme !== 'all' && card.getAttribute('data-themes').split('|').indexOf(theme) < 0;
+      card.classList.remove('story-card--lead');
+      return !card.hidden;
     });
-    var fromAddress = function () {
-      var theme = 'all';
-      try { theme = decodeURIComponent((/^#theme=(.+)$/.exec(location.hash) || [])[1] || 'all'); } catch (e) { /* a broken address shows everything */ }
-      var button = themeButtons.filter(function (b) { return b.getAttribute('data-theme') === theme; })[0];
-      if (button && button !== chosen) showTheme(button);
-    };
-    fromAddress();
-    window.addEventListener('hashchange', fromAddress);
+    if (shown[0]) shown[0].classList.add('story-card--lead');
+    themeButtons().forEach(function (b) { b.setAttribute('aria-pressed', b === button); });
+    document.getElementById('storiesEmpty').hidden = shown.length > 0;
+    return shown.length;
   }
+  function themeFromAddress() {
+    var theme = 'all';
+    try { theme = decodeURIComponent((/^#theme=(.+)$/.exec(location.hash) || [])[1] || 'all'); } catch (e) { /* a broken address shows everything */ }
+    var button = themeButtons().filter(function (b) { return b.getAttribute('data-theme') === theme; })[0];
+    if (button && button.getAttribute('aria-pressed') !== 'true') showTheme(button);
+  }
+  // says how many stories are left
+  var shownNote = document.createElement('p');
+  shownNote.className = 'sr-only';
+  shownNote.setAttribute('role', 'status');
+  if (themeButtons().length) document.body.appendChild(shownNote);
+  document.addEventListener('click', function (e) {
+    var button = e.target.closest('#storyThemes .theme');
+    if (!button) return;
+    var theme = button.getAttribute('data-theme');
+    var count = showTheme(button);
+    shownNote.textContent = button.firstElementChild.textContent + ': ' + count + (count === 1 ? ' story' : ' stories');
+    history.replaceState(history.state, '', theme === 'all' ? location.pathname : '#theme=' + encodeURIComponent(theme));
+  });
+  themeFromAddress();
+  window.addEventListener('hashchange', themeFromAddress);
 
   /* ---------- photo viewer ----------
      Opens a photo large. The arrows, the arrow keys or a swipe go through the page's other photos;
@@ -454,7 +461,7 @@
     viewer.setAttribute('aria-label', 'Photo');
     viewer.innerHTML =
       '<figure><img alt=""><figcaption aria-live="polite"></figcaption></figure>' +
-      '<button class="lightbox-close" aria-label="Close photo">' + icon('M5 5l14 14M19 5L5 19') + '</button>' +
+      '<button class="lightbox-close" aria-label="Close photo" autofocus>' + icon('M5 5l14 14M19 5L5 19') + '</button>' +
       (photos.length > 1
         ? '<button class="lightbox-prev" aria-label="Previous photo">' + icon('M15 4l-8 8 8 8') + '</button>' +
           '<button class="lightbox-next" aria-label="Next photo">' + icon('M9 4l8 8-8 8') + '</button>' +
@@ -505,6 +512,7 @@
       img.classList.add('zoomable');
       img.tabIndex = img.closest('[data-moves=carousel]') ? -1 : 0; // the row they stand in has the focus for all of them
       img.setAttribute('role', 'button');
+      img.setAttribute('aria-haspopup', 'dialog');
       if (!img.alt) img.setAttribute('aria-label', 'Enlarge photo');
       img.addEventListener('click', function () { openPhoto(i); });
       img.addEventListener('keydown', function (e) {

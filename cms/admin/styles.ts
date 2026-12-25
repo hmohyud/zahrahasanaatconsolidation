@@ -1,3 +1,4 @@
+import { WIDE } from './text/beside';
 import { textCss } from './text/styles';
 import { tipCss } from './Tip';
 
@@ -153,6 +154,7 @@ ${shared}
 .cms-nav-off { margin:12px 8px 6px; color:var(--c-soft); font-size:13px; }
 .cms-badge { flex:none; padding:1px 8px; border-radius:999px; background:#fff0c2; color:#6b5200; font-size:12px; font-weight:600; }
 .cms-badge--off { background:var(--c-warn-bg); color:var(--c-warn); }
+.cms-badge--ok { background:var(--c-ok-bg); color:var(--c-accent); }
 .cms-publish { position:relative; }
 .cms-unpublished { top:calc(100% + 13px); right:0; width:min(340px, calc(100vw - 72px)); padding:6px 12px 12px; }
 .cms-unpublished .cms-nav-title { margin:0; padding:0; }
@@ -192,8 +194,32 @@ ${shared}
 .cms-problems { position:absolute; top:12px; left:50%; z-index:6; display:flex; align-items:flex-start; gap:10px; width:max-content; max-width:min(560px, calc(100% - 24px)); max-height:60%; overflow:auto; padding:10px 8px 10px 16px; transform:translateX(-50%); border:1px solid #ecc8bf; border-radius:10px; background:var(--c-warn-bg); color:#6d2314; box-shadow:0 8px 28px rgba(0,0,0,.18); }
 .cms-problems > div { display:flex; flex-direction:column; gap:6px; padding:4px 0; }
 .cms-notice { position:absolute; top:12px; right:16px; z-index:5; display:flex; align-items:center; gap:8px; max-width:calc(100% - 32px); padding:10px 14px; border-radius:10px; background:var(--c-ink); color:#fff; box-shadow:0 8px 28px rgba(0,0,0,.25); }
-.cms-notice .cms-why { color:#fff; }
+/* (never on the cross of what stands at the right) */
+@media ${WIDE} { .cms-notice { top:auto; right:auto; bottom:16px; left:16px; } }
+.cms-notice :is(.cms-why, .cms-link) { color:#fff; }
 .cms-notice .cms-why:is(:hover, :focus-visible) { border-color:#fff; background:#fff; color:var(--c-ink); }
+/* the earlier versions: beside the page, which is drawn smaller (as beside its own drawer, text/beside.ts), or below it */
+.cms-versions { flex:none; z-index:4; min-height:min(200px, 42%); max-height:42%; display:flex; flex-direction:column; gap:6px; padding-bottom:12px; border-top:1px solid var(--c-line); outline:0; background:var(--c-card); box-shadow:0 0 24px rgba(0,0,0,.12); }
+.cms-versions-head { flex:none; display:flex; align-items:center; gap:7px; padding:8px 8px 2px 18px; }
+.cms-versions-head > .cms-icon { margin-left:auto; }
+.cms-versions > :is(p, .cms-hint) { margin:0 18px; }
+.cms-versions ul { min-height:0; margin:0; padding:0 8px; overflow:hidden auto; overscroll-behavior:contain; list-style:none; }
+.cms-version { display:flex; align-items:center; gap:8px; padding-right:8px; border-radius:8px; }
+.cms-version--shown { background:var(--c-ok-bg); }
+.cms-version:not(.cms-version--shown) > button.cms-version-row:hover { background:var(--c-hover); }
+.cms-version[aria-busy] { opacity:.6; }
+.cms-version-row { flex:1; min-width:0; min-height:max(var(--c-tap), 34px); padding:7px 10px; border:0; border-radius:8px; background:none; color:inherit; text-align:left; }
+.cms-version-row > strong { margin-right:6px; white-space:nowrap; }
+.cms-version-row .cms-hint { display:block; overflow:hidden; text-overflow:ellipsis; }
+.cms-version > .cms-btn { flex:none; }
+@media ${WIDE} {
+  .cms-versions { position:absolute; inset:0 0 0 auto; width:300px; max-height:none; border-top:0; border-left:1px solid var(--c-line); }
+  .cms-main:has(> .cms-versions) > :is(.cms-stage, .cms-line, .cms-foot, .cms-recovery) { margin-right:300px; }
+  @supports (scale:tan(atan2(1px, 2px))) {
+    .cms-main:has(> .cms-versions) > .cms-stage:not(.cms-stage--phone) { --part:tan(atan2(100vw - 300px, 100vw)); justify-content:flex-start; overflow:hidden; }
+    .cms-main:has(> .cms-versions) > .cms-stage:not(.cms-stage--phone) iframe { flex:none; width:100vw; height:calc(100% / var(--part)); transform:scale(var(--part)); transform-origin:0 0; }
+  }
+}
 /* a link or a picture of a Humrahe Khair page: at the foot, so that it covers none of it */
 .cms-foot { flex:none; display:flex; align-items:flex-end; gap:12px; padding:10px 14px; border-top:1px solid var(--c-line); background:var(--c-card); }
 .cms-foot > .cms-field { flex:1; margin:0; }
@@ -215,19 +241,7 @@ ${shared}
 .cms-item > :first-child { flex:1; min-width:0; }
 .cms-item .cms-hint { display:block; overflow:hidden; text-overflow:ellipsis; }
 .cms-item .cms-badge { margin-left:6px; }
-@media (max-width: 639px) {
-  .cms-version { flex-wrap:wrap; }
-  .cms-version > :first-child { flex-basis:100%; }
-  .cms-version .cms-btn--quiet { order:1; }
-}
 .cms-item--waits { margin:0 -10px; padding:8px 10px; border:0; border-radius:8px; background:#fff6d6; }
-.cms-diff { max-height:46vh; margin:6px 0 10px; overflow:auto; border:1px solid var(--c-line); border-radius:7px; background:#fbfcfa; font-size:13px; }
-.cms-diff > .cms-hint { padding:8px 10px; }
-.cms-diff-line { display:flex; gap:6px; padding:2px 10px; white-space:pre-wrap; overflow-wrap:anywhere; }
-.cms-diff-mark { flex:none; width:12px; font-weight:700; }
-.cms-diff-line--add { background:#e3f4e9; color:#14532d; }
-.cms-diff-line--del { background:#fbe9e5; color:#7c2d12; text-decoration:line-through; text-decoration-color:rgba(124,45,18,.4); }
-.cms-diff-line--gap { background:var(--c-hover); color:var(--c-soft); }
 .cms-hidden { display:flex; flex-direction:column; gap:6px; max-height:50vh; margin:0; padding-left:18px; overflow:auto; list-style:disc; overflow-wrap:anywhere; }
 .cms-log { margin:0; padding:0; list-style:none; }
 .cms-log li { display:grid; grid-template-columns:68px 1fr minmax(0, 30%); align-items:baseline; gap:0 12px; padding:7px 0; border-bottom:1px solid var(--c-line); }
@@ -236,7 +250,7 @@ ${shared}
 .cms-log-what { padding:0; border:0; background:none; color:inherit; text-align:left; }
 button.cms-log-what:hover b { text-decoration:underline; text-underline-offset:2px; }
 .cms-log-all { margin:-6px 0 0; color:var(--c-soft); font-size:13px; }
-.cms-more { align-self:center; }
+.cms-older { flex:none; align-self:center; }
 /* who did it stands below what was done */
 @media (max-width: 639px) { .cms-log li { grid-template-columns:68px 1fr; } .cms-log li > .cms-hint { grid-column:2; } }
 .cms-log .cms-log-day { display:block; padding-top:14px; font-weight:600; }
@@ -298,6 +312,8 @@ button.cms-log-what:hover b { text-decoration:underline; text-underline-offset:2
 .cms-steps { display:flex; flex-direction:column; gap:16px; margin:0; padding-left:20px; }
 .cms-steps li { padding-left:4px; list-style:decimal; }
 .cms-steps img { display:block; width:180px; height:180px; margin:10px 0; border:1px solid var(--c-line); border-radius:8px; }
+.cms-scan { display:block; width:max-content; }
+.cms-key { display:flex; align-items:center; gap:6px; margin:0; }
 .cms-steps code { padding:5px 8px; border-radius:6px; background:var(--c-hover); font:600 13px/1.5 ui-monospace,Consolas,monospace; word-break:break-all; user-select:all; }
 .cms-steps form { margin-top:10px; }
 `;

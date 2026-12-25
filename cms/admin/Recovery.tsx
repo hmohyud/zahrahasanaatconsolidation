@@ -62,31 +62,33 @@ export default function Recovery({ entry, meta, trouble, onSaved, onStale, onReo
   }
 
   return (
-    <div className="cms-recovery">
-      <div className="cms-recovery-card">
-        <h1>
-          This page cannot be shown <Why>The website keeps what it has. Check your connection first. If that is not it, bring back an earlier version.</Why>
-        </h1>
-        <Wrong said={trouble} />
-        <div className="cms-row">
-          <button type="button" className="cms-btn cms-btn--primary" disabled={busy} onClick={onReopen}>
-            Try again
-          </button>
-          <button type="button" className="cms-btn" onClick={() => setShowVersions(true)}>
-            Earlier versions
-          </button>
-          {kept && !(leftover && kept.draft) && (
-            <button type="button" className="cms-btn cms-btn--danger" disabled={busy} onClick={throwChangesAway}>
-              Throw away my changes
+    <>
+      <div className="cms-recovery">
+        <div className="cms-recovery-card">
+          <h1>
+            This page cannot be shown <Why>The website keeps what it has. Check your connection first. If that is not it, bring back an earlier version.</Why>
+          </h1>
+          <Wrong said={trouble} />
+          <div className="cms-row">
+            <button type="button" className="cms-btn cms-btn--primary" disabled={busy} onClick={onReopen}>
+              Try again
             </button>
-          )}
-          {leftover && (
-            <button type="button" className="cms-btn cms-btn--danger" disabled={busy} onClick={throwDraftAway}>
-              Throw the draft away
+            <button type="button" className="cms-btn" onClick={() => setShowVersions(!showVersions)}>
+              Earlier versions
             </button>
-          )}
+            {kept && !(leftover && kept.draft) && (
+              <button type="button" className="cms-btn cms-btn--danger" disabled={busy} onClick={throwChangesAway}>
+                Throw away my changes
+              </button>
+            )}
+            {leftover && (
+              <button type="button" className="cms-btn cms-btn--danger" disabled={busy} onClick={throwDraftAway}>
+                Throw the draft away
+              </button>
+            )}
+          </div>
+          <Wrong said={error} />
         </div>
-        <Wrong said={error} />
       </div>
       {showVersions && (
         <Versions
@@ -105,6 +107,6 @@ export default function Recovery({ entry, meta, trouble, onSaved, onStale, onReo
           }}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -118,10 +118,13 @@
     -webkit-mask-image: linear-gradient(transparent, rgba(0, 0, 0, 0.2) 9rem, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.66));
     mask-image: linear-gradient(transparent, rgba(0, 0, 0, 0.2) 9rem, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.66));
   }
+}
 
-  /* Whole: the photo stands at the right as it was taken, and the words beside it, from the page's edge on. Its shape
-     (--shape) says how high the header is. The title is as large as its place allows, also for its longest word */
-  .page-hero--whole {
+/* Whole: the photo stands at the right as it was taken, and the words beside it, from the page's edge on. Its shape
+   (--shape) says how high the header is. The title is as large as its place allows, also for its longest word.
+   Also in a low window, such as a phone held sideways, where the title would lie under its edge */
+@media (min-width: 960px), (min-width: 600px) and (max-height: 600px) {
+  .page-hero.page-hero--whole {
     --glass: 0;
     --photo: min(60vw, 72vh * var(--shape, 1.5), 48rem * var(--shape, 1.5));
     --beside: calc(100vw - var(--photo) - max(var(--gutter), (100vw - var(--page-width)) / 2) - clamp(2rem, 4vw, 4rem));
@@ -129,10 +132,10 @@
     padding-block: 2rem;
     text-align: left;
   }
-  .page-hero--whole .page-hero-bg { left: auto; width: var(--photo); }
+  .page-hero--whole .page-hero-bg { inset: 0 0 0 auto; width: var(--photo); height: auto; background-position: var(--hero-pos, 50% 22%); -webkit-mask-image: none; mask-image: none; }
   .page-hero--whole > .container { width: 100%; }
   .page-hero--whole .page-hero-inner { align-items: start; width: var(--beside); max-width: none; margin: 0; }
-  .page-hero--whole h1 { font-size: min(var(--beside) * 0.15, var(--beside) * 1.95 / var(--longest, 12), 4.5rem); }
+  .page-hero.page-hero--whole h1 { font-size: min(var(--beside) * 0.15, var(--beside) * 1.95 / var(--longest, 12), 4.5rem); }
   /* a title as long as a sentence is as large as over any other page: at the size of a short one it would fill the whole height */
   .page-hero--whole.page-hero--long h1 { font-size: min(var(--beside) * 0.105, var(--beside) * 1.95 / var(--longest, 12), 3.05rem); }
   .page-hero--whole p { margin-inline: 0; }

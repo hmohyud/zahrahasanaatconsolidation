@@ -7,13 +7,14 @@
  *
  * validateDoc(kind, data) returns a list of problems in plain English, each in
  * a few words (cms/shared/why.mjs explains them). An empty list means the
- * document is safe to store and publish.
+ * document is safe to store and publish. problemsOf(kind, data) says the same
+ * in parts, for whoever can be led to the place.
  */
 import { EMAILS } from '../../lib/blocks.mjs';
 import { BLOCKS, LEAF_BLOCKS, KINDS, LIMITS, SLUG, RESERVED_SLUGS, STORY_PREFIX, HEK_INLINE, HEK_KEY, HEK_BASE } from './schema.mjs';
 import { emailProblem, urlProblem } from './urls.mjs';
 import { BAD_LINE_CHARS as CONTROL_LINE, BAD_TEXT_CHARS as CONTROL_TEXT } from './chars.mjs';
-import { isPlaceholder } from './ready.mjs';
+import { isEmpty, isPlaceholder } from './ready.mjs';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
@@ -29,6 +30,7 @@ const CODE_START = /^[ \t]*(import|export)[ \t]/;
 class Report {
   constructor() {
     this.errors = [];
+    this.at = []; // the way down to what is being checked: names of fields and places in lists, down to one paragraph
     this.nodes = 0;
     this.chars = 0;
     // what the publish step is slow to read back (see LIMITS in schema.mjs)
@@ -37,8 +39,15 @@ class Report {
     this.lines = 0; // line breaks inside pieces of text
     this.words = ''; // how the paragraph being checked begins
   }
-  add(path, message) {
-    if (this.errors.length < 40) this.errors.push(`${path}: ${message}`);
+  add(where, what) {
+    if (this.errors.length < 40) this.errors.push({ where, what, at: [...this.at] });
+  }
+  /** Checks something that is further down */
+  into(steps, check) {
+    const { length } = this.at;
+    this.at.push(...steps);
+    check();
+    this.at.length = length;
   }
 }
 
@@ -136,13 +145,13 @@ function checkField(field, v, path, r, depth) {
     case 'tags':
       if (!Array.isArray(v)) return r.add(path, 'must be a list');
       if (v.length > LIMITS.tags) r.add(path, 'has too many items');
-      v.forEach((t, i) => checkLine(t, 80, `${path} › ${i + 1}`, r));
+      v.forEach((t, i) => r.into([i], () => checkLine(t, 80, `${path} › ${i + 1}`, r)));
       return;
     case 'slugs':
       if (!Array.isArray(v)) return r.add(path, 'must be a list');
       if (v.length > LIMITS.tags) r.add(path, 'has too many items');
       v.forEach((t, i) => {
-        if (typeof t !== 'string' || !SLUG.test(t) || t.length > 120) r.add(`${path} › ${i + 1}`, 'is not a valid file name');
+        if (typeof t !== 'string' || !SLUG.test(t) || t.length > 120) r.into([i], () => r.add(`${path} › ${i + 1}`, 'is not a valid file name'));
       });
       return;
     case 'object':
@@ -150,7 +159,7 @@ function checkField(field, v, path, r, depth) {
     case 'list':
       if (!Array.isArray(v)) return r.add(path, 'must be a list');
       if (v.length > LIMITS.listItems) r.add(path, 'has too many items');
-      v.forEach((item, i) => checkFields(field.fields, item, `${path} › ${i + 1}`, r, depth + 1));
+      v.forEach((item, i) => r.into([i], () => checkFields(field.fields, item, `${path} › ${i + 1}`, r, depth + 1)));
       return;
     case 'richtext':
       return checkRichRoot(v, field.blocks || 'none', path, r, depth + 1);
@@ -166,12 +175,11 @@ function checkFields(fields, value, path, r, depth = 0) {
   for (const field of fields) {
     const v = value[field.name];
     const here = path ? `${path} › ${field.label}` : field.label;
-    if (v === undefined || v === null) {
-      if (field.required) r.add(here, 'is required');
-      continue;
-    }
-    if (field.required && v === '') r.add(here, 'is required');
-    checkField(field, v, here, r, depth);
+    r.into([field.name], () => {
+      const isThere = v !== undefined && v !== null;
+      if (field.required && (!isThere || v === '')) r.add(here, 'is required');
+      if (isThere) checkField(field, v, here, r, depth);
+    });
   }
 }
 
@@ -203,13 +211,18 @@ function enter(node, path, r, depth) {
 function checkRichRoot(root, blocks, path, r, depth) {
   if (!isObj(root) || root.type !== 'root' || !Array.isArray(root.children)) return r.add(path, 'is missing or damaged');
   onlyKeys(root, ['type', 'children'], path, r);
-  if (blocks === 'images') return checkImageList(root.children, path, r, depth);
-  if (blocks === 'buttons') return checkButtonList(root.children, path, r, depth);
-  checkBlocks(root.children, blocks, path, r, depth);
+  r.into(['children'], () => {
+    if (blocks === 'images') checkImageList(root.children, path, r, depth);
+    else if (blocks === 'buttons') checkButtonList(root.children, path, r, depth);
+    else checkBlocks(root.children, blocks, path, r, depth);
+  });
 }
 
+/** One after the other, each with its place in the list */
+const each = (nodes, r, check) => nodes.forEach((node, i) => r.into([i], () => check(node, i)));
+
 function checkBlocks(nodes, blocks, path, r, depth) {
-  nodes.forEach((node, i) => {
+  each(nodes, r, (node, i) => {
     const here = `${path} › part ${i + 1}`;
     if (!enter(node, here, r, depth)) return;
     const t = node.type;
@@ -242,12 +255,14 @@ function checkBlocks(nodes, blocks, path, r, depth) {
 
 function checkList(list, path, r, depth) {
   if (!Array.isArray(list.children)) return r.add(path, 'is damaged');
-  list.children.forEach((li, i) => {
+  const items = (check) => r.into(['children'], () => each(list.children, r, check));
+  items((li, i) => {
     const here = `${path} › item ${i + 1}`;
     if (!enter(li, here, r, depth)) return;
     if (li.type !== 'li' || !Array.isArray(li.children)) return r.add(here, 'is damaged');
     onlyKeys(li, ['type', 'children'], here, r);
-    li.children.forEach((child, j) => {
+    const parts = (inside) => r.into(['children'], () => each(li.children, r, inside));
+    parts((child, j) => {
       if (!enter(child, here, r, depth + 1)) return;
       if (j === 0 && child.type === 'lic') {
         onlyKeys(child, ['type', 'children'], here, r);
@@ -306,17 +321,17 @@ function checkBlock(node, blocks, path, r, depth) {
   const props = node.props === undefined ? {} : node.props;
   if (!isObj(props)) return r.add(here, 'is damaged');
   onlyKeys(props, def.fields.map((f) => f.name), here, r);
+  if (isEmpty(node.name, props)) r.add(here, 'is not filled in yet');
   for (const field of def.fields) {
     const v = props[field.name];
     if (v === undefined || v === null) continue;
     const where = `${here} › ${field.label}`;
-    if (field.type === 'richtext') {
-      checkRichRoot(v, def.nest ? 'leaf' : def.images ? 'images' : def.buttons ? 'buttons' : 'none', where, r, depth + 1);
-    } else {
+    r.into(['props', field.name], () => {
+      if (field.type === 'richtext') return checkRichRoot(v, def.nest ? 'leaf' : def.images ? 'images' : def.buttons ? 'buttons' : 'none', where, r, depth + 1);
       checkField(field, v, where, r, depth);
       if (typeof v === 'string' && BRACES.test(v)) r.add(where, NO_BRACES);
       tallySlow(v, where, r);
-    }
+    });
   }
 }
 
@@ -364,7 +379,8 @@ function checkInline(nodes, path, r, depth, allowLinks) {
         }
         onlyKeys(node, ['type', 'url', 'title', 'children'], path, r);
         const problem = urlProblem(goesTo(node), 'link');
-        if (problem) r.add(`${path} › link "${String(node.url).slice(0, 60)}"`, problem);
+        if (node.url === '') r.add(path, `"${wordsOf(node).slice(0, 60)}" has no link`);
+        else if (problem) r.add(`${path} › link "${String(node.url).slice(0, 60)}"`, problem);
         if (node.title !== undefined && node.title !== null) checkLine(node.title, LIMITS.string, `${path} › link title`, r);
         for (const v of [node.url, node.title]) if (typeof v === 'string' && BRACES.test(v)) r.add(`${path} › link`, NO_BRACES);
         checkInline(node.children, path, r, depth + 1, false);
@@ -377,14 +393,15 @@ function checkInline(nodes, path, r, depth, allowLinks) {
 }
 
 /** Where a link leads. An address typed as words ("www.example.org") comes back from the page's file as a link over http, and the site makes https of it (lib/url.ts). */
+const wordsOf = (node) => (Array.isArray(node.children) ? node.children.map((c) => (c && c.text) || '').join('') : '');
 function goesTo(node) {
-  const words = Array.isArray(node.children) ? node.children.map((c) => (c && c.text) || '').join('') : '';
+  const words = wordsOf(node);
   return /^www[.]/i.test(words) && node.url === `http://${words}` ? `https://${words}` : node.url;
 }
 
 /** Gallery and carousel content: one picture per line, nothing else. */
 function checkImageList(nodes, path, r, depth) {
-  nodes.forEach((p, i) => {
+  each(nodes, r, (p, i) => {
     const here = `${path} › image ${i + 1}`;
     if (!enter(p, here, r, depth)) return;
     if (p.type !== 'p' || !Array.isArray(p.children)) return r.add(here, 'a gallery can only hold images');
@@ -407,7 +424,7 @@ function checkImageList(nodes, path, r, depth) {
 
 /** Button row content: links with plain-text labels, nothing else. */
 function checkButtonList(nodes, path, r, depth) {
-  nodes.forEach((p, i) => {
+  each(nodes, r, (p, i) => {
     const here = `${path} › line ${i + 1}`;
     if (!enter(p, here, r, depth)) return;
     if (p.type !== 'p' || !Array.isArray(p.children)) return r.add(here, 'a button row can only hold buttons');
@@ -514,22 +531,37 @@ function checkHek(data, r) {
 
 const UPLOAD = /(?:uploads|images)\/cms\/[a-f0-9]{40}[.](?:webp|jpg)/g;
 
-/** Problems with a document of the given kind; an empty list means it is safe. */
-export function validateDoc(kind, data) {
+/**
+ * Problems with a document of the given kind; an empty list means it is safe.
+ * `where` says in words where it is ('' for the whole of it) and `what` what is
+ * wrong there; `at` is the way to it in the data, for the editor to go there.
+ */
+export function problemsOf(kind, data) {
+  const whole = (what) => [{ where: '', what, at: [] }];
   const r = new Report();
   const def = Object.prototype.hasOwnProperty.call(KINDS, kind) ? KINDS[kind] : null;
-  if (!def && kind !== 'hek') return [`Unknown kind of document ("${String(kind).slice(0, 40)}")`];
+  if (!def && kind !== 'hek') return whole(`Unknown kind of document ("${String(kind).slice(0, 40)}")`);
   let text = '';
   try {
     text = JSON.stringify(data) || '';
   } catch {
-    return ['The document is damaged'];
+    return whole('The document is damaged');
   }
-  if (text.length > LIMITS.docBytes) return ['The document is too large'];
-  if (new Set(text.match(UPLOAD)).size > LIMITS.pictures) return [`The document shows more than ${LIMITS.pictures} uploaded pictures`];
+  if (text.length > LIMITS.docBytes) return whole('The document is too large');
+  if (new Set(text.match(UPLOAD)).size > LIMITS.pictures) return whole(`The document shows more than ${LIMITS.pictures} uploaded pictures`);
   if (kind === 'hek') checkHek(data, r);
   else checkFields(def.fields, data, '', r);
-  return r.errors.map((e) => e.replace(/^: /, ''));
+  return r.errors;
+}
+/** The same, a line for each */
+export const validateDoc = (kind, data) => problemsOf(kind, data).map(({ where, what }) => (where ? `${where}: ${what}` : what));
+
+const PLACE = /^(?:part|item|row|cell|line|image)? ?\d+$/; // it says where something is, and not what
+/** The same for somebody who is led to the place: without the way there, which is long */
+export function shortly({ where, what }) {
+  const name = where.split(' › ').pop().replace(/ [(].*$/, '');
+  const says = /^(?:is|has|cannot|contains|must|holds|may|only|leads)\b/.test(what) ? `${!name || PLACE.test(name) ? 'this' : name} ${what}` : what;
+  return says.slice(0, 1).toUpperCase() + says.slice(1);
 }
 
 /**

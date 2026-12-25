@@ -69,8 +69,10 @@ function plate(icon?: string): { className: string; style?: CSSProperties } {
 /** One programme: its photo, or what stands there without one, and its words. The whole of it is the link. */
 function Programme({ item, tile, place, link: label, places, still }: { item: any; tile?: Tile; place: string; link: string; places: Places; still?: boolean }) {
   const photo = tile?.photo;
+  // in a list of links it is called by its title alone, with its text as the description
+  const id = `programme-${String(item.href || item.title).replace(/[^a-z0-9]+/gi, '-')}`;
   return (
-    <a className={`programme ${place}${still ? '' : ' reveal'}`} href={link(item.href)}>
+    <a className={`programme ${place}${still ? '' : ' reveal'}`} href={link(item.href)} aria-labelledby={id} aria-describedby={`${id}-text`}>
       {photo ? (
         <span className="programme-photo">
           <img {...pictureProps(photo.src, photo.picture, drawnAt(places, photo.picture, item.zoom))} style={crop(item.focus || photo.focus, item.zoom)} alt="" loading="lazy" />
@@ -79,8 +81,8 @@ function Programme({ item, tile, place, link: label, places, still }: { item: an
         <span {...plate(item.icon)} />
       )}
       <div className="programme-words">
-        <h3>{item.title}</h3>
-        <p>{said(item.text)}</p>
+        <h3 id={id}>{item.title}</h3>
+        <p id={`${id}-text`}>{said(item.text)}</p>
         <span className="programme-link">
           {label} <Arrow />
         </span>
@@ -195,17 +197,17 @@ export default function HomeView({
               tabIndex={-1}
               data-moves="backdrop"
             >
-              {/* Phones get a small upright cut. With no source to match, people
-                  who ask for less motion download no film at all. */}
+              {/* Phones held upright get a small upright cut; the first that matches is taken. With no
+                  source to match, people who ask for less motion download no film at all. */}
               {home.hero.videoPhone && (
                 <source
-                  media="(max-width: 767px) and (prefers-reduced-motion: no-preference)"
+                  media="(max-width: 767px) and (orientation: portrait) and (prefers-reduced-motion: no-preference)"
                   data-src={asset(home.hero.videoPhone)}
                   type="video/mp4"
                 />
               )}
               <source
-                media={`${home.hero.videoPhone ? '(min-width: 768px) and ' : ''}(prefers-reduced-motion: no-preference)`}
+                media="(prefers-reduced-motion: no-preference)"
                 data-src={asset(home.hero.video)}
                 type="video/mp4"
               />
@@ -278,7 +280,7 @@ export default function HomeView({
               {/* preload="none" so the film costs nothing until it is played; its cover, far
                   below the first screen, waits for the rest of the page like the film above */}
               <div className="home-film-frame reveal">
-                <video controls playsInline preload="none" data-poster={asset(home.film.poster)}>
+                <video controls playsInline preload="none" data-poster={asset(home.film.poster)} aria-label={home.film.title || undefined}>
                   <source src={asset(home.film.src)} type="video/mp4" />
                 </video>
                 {home.film.caption && <p>{home.film.caption}</p>}
@@ -334,7 +336,7 @@ export default function HomeView({
           <section className={band(site, 'feature', 'ivory', look.feature)}>
             <div className="container">
               <div className="feature-media reveal">
-                <img {...pictureProps(feature.image, feature.picture, drawnAt(FEATURE, feature.picture))} style={crop(feature.focus)} alt={feature.title} loading="lazy" />
+                <img {...pictureProps(feature.image, feature.picture, drawnAt(FEATURE, feature.picture))} style={crop(feature.focus)} alt={feature.alt || feature.title} loading="lazy" />
               </div>
               <div className="home-words reveal">
                 <div className="eyebrow">{feature.eyebrow}</div>

@@ -2,21 +2,23 @@
  * What the drawer holds for a page: the looks and settings of a section, of a block, or of the page as a whole
  * with the links that close it; and what can be added. A section, or a block, is always the one with the cursor in it.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
+import { hasRoomForDrawing } from '../../../components/RichBody';
 import { GROUNDS, siteClasses } from '../../../lib/looks.mjs';
 import { relatedOf, type Links } from '../../../lib/related';
 import { READY } from '../../shared/ready.mjs';
 import { BLOCKS, KINDS } from '../../shared/schema.mjs';
+import { Forms, type FormContext } from '../FieldForm';
 import { ChevronDownIcon, ChevronUpIcon, CopyIcon, ForwardIcon, JoinIcon, TrashIcon } from '../icons';
 import { chosen, fromFile, type Dress } from './arrange';
 import * as blocks from './blocks';
 import type { PageInfo } from './drawing';
-import Drawer, { groupsOf, type Action, type Aim, type Change, type Face, type Field, type Group } from './Drawer';
+import Drawer, { Arrow, groupsOf, inRow, type Action, type Aim, type Change, type Face, type Field, type Group } from './Drawer';
 import type { PageEditing } from './editing';
-import { blockOf } from './nodes';
+import { blockOf, isUnfinished } from './nodes';
 import { blockPicture, herePicture, linksPicture, pagePicture, readyBlock, readySection, sectionPicture } from './pictures';
 import * as sections from './sections';
 
@@ -47,8 +49,9 @@ const LISTS: Record<string, Field> = {
     name: 'buttons',
     label: 'Buttons',
     itemLabel: 'label',
+    begun: true,
     fields: [
-      { type: 'string', name: 'label', label: 'Label' },
+      { type: 'string', name: 'label', label: 'Label (e.g. Contact us)' },
       { type: 'link', name: 'url', label: 'Link' },
     ],
   },
@@ -80,6 +83,7 @@ function edge(thing: Element, side: 'top' | 'bottom', room = 100): DOMRect {
   return new DOMRect(box.left, box[side] - room, box.width, 2 * room);
 }
 const atEnd = (room?: number) => edge(document.querySelector('.cms-text')!, 'bottom', room);
+const atCursor = ({ editor: { view, state } }: PageEditing) => new DOMRect(0, view.coordsAtPos(state.selection.head).top, 1, 40);
 /** Where the gold of a section is seen. Its ::before draws it (styles/looks/grounds.css), often in a box that begins
  *  at the section's top, with the drawing along its foot */
 function goldIn(part: Element): DOMRect {
@@ -135,8 +139,11 @@ function sectionFace(text: PageEditing, info: PageInfo, wordsBefore: Map<string,
       ['Move down', <ChevronDownIcon />, go(1), !sections.canMove(all, section, 1)],
       ...(sections.canJoin(section) ? [['Join with the section above', <JoinIcon />, () => void act((e) => sections.join(e, section))] as Action] : []),
       ['Duplicate', <CopyIcon />, () => place(act((e) => sections.duplicate(e, section)))],
-      ['Delete', <TrashIcon />, () => void act((e) => sections.remove(e, section))],
     ],
+    onDelete() {
+      act((e) => sections.remove(e, section));
+      return edge(text.elementHere(), all[section.index + 1] ? 'top' : 'bottom');
+    },
   };
 }
 
@@ -147,6 +154,22 @@ function isOnLinks(info: PageInfo, doc: PMNode, at: number): boolean {
   return isFirst;
 }
 
+/** What is to be said about a block: its pictures or its buttons first */
+const fieldsOf = (node: PMNode): Field[] => {
+  const def = blockOf(node);
+  return def ? [...['images', 'buttons'].filter((list) => def[list]).map((list) => LISTS[list]), ...def.fields] : PHOTO;
+};
+/** Someone who comes to a block that is still without its photos chooses them first of all */
+export function choosePhotos(text: PageEditing, pick: FormContext['pick']) {
+  const block = blocks.blockIn(text.editor.state);
+  const { name } = (block && isUnfinished(block.node) && fieldsOf(block.node)[0]) || {};
+  if (name !== 'image' && name !== 'images') return;
+  pick(name === 'images').then((paths) => {
+    const now = blocks.blockIn(text.plain());
+    if (paths.length && now?.node.type === block!.node.type) text.act((e) => blocks.setBlock(e, now, name === 'images' ? { images: paths.map((url) => ({ url })) } : { image: paths[0] }), { stay: true });
+  });
+}
+
 function blockFace(text: PageEditing, info: PageInfo): FaceOf | null {
   const state = text.plain();
   const block = blocks.blockIn(state);
@@ -155,23 +178,26 @@ function blockFace(text: PageEditing, info: PageInfo): FaceOf | null {
   const def = blockOf(node);
   const stretch = blocks.stretchOf(state.doc, block);
   // (one bin is enough: it takes out the block with its photo)
-  const own: Field[] = def?.fields.filter((f: Field) => f.name !== 'cardFocus' || isOnLinks(info, state.doc, block.at)).map((f: Field) => (f.type === 'image' && f.name === 'image' ? { ...f, required: true } : f));
-  const [picture, ...others] = PHOTO;
-  const fields: Field[] = def ? [...['images', 'buttons'].filter((list) => def[list]).map((list) => LISTS[list]), ...own] : [picture, ...(stretch?.caption === undefined ? [] : [CAPTION]), ...others];
+  const own = fieldsOf(node).filter((f) => f.name !== 'cardFocus' || isOnLinks(info, state.doc, block.at)).map((f) => (f.type === 'image' && f.name === 'image' ? { ...f, required: true } : f));
+  // (the photo, what is written under it, what is said of it, and then how it looks)
+  const rank = ({ type, name }: Field) => (type === 'image' || type === 'focus' ? 0 : name === 'caption' ? 1 : name === 'alt' ? 2 : 3);
+  const all = def || stretch?.caption === undefined ? own : [CAPTION, ...own];
+  const fields = all.some(({ type }) => type === 'image') ? [...all].sort((a, b) => rank(a) - rank(b)) : all;
   const page = text.editor.state.doc;
-  const all = sections.sectionsOf(page);
-  const section = sections.sectionAt(all, block.at);
+  const parts = sections.sectionsOf(page);
+  const section = sections.sectionAt(parts, block.at);
   const ground = GROUNDS.find(({ value }) => classOf(page.nodeAt(section.page)!).split(' ').includes(`part--${value}`))?.value || '';
   const act = (action: Parameters<PageEditing['act']>[0], step?: string) => void text.act(action, { stay: true, step });
   // what is alone in its section takes that along
   const isAlone = !!stretch && stretch.to === section.to && stretch.from === sections.insideOf(state.doc, section);
-  const canGo = (by: 1 | -1) => (isAlone ? sections.canMove(all, section, by) : blocks.canMove(state, block, by));
+  const canGo = (by: 1 | -1) => (isAlone ? sections.canMove(parts, section, by) : blocks.canMove(state, block, by));
   /** Where it is now */
   const place = () => {
     const now = blocks.blockIn(text.plain());
     return now ? text.elementOf(now.at)?.getBoundingClientRect() : undefined;
   };
-  const go = (by: 1 | -1) => () => (act((e) => (isAlone ? sections.move(e, all, section, by) : blocks.move(e, block, by))), place());
+  const go = (by: 1 | -1) => () => (act((e) => (isAlone ? sections.move(e, parts, section, by) : blocks.move(e, block, by))), place());
+  const isRow = stretch && !isAlone && inRow(text.elementOf(block.at));
   return {
     id: `block ${block.at}`,
     title: def?.label || 'Picture',
@@ -185,13 +211,16 @@ function blockFace(text: PageEditing, info: PageInfo): FaceOf | null {
     actions: [
       ...(stretch
         ? ([
-            ['Move up', <ChevronUpIcon />, go(-1), !canGo(-1)],
-            ['Move down', <ChevronDownIcon />, go(1), !canGo(1)],
+            [isRow ? 'Move left' : 'Move up', <Arrow by={-1} isRow={isRow} />, go(-1), !canGo(-1)],
+            [isRow ? 'Move right' : 'Move down', <Arrow by={1} isRow={isRow} />, go(1), !canGo(1)],
             ['Duplicate', <CopyIcon />, () => (act((e) => blocks.duplicate(e, block)), place())],
           ] as Action[])
         : []),
-      ['Delete', <TrashIcon />, () => act((e) => (isAlone && !section.headed ? sections.remove(e, section) : blocks.remove(e, block)))],
     ],
+    onDelete() {
+      act((e) => (isAlone && !section.headed ? sections.remove(e, section) : blocks.remove(e, block)));
+      return atCursor(text);
+    },
   };
 }
 
@@ -205,21 +234,21 @@ export function changed(thing: any, changes: Record<string, any>): any {
 export const linksOn = (info: PageInfo): number[] => relatedOf(info).flatMap(({ links }, i) => (links.length ? [i] : []));
 /** The links that close a page: most pages have one group of them, and a page without any can have its first here */
 function linksOf(info: PageInfo, onPage: Change): Group[] {
-  const groups: Links[] = info.doc.related?.length ? info.doc.related : [{}];
+  const groups: Links[] = info.written.related?.length ? info.written.related : [{}];
   // as they are when nothing is said about how they look
-  const plain = relatedOf({ ...info, doc: { ...info.doc, related: groups.map((group) => ({ ...group, look: '' })) } });
+  const plain = relatedOf({ ...info, doc: { ...info.doc, related: info.doc.related?.map((group: Links) => ({ ...group, look: '' })) } });
   const { fields } = (KINDS.page.fields as Field[]).find((f) => f.name === 'related')!;
   return groups.map((group, i) => ({
     name: `links${i}`,
     label: groups.length > 1 ? `Links at the end, ${i + 1}` : 'Links at the end (while none are chosen here, a page in the menu leads to its neighbours there)',
     form: fields.filter((f: Field) => !f.look),
-    choice: plain[i].links.length ? fields.find((f: Field) => f.look) : undefined,
+    choice: plain[i]?.links.length ? fields.find((f: Field) => f.look) : undefined,
     value: group,
     set(changes, step) {
       const next = groups.map((g, j) => (j === i ? changed(g, changes) : g)).filter(Boolean);
       onPage(['related'], next.length ? next : undefined, step && `links${i} ${step}`);
     },
-    picture: (_, value) => linksPicture(info, { ...group, look: value }),
+    picture: (_, value) => linksPicture(info, { ...info.doc.related?.[i], look: value }),
     of: () => JSON.stringify(plain[i]),
     at: () => document.querySelectorAll('.related')[linksOn(info).indexOf(i)]?.getBoundingClientRect() || atEnd(),
   }));
@@ -233,7 +262,7 @@ function pageFace(info: PageInfo, onPage: Change, { stand, dirty, onStand }: Pic
   const has = !!info.doc.heroImage;
   const placeOf = (selector: string) => () => (document.querySelector(selector) || document.querySelector(TOP))?.getBoundingClientRect();
   const about = {
-    value: { ...info.doc, ...info.doc.look },
+    value: { ...info.written, ...info.doc.look },
     set(changes: Record<string, any>, step?: string) {
       for (const [name, value] of Object.entries(changes)) {
         if (looks.some((f) => f.name === name)) onPage(['look'], changed(info.doc.look, { [name]: value }), step);
@@ -245,15 +274,21 @@ function pageFace(info: PageInfo, onPage: Change, { stand, dirty, onStand }: Pic
   };
   const form = (name: string, test: (field: Field) => boolean): Group => ({ ...about, name, label: '', form: fields.filter(test), at: placeOf(TOP) });
   const words = aboutOf(info.doc.title || '', info, [info.doc.subtitle, ...(info.doc.tags || [])].join(' '));
-  const choices = groupsOf(looks, about).map((group): Group => ({ ...group, words, at: group.name === 'ending' ? () => atEnd(230) : placeOf(PLACES[group.name] || TOP) }));
+  // a photo hides the pattern, and has looks of its own; the others are there where the page has a place for them
+  const isSeen: Record<string, () => boolean> = {
+    header: () => !has,
+    photo: () => has,
+    drawing: () => hasRoomForDrawing(info.kind, info.doc.body),
+    headings: () => !!document.querySelector('.cms-text .part--headed'),
+  };
+  const choices = groupsOf(looks.filter(({ name }) => !isSeen[name] || isSeen[name]()), about).map((group): Group => ({ ...group, words, at: group.name === 'ending' ? () => atEnd(230) : placeOf(PLACES[group.name] || TOP) }));
   return {
     id: 'page',
     title: KINDS[info.kind].label,
     at: placeOf(TOP),
     groups: [
       form('image', (f) => /^hero(Image|Focus)/.test(f.name)),
-      // a photo hides the pattern, and has looks of its own
-      ...choices.filter(({ name }) => name === (has ? 'photo' : 'header')).map((group) => ({ ...group, label: has ? '' : group.label })),
+      ...choices.filter(({ name }) => name === 'photo' || name === 'header').map((group) => ({ ...group, label: has ? '' : group.label })),
       form('words', (f) => ['string', 'text', 'tags'].includes(f.type)),
       ...choices.filter(({ name }) => name !== 'photo' && name !== 'header'),
       ...(info.kind === 'page' ? linksOf(info, onPage) : []),
@@ -264,13 +299,13 @@ function pageFace(info: PageInfo, onPage: Change, { stand, dirty, onStand }: Pic
         ? { name: 'Take off the website', icon: <TrashIcon />, on: () => onStand({ type: 'take-off' }), off: dirty ? 'Publish your changes first, or throw them away' : undefined }
         : stand === 'off'
           ? { name: 'Put back on the website', icon: <ForwardIcon />, on: () => onStand({ type: 'put-back' }) }
-          : undefined,
+          : { name: `Throw this ${info.kind} away`, icon: <TrashIcon />, on: () => onStand({ type: 'throw-away' }) },
   };
 }
 
 const HERE = { value: 'here', label: 'New section from here' };
-/** What can be put between two sections, or at the cursor (`words`). `onAdded` is told whether it is a block that is still to be filled in */
-function addFace(text: PageEditing, info: PageInfo, isInText: boolean, onAdded: (empty: boolean) => void): FaceOf {
+/** What can be put between two sections, or at the cursor (`words`) */
+function addFace(text: PageEditing, info: PageInfo, isInText: boolean, onAdded: () => void): FaceOf {
   const all = sections.sectionsOf(text.editor.state.doc);
   const state = text.plain();
   const section = sections.sectionAt(all, state.selection.from);
@@ -291,7 +326,8 @@ function addFace(text: PageEditing, info: PageInfo, isInText: boolean, onAdded: 
     set(changes) {
       const [[name, value]] = Object.entries(changes);
       text.act((editor) => add(editor, name, value));
-      onAdded(text.editor.state.selection instanceof NodeSelection);
+      onAdded();
+      if (value !== HERE.value) text.seeAdded(name === 'section');
     },
     picture: ({ name }, value) => (value === HERE.value ? herePicture(info) : name === 'section' ? readySection(info, find(value)) : readyBlock(info, find(value))),
     of: () => '',
@@ -301,8 +337,8 @@ function addFace(text: PageEditing, info: PageInfo, isInText: boolean, onAdded: 
     id: isInText ? 'add words' : 'add section',
     title: isInText ? 'Add' : 'New section',
     // around the cursor, or the place between two sections
-    at: () => (isInText ? new DOMRect(0, text.editor.view.coordsAtPos(text.editor.state.selection.head).top, 1, 40) : edge(text.elementHere(), 'bottom')),
-    groups: isInText ? [things('words', '', [...offer(READY.filter((ready) => ready.blocks.length)), ...(sections.canBegin(state, section) ? [HERE] : [])]), things('section', 'New section', wholes)] : [things('section', '', wholes)],
+    at: () => (isInText ? atCursor(text) : edge(text.elementHere(), 'bottom')),
+    groups: [isInText ? things('words', '', [...offer(READY.filter((ready) => ready.blocks.length)), ...(sections.canBegin(state, section) ? [HERE] : [])]) : things('section', '', wholes)],
     actions: [],
   };
 }
@@ -312,20 +348,28 @@ type Props = {
   info: PageInfo;
   subject: Subject;
   aim: Aim;
-  onOpen: (subject: Subject) => void;
+  onOpen: (subject: Subject, first?: string, more?: Pick<Aim, 'setting'>) => void;
   onPage: Change;
   onClose: () => void;
   stand: Stand;
   dirty: boolean;
-  onStand: (message: { type: 'take-off' | 'put-back' }) => void;
+  onStand: (message: { type: 'take-off' | 'put-back' | 'throw-away' }) => void;
 };
 export default function PageDrawer({ text, info, subject, aim, onOpen, onPage, onClose, ...about }: Props) {
   const wordsBefore = useRef(new Map<string, string>());
+  const { pick } = useContext(Forms);
+  // a block without words goes on in a drawer of its own: its photos are chosen, or the cursor is in its first box
+  const onAdded = () => {
+    const block = blocks.blockIn(text.editor.state);
+    if (!block || !(text.editor.state.selection instanceof NodeSelection)) return onClose();
+    onOpen('block', '', { setting: [fieldsOf(block.node)[0].name] });
+    choosePhotos(text, pick);
+  };
   const faces: Record<Subject, () => FaceOf | null> = {
     page: () => pageFace(info, onPage, about),
     section: () => sectionFace(text, info, wordsBefore.current),
     block: () => blockFace(text, info),
-    add: () => addFace(text, info, aim.first === 'words', (empty) => (empty ? onOpen('block') : onClose())),
+    add: () => addFace(text, info, aim.first === 'words', onAdded),
   };
   const face = faces[subject]();
   // the cursor has left the block, or the block is deleted

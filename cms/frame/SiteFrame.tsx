@@ -23,7 +23,7 @@ import type { Tile } from '../../lib/content';
 import { siteClasses } from '../../lib/looks.mjs';
 import { cardOf } from '../../lib/stories';
 import { asset } from '../../lib/url';
-import { Forms, parted, type FormContext } from '../admin/FieldForm';
+import { Forms, parted, type FieldDef, type FormContext } from '../admin/FieldForm';
 import { frameCss } from '../admin/styles';
 import { is, isCalm, WIDE } from '../admin/text/beside';
 import { photoSizes, withNotes } from '../admin/text/drawing';
@@ -34,7 +34,7 @@ import PageText from '../admin/text/PageText';
 import type { Path } from '../admin/text/ways';
 import Tips from '../admin/Tip';
 import { destination, editorOrigin, historyKey, isSaving, reportActivity, slugOf } from '../admin/util';
-import { applyChange, fieldsAt, harmless, markDocument, valueAt } from '../shared/tagging.mjs';
+import { applyChange, fieldsAt, harmless, markDocument, valueAt, withValueAt } from '../shared/tagging.mjs';
 import { urlProblem } from '../shared/urls.mjs';
 import Page, { type PageProps } from './Page';
 import SiteCogs, { type Part } from './SiteCogs';
@@ -106,6 +106,42 @@ const SEEN_AT: [setting: RegExp, holder: string][] = [
   [/^related/, '.related'],
 ];
 
+/** Says something for a few seconds, such as that something was taken out, and offers it back */
+function Note({ words, onUndo, onEnd }: { words: string; onUndo?: () => void; onEnd: () => void }) {
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  useEffect(() => {
+    const later = window.setTimeout(() => end.current(), 8000);
+    return () => window.clearTimeout(later);
+  }, [words]);
+  return (
+    <div className="cms-note" data-cms-ui="" role="status">
+      {words}
+      {onUndo && (
+        <button type="button" onClick={onUndo}>
+          Undo
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** An entry that was just added has no words yet. Where they will stand is seen, with a word that is not one of its own */
+function named(data: any, lists: { path: Path; fields: FieldDef[] | null; length: number }[]): { data: any; wordless: string[] } {
+  const wordless: string[] = [];
+  for (const { path, fields, length } of lists) {
+    const words = (fields || []).filter(({ type }) => type === 'string' || type === 'text');
+    for (let i = 0; words.length && i < length; i++) {
+      const entry = valueAt(data, [...path, i]);
+      if (!entry || words.some(({ name }) => entry[name])) continue;
+      const at = [...path, i, words[0].name];
+      data = withValueAt(data, at, 'New');
+      wordless.push(at.join('.'));
+    }
+  }
+  return { data, wordless };
+}
+
 /** An undo can take away what the drawer is about */
 const isThere = (data: any, thing: string) => !/\d$/.test(thing) || valueAt(data, pathOf(thing)) !== undefined;
 
@@ -132,6 +168,10 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
   // the same for a page with a text, which has a drawer of its own: a new number asks for it
   const [asked, setAsked] = useState<React.ComponentProps<typeof PageText>['asked']>({ n: 0 });
   const ask = useCallback((what: Omit<typeof asked, 'n'> = {}) => setAsked(({ n }) => ({ n: n + 1, ...what })), []);
+  /** What is said about the last change is over with the next one: that is what undo would take back */
+  const [note, setNote] = useState<{ words: string; canUndo?: boolean } | null>(null);
+  const isOver = useCallback(() => setNote((now) => (now?.canUndo ? null : now)), []);
+  useEffect(isOver, [isOver, doc?.turn, doc?.formKey]);
   // Changes are shown here at once and sent to the editor, which applies them
   // and sends the document back. Older copies still on their way are ignored.
   const localSeq = useRef(0);
@@ -148,11 +188,12 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
   const send = useCallback(
     (message: any) => {
       if (message.type !== 'patch' && message.type !== 'list') return post(message);
+      isOver();
       localSeq.current += 1;
       post({ ...message, seq: localSeq.current });
       setDoc((d) => (d ? { ...d, data: applyChange(d.kind, d.data, message) } : d));
     },
-    [post],
+    [post, isOver],
   );
 
   // Words that are typed where they stand. Until that ends the page stays as it is drawn, for the site must not
@@ -307,13 +348,16 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
   // click on a photo or on a thing without words opens its drawer
   const siteNow = useRef<any>(null);
   const parts = useRef<Part[]>([]);
+  /** The end of the address of the link that was followed: "#theme=Medical" */
+  const place = useRef('');
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const t = e.target as Element | null;
       const d = docNow.current;
       if (!t?.closest || !d || t.closest('[data-cms-ui]')) return;
       const link = t.closest('a');
-      if (t.closest('.cms-text, .cms-typing')) return link ? e.preventDefault() : undefined;
+      // (the line over a story leads to all of them, and to those of a theme)
+      if (t.closest('.cms-text, .cms-typing') && !t.closest('.story-bar a')) return link ? e.preventDefault() : undefined;
       const hit = t.closest('[data-cms-f], [data-cms-img]');
       const bar = t.closest('.site-header, .site-footer');
       // A link that is not itself being edited takes the editor to that page, as on the website. So do the menus and
@@ -324,7 +368,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
         if (t.closest('a, button')) e.preventDefault();
         const to = link && destination(link.getAttribute('href'), 'zh');
         const words = !to && bar?.matches('.site-footer') && placeOfWords(siteNow.current, t.closest('a, p, h2')?.textContent || '');
-        if (to) post({ type: 'open', ...to });
+        if (to) (place.current = link!.hash), post({ type: 'open', ...to });
         else if (words) openSite(words);
         return;
       }
@@ -360,20 +404,36 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
   const below = doc?.kind === 'site' && doc.under && beneath.current?.docId === doc.under ? beneath.current : null;
   /** Which page is to be seen */
   const seen = !doc ? '' : below ? below.docId : `${doc.docId} ${doc.view}`.trim();
-  // another one is seen from its top, or where it stood when someone comes back to it; and the menu it was chosen in closes (public/site.js)
-  const stood = useRef(new Map<string, number>());
+  // Another one is seen from its top, or as it was when someone comes back to it. Its address says which theme's stories are
+  // shown; public/site.js reads it there, and closes the menu that the page was chosen in
+  const stood = useRef(new Map<string, { top: number; hash: string }>());
   useLayoutEffect(() => {
     if (!seen) return;
-    window.scrollTo(0, (doc!.again && stood.current.get(seen)) || 0);
+    const was = (doc!.again && stood.current.get(seen)) || { top: 0, hash: place.current };
+    place.current = '';
+    const { history, location } = window;
+    history.replaceState(null, '', was.hash || location.pathname + location.search);
     window.dispatchEvent(new Event('hashchange'));
-    const onScroll = () => void stood.current.set(seen, window.scrollY);
+    window.scrollTo(0, was.top);
+    let { top } = was;
+    const onScroll = () => void (top = window.scrollY);
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      stood.current.set(seen, { top, hash: location.hash });
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seen]);
 
   const safe = useMemo(() => (doc ? harmless(doc.kind, doc.data, urlProblem) : null), [doc]);
-  const marked = useMemo(() => (doc && safe && (!doc.locked || doc.changed) ? markDocument(doc.kind, safe) : null), [doc, safe]);
+  /** For the boxes of the panels: an address stays there as it was typed, also one that is wrong. (A picture is shown there, too) */
+  const written = useMemo(() => (doc ? harmless(doc.kind, doc.data, (value: string, type: string) => (type === 'image' ? urlProblem(value, type) : null)) : null), [doc]);
+  const [marked, pale] = useMemo(() => {
+    if (!doc || !safe || (doc.locked && !doc.changed)) return [null, []];
+    const { lists } = markDocument(doc.kind, safe);
+    const { data, wordless } = named(safe, lists);
+    return [markDocument(doc.kind, data), wordless];
+  }, [doc, safe]);
   const shown = marked ? marked.data : safe;
   const belowShown = useMemo(() => below && harmless(below.kind, below.data, urlProblem), [below]);
   const photoAt = useCallback((href?: string) => tiles[href || '']?.photo || null, [tiles]);
@@ -389,7 +449,10 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     const fields: Field[] = doc && marked ? marked.fields : [];
     // (a programme of the homepage shows the photo of its page, and has a focal point of its own for it)
     places.current = locate(root, fields, ({ type, path, owner }) => (type === 'image' || type === 'video' ? valueAt(doc!.data, path) : type === 'focus' ? photoAt(valueAt(doc!.data, [...owner, 'href']))?.src : null));
-    root.querySelectorAll('[data-cms-open], [data-cms-sel]').forEach((el) => ['data-cms-open', 'data-cms-sel'].forEach((name) => el.removeAttribute(name)));
+    // (in a text PageText.tsx does it)
+    const [SIGNS, ours] = [['data-cms-open', 'data-cms-sel', 'data-cms-pale'], (el: Element) => !el.closest('.cms-text')];
+    for (const sign of SIGNS) Array.from(root.querySelectorAll(`[${sign}]`)).filter(ours).forEach((el) => el.removeAttribute(sign));
+    for (const at of pale) places.current.get(at)?.forEach((el) => el.setAttribute('data-cms-pale', ''));
     const thing = open && /\d$/.test(open.at) ? elementOf(places.current, open.at) : null;
     (thing?.matches('li') ? thing.firstElementChild : thing)?.setAttribute('data-cms-sel', '');
     holdMenu(thing);
@@ -441,6 +504,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
       photoAt,
       phone,
       onPhone: (on) => post({ type: 'phone', on }),
+      say: (words, canUndo) => setNote({ words, canUndo }),
       pick: (many) =>
         new Promise((done) => {
           const id = ++pickCount.current;
@@ -482,7 +546,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
             docId={doc.docId}
             view={doc.view}
             doc={withNotes(shown)}
-            text={(doc.kind === 'page' || doc.kind === 'story') && <PageText key={doc.turn} info={{ kind: doc.kind, doc: safe, file: slugOf(doc.docId), site, tiles }} stamp={doc.formKey} readOnly={doc.locked} asked={asked} changed={doc.changed || undefined} isNew={doc.focus === 'body'} stand={doc.stand} dirty={doc.dirty} onStand={post} onChange={patch} />}
+            text={(doc.kind === 'page' || doc.kind === 'story') && <PageText key={doc.turn} info={{ kind: doc.kind, doc: safe, written, file: slugOf(doc.docId), site, tiles }} stamp={doc.formKey} readOnly={doc.locked} asked={asked} changed={doc.changed || undefined} isNew={doc.focus === 'body'} stand={doc.stand} dirty={doc.dirty} onStand={post} onChange={patch} />}
           />
         )}
       </Guard>
@@ -513,7 +577,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
       {open &&
         createPortal(
           <SiteDrawer
-            page={{ kind: doc.kind, docId: doc.docId, view: doc.view, doc: safe, stories: list, tiles, site: siteNow.current, home: doc.kind === 'home' ? safe : home }}
+            page={{ kind: doc.kind, docId: doc.docId, view: doc.view, doc: safe, written, stories: list, tiles, site: siteNow.current, home: doc.kind === 'home' ? safe : home }}
             at={open.at}
             aim={open}
             elementOf={(at) => elementOf(places.current, at)}
@@ -524,6 +588,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
           />,
           document.body,
         )}
+      {note && createPortal(<Note words={note.words} onUndo={note.canUndo ? () => post({ type: 'undo' }) : undefined} onEnd={() => setNote(null)} />, document.body)}
       {createPortal(<Tips />, document.body)}
     </Forms.Provider>
   );

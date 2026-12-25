@@ -11,6 +11,7 @@ const FORMATTING =
 /** What a message says, and the explanation that belongs to it. The first that fits is used. */
 export const WHY = [
   // links (urls.mjs)
+  ['has no link', 'Press it on the page, and choose where it leads. Or take it out.'],
   ['not http://', 'What is sent over http can be read and changed on its way to the visitor. Nearly every website answers at https:// as well.'],
   ["an unusual letter in the site's name", 'Letters of other alphabets can look exactly like a to z. That is how other websites are imitated, so only plain letters are accepted.'],
   ['a valid site name', 'It needs a name such as www.example.org: no number in place of it, and no ":8080" after it.'],
@@ -20,6 +21,7 @@ export const WHY = [
   ["an email's subject and text", 'After the address, only ?subject=… and &body=… can follow. Anything else could send a copy to somebody the writer does not notice.'],
   ['leads to a program', 'It could harm the computer or phone of whoever opens it.'],
   ['https://, mailto: or tel:', 'That is: a website, an email address or a phone number. A page of this website is written as its name alone, such as about.html.'],
+  ['no page of this website', 'Choose a page from the list, or write the whole address of another website, such as www.example.org.'],
   ['a valid phone link', 'tel: and then the number, such as tel:+912212345678. Codes with * or # are not accepted.'],
   ['must not contain "//"', 'A browser can read what follows it as the name of another website.'],
   ['must not contain ".."', 'It leads out of this website.'],
@@ -33,6 +35,7 @@ export const WHY = [
   ['{ or }', "The website's files read these as orders, not as words. Use round brackets ( ) instead."],
   ['"import" or "export"', "At the beginning of a paragraph the website's files read these as orders, not as words. Begin with a capital letter: Import, Export."],
   ['still says "', 'These words only keep a place. Write your own there, or take that part out.'],
+  ['not filled in yet', 'A photo, a link or something else is missing, and nothing would be seen there on the website. Add it, or take that part out.'],
   ['invisible characters', 'They usually come with something that was pasted. Delete the words around that place and type them again.'],
   ['one paragraph', 'Press Enter where a new paragraph can begin.'],
   ['too many line breaks', 'Begin a new paragraph instead of a new line, or move part of it to another page.'],

@@ -1,6 +1,6 @@
 /**
  * Checks the supporting tools that do not need a live database:
- *   - "What changed" (describing a document and comparing two versions);
+ *   - where two versions of a page differ ("Earlier versions");
  *   - the export/import format, which must bring dates and pictures back exactly;
  *   - that the workflow files are well-formed, and that the publish workflow
  *     still holds each job to what it needs (including the SHA-256 of the
@@ -22,7 +22,8 @@ import { PUBLISHES_AN_HOUR, PUBLISH_HOURS, REMEMBER_DAYS } from '../backend/type
 import { SHOWN, whatIsNew } from '../functions/changes.js';
 import { startWorkflow } from '../functions/github.js';
 import { accessMail, escapeHtml, publishMail, titleLine } from '../functions/mail.js';
-import { describeDoc, diffLines, summariseDiff } from '../shared/describe.mjs';
+import { changedParts, changedPlaces } from '../shared/changed.mjs';
+import { describeChanges } from '../shared/describe.mjs';
 import { readBack } from '../shared/format';
 import { BLOCKS, KINDS, LIMITS } from '../shared/schema.mjs';
 import { decode, encode } from '../scripts/lib/transfer.mjs';
@@ -35,30 +36,44 @@ const check = (ok, what) => {
   }
 };
 
-// ---- what changed
+// ---- where two versions differ
 const before = readBack('page', fs.readFileSync('content/pages/education.mdx', 'utf8'));
-const after = JSON.parse(JSON.stringify(before));
-after.title = 'Education and Learning';
-// the first paragraph, wherever the looks of the opening stand; and one heading or paragraph further down goes
-const words = after.body.children.filter((c) => /^(p|h\d)$/.test(c.type));
-words[0].children[0].text += ' Added sentence.';
-after.body.children.splice(after.body.children.indexOf(words[2]), 1);
-const a = describeDoc('page', before);
-const b = describeDoc('page', after);
-check(a.length > 20 && a[0] === `Title: ${before.title}`, 'a page is described in readable lines');
-const diff = diffLines(a, b);
-const added = diff.filter((d) => d.op === 'add').map((d) => d.text);
-const removed = diff.filter((d) => d.op === 'del').map((d) => d.text);
-check(added.includes('Title: Education and Learning') && removed.includes(`Title: ${before.title}`), 'the title change is shown as one line out, one line in');
-check(added.some((t) => t.endsWith('Added sentence.')), 'the added sentence is shown');
-check(removed.length === 3 && added.length === 2, `only what changed is marked (${removed.length} out, ${added.length} in)`);
-check(diff.filter((d) => d.op !== 'del').map((d) => d.text).join('\n') === b.join('\n'), 'the comparison reads as the new version when removals are left out');
-check(diff.filter((d) => d.op !== 'add').map((d) => d.text).join('\n') === a.join('\n'), 'and as the old version when additions are left out');
-check(summariseDiff(diff).some((d) => d.op === 'gap'), 'long unchanged stretches are folded away');
-check(diffLines(a, a).every((d) => d.op === 'same') && summariseDiff(diffLines(a, a)).length === 0, 'identical versions show no changes');
-check(describeDoc('home', readBack('home', fs.readFileSync('content/settings/home.json', 'utf8'))).some((l) => l.startsWith('Hero › Headline:')), 'the homepage is described by section');
-const hek = describeDoc('hek', { text: { 't-0123456789': [{ t: 'text', v: 'Hello ' }, { t: 'a', href: 'a.html', c: [{ t: 'text', v: 'there' }] }] }, links: { 'l-0123456789': 'mailto:x@example.org' } });
-// (each line now carries the label of the piece it changes, as cms/tests/hek.test.ts also expects)
+const change = (how) => {
+  const after = structuredClone(before);
+  how(after, after.body.children);
+  return [changedPlaces(before, after).map((path) => path.join('.')).join(' '), changedParts('page', before, after).join(', ')];
+};
+const isParagraph = (c) => c.type === 'p';
+const nth = before.body.children.findIndex(isParagraph);
+const later = before.body.children.findLastIndex(isParagraph);
+const sentence = { type: 'p', children: [{ type: 'text', text: 'A new sentence.' }] };
+const cases = [
+  ['nothing', () => {}, '', ''],
+  ['a title', (d) => (d.title = 'Another'), 'title', 'Title'],
+  ['some words of a paragraph', (d, c) => (c[nth].children[0].text += ' More.'), `body.children.${nth}`, 'Page content'],
+  ['a new paragraph, and one far below it', (d, c) => (c.splice(nth, 0, sentence), (c[later + 1].children[0].text += ' More.')), `body.children.${nth} body.children.${later + 1}`, 'Page content'],
+  ['a paragraph that went: nothing of it is there any more', (d, c) => c.splice(nth, 1), '', 'Page content'],
+  ['a paragraph in another place', (d, c) => c.push(c.splice(nth, 1)[0]), `body.children.${before.body.children.length - 1}`, 'Page content'],
+  ['a setting that is empty now and one that says nothing', (d) => ((d.heroImageAlt = ''), (d.heroFocusPhone = null)), '', before.heroImageAlt ? 'Description of the photo' : ''],
+];
+for (const [what, how, places, parts] of cases) {
+  const [at, named] = change(how);
+  check(at === places && (named === parts || (parts && !!named && what.startsWith('a setting'))), `${what} ("${at}", "${named}")`);
+}
+const inOtherOrder = (v) => (Array.isArray(v) ? v.map(inOtherOrder) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, inOtherOrder(x)])) : v);
+check(!changedPlaces(before, inOtherOrder(before)).length && !changedParts('page', before, inOtherOrder(before)).length, 'the order in which something is stored is no difference');
+const home = readBack('home', fs.readFileSync('content/settings/home.json', 'utf8'));
+const front = structuredClone(home);
+front.programs[1].title = 'Another programme';
+front.programs.unshift({ title: 'New', blurb: 'New.', href: 'new.html' });
+front.hero.eyebrow = 'New';
+check(changedPlaces(home, front).map((path) => path.join('.')).sort().join() === 'hero.eyebrow,programs.0,programs.2.title', `in a list, only the new one and the changed words of another (${changedPlaces(home, front).join(' | ')})`);
+check(changedPlaces(undefined, before).length > 3 && !changedPlaces(before, undefined).length, 'a first version is new everywhere, and one that is empty has no places');
+const endless = (how) => ({ body: { type: 'root', children: Array.from({ length: 20_000 }, (_, i) => ({ type: 'p', children: [{ type: 'text', text: how(i) }] })) } });
+const from = Date.now();
+const far = changedPlaces(endless((i) => `line ${i % 3}`), endless((i) => (i === 1 || i === 19_998 ? 'changed' : `line ${i % 3}`)));
+check(far.length === 2 && Date.now() - from < 3000, `an endless page is compared in a moment, too (${far.length} places, ${Date.now() - from} ms)`);
+const hek = describeChanges({ text: { 't-0123456789': [{ t: 'text', v: 'Hello ' }, { t: 'a', href: 'a.html', c: [{ t: 'text', v: 'there' }] }] }, links: { 'l-0123456789': 'mailto:x@example.org' } });
 check(hek.join('|') === 'Text t-0123456789: Hello [there](a.html)|Link l-0123456789 goes to: mailto:x@example.org', `Humrahe Khair changes are described (${hek.join('|')})`);
 
 // ---- export / import format

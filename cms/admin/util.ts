@@ -121,6 +121,31 @@ export async function resolveMedia(backend: Backend, site: SiteId, data: any): P
   );
 }
 
+/** What was published of each story. It stays as it is, so one reading of each is enough */
+const cards = new Map<string, any>();
+/**
+ * The stories as the website has them, where that is not what the editor was built with: those published since, and null for
+ * each that was taken off. A story whose file was changed after that (`changed`) is there already.
+ */
+export async function newerStories(backend: Backend, site: SiteId, rows: { id: string; kind: Kind; changed?: number; meta?: DocMeta | null }[]): Promise<Record<string, any>> {
+  const all = await Promise.all(
+    rows.map(async ({ id, kind, changed = 0, meta }) => {
+      if (kind !== 'story' || !meta || !(meta.deleted || meta.publishedRev > 0)) return [];
+      if (meta.deleted) return [[id, null]];
+      if ((meta.publishedAt || 0) < changed) return [];
+      const key = `${site}|${id}|${meta.publishedRev}`;
+      if (!cards.has(key)) {
+        const story = await backend.loadContent(site, id, 'published', changed).catch(() => null);
+        if (!story) return [];
+        await resolveMedia(backend, site, story.heroImage);
+        cards.set(key, story);
+      }
+      return [[id, cards.get(key)]];
+    }),
+  );
+  return Object.fromEntries(all.flat());
+}
+
 /**
  * Before publishing: fails, in words for the person, if the document uses an
  * uploaded picture that is neither in this site's store nor on the website,
@@ -273,6 +298,8 @@ export function reportActivity(target: Pick<Window, 'addEventListener' | 'remove
 }
 
 /** The site's own listing pages, which are parts of the settings of the site */
+/** Where the settings of the site hold the words of each of them */
+export const VIEWS: Record<string, string> = { stories: 'storiesPage', sitemap: 'sitemapPage', search: 'searchPage', notfound: 'notFoundPage' };
 export const LISTINGS: Record<string, string> = { stories: 'Stories page', sitemap: 'Site index', search: 'Search page', notfound: 'Page not found' };
 /** What a page is called */
 export const nameOf = ({ kind, title }: Pick<BaselineEntry, 'kind' | 'title'>, view = ''): string =>

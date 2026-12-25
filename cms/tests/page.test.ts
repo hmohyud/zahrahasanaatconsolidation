@@ -55,6 +55,7 @@ async function main() {
   const { blank } = await import('../admin/NewDoc');
   const { PageEditing, withLine } = await import('../admin/text/editing');
   const { placeIn } = await import('../admin/text/ways');
+  const { hasRoomForDrawing } = await import('../../components/RichBody');
   const schema = getSchema(extensions as any);
   const parse = (mdx: string): any => (tmdx as any).parseMDX(mdx, bodyField, (u: string) => u);
   const write = (body: any): string => (tmdx as any).serializeMDX(body, bodyField, (u: string) => u);
@@ -413,11 +414,20 @@ async function main() {
   /* ---- 4 ---- */
 
   /** Writes something else in place of the words that only keep a place, and chooses what is to be chosen */
+  const WANTED: Record<string, any> = {
+    buttonRow: { buttons: [{ label: 'Give', url: 'contribute.html' }] },
+    gallery: { images: [{ url: 'assets/a.jpg' }] },
+    carousel: { images: [{ url: 'assets/a.jpg' }] },
+    mediaText: { image: 'assets/a.jpg' },
+    embed: { url: 'https://www.youtube.com/embed/2WxlcQOZ7Vk' },
+    portalEmbed: { url: 'https://apply.zahrahasanaat.org' },
+    videoFile: { src: 'assets/video/name.mp4' },
+    contactCard: { email: 'someone@example.org' },
+  };
   const fillIn = (text: ReturnType<typeof open>) => {
     const { tr } = text.editor.state;
     tr.doc.descendants((node: PMNode, pos: number) => {
-      const { buttons } = node.attrs;
-      if (buttons?.some((b: any) => !b.url)) tr.setNodeAttribute(tr.mapping.map(pos), 'buttons', [{ label: 'Give', url: 'contribute.html' }]);
+      for (const [name, value] of Object.entries(WANTED[node.type.name] || {})) if (!node.attrs[name]?.length) tr.setNodeAttribute(tr.mapping.map(pos), name, value);
       if (!node.isTextblock || !isPlaceholder(node.textContent)) return;
       const [from, to] = [tr.mapping.map(pos + 1), tr.mapping.map(pos + 1 + node.content.size)];
       tr.insertText(`Written by hand ${pos}`, from, to);
@@ -445,6 +455,7 @@ async function main() {
       const { state } = text.editor;
       text.editor.view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(section.from + 1))));
       blocks.add(text.editor, fromFile({ type: 'root', children: ready.blocks }, schema).firstChild!);
+      if (!problems().length && !['line', 'table'].includes(ready.name)) fail(`${page.name}: ${ready.label} in the text could be published as it is`);
       fillIn(text);
       text.sound(`${ready.label} in the text`);
       if (text.file() === before) fail(`${page.name}: ${ready.label} is not in the text`);
@@ -544,7 +555,8 @@ async function main() {
     }
     if (page.kind === 'page') differ(`${page.name}, related links`, RELATED, (look) => pictures.linksPicture(info, { links: [{ label: 'One' }, { label: 'Two' }, { label: 'Three' }], look }));
     const bare = { ...info, doc: { ...info.doc, heroImage: undefined } };
-    for (const { name, label, options } of looksOf(page.kind)) if (name !== 'photo' || page.doc.heroImage) differ(`${page.name}, ${label}`, options, (value) => pictures.pagePicture(name === 'header' ? bare : info, name, value));
+    // (a photo's looks are offered where there is one, and a drawing where it has room)
+    for (const { name, label, options } of looksOf(page.kind)) if (name === 'photo' ? page.doc.heroImage : name !== 'drawing' || hasRoomForDrawing(page.kind as any, page.doc.body)) differ(`${page.name}, ${label}`, options, (value) => pictures.pagePicture(name === 'header' ? bare : info, name, value));
   }
   for (const { value } of TEXTS) if (!told.has(value)) fail(`the words of a section are nowhere offered as ${value}`);
   for (const [name, options] of Object.entries(SITE_LOOKS)) differ(`the whole site's ${name}`, options.slice(1), (value) => pictures.sitePicture({ ...site, look: { ...site.look, [name]: value } }, name));

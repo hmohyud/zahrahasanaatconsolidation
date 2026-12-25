@@ -6,9 +6,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { WORDS_BESIDE } from '../../../lib/looks.mjs';
 import { FieldForm, Forms, isFrom, parted } from '../FieldForm';
-import { BackIcon, ChevronDownIcon, CloseIcon, PictureIcon, PlusIcon } from '../icons';
+import { BackIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, PictureIcon, PlusIcon, TrashIcon } from '../icons';
 import { tip, Why } from '../Tip';
-import { FINGER, is, isCalm, useBeside } from './beside';
+import { FINGER, is, reveal, useBeside } from './beside';
 import type { Picture } from './pictures';
 import { found, suited } from './suits';
 import Tiles, { NOTHING, telling, type Option } from './Tiles';
@@ -44,6 +44,16 @@ export type Group = About & {
   /** The pictures are things to add, and not choices */
   things?: boolean;
 };
+/** Does a thing stand beside its neighbour, and not above or below it? */
+export function inRow(el?: Element | null): boolean {
+  const box = el?.getBoundingClientRect();
+  return !!box && [el!.previousElementSibling, el!.nextElementSibling].some((other) => {
+    const { top = Infinity, bottom = 0, height = 0 } = other?.getBoundingClientRect() || {};
+    return height > 0 && Math.min(bottom, box.bottom) - Math.max(top, box.top) > Math.min(height, box.height) / 2;
+  });
+}
+/** Where something goes with the next press */
+export const Arrow = ({ by, isRow }: { by: 1 | -1; isRow?: boolean | null }) => <span className={isRow ? 'cms-sideways' : undefined}>{by < 0 ? <ChevronUpIcon /> : <ChevronDownIcon />}</span>;
 export type Action = [title: string, icon: React.ReactNode, on: () => Seen, off?: boolean];
 export type Face = {
   /** Tells one thing from another */
@@ -55,6 +65,8 @@ export type Face = {
   /** Where it is on the page */
   at: () => Seen;
   actions: Action[];
+  /** Takes it out, and says where on the page it was. That closes the drawer */
+  onDelete?: () => Seen;
   /** Something for the whole of it, below everything else. `off`: why it cannot be done just now */
   last?: { name: string; icon: React.ReactNode; on: () => void; off?: string };
   /** The looks of the whole site that the pictures are drawn in, as classes */
@@ -75,7 +87,7 @@ const PHOTO = ['image', 'focus'];
 export function groupsOf(fields: Field[], about: About): Group[] {
   const group = (name: string, form: Field[]): Group[] => (form.length ? [{ ...about, name, label: '', form }] : []);
   const plain = fields.filter((f) => f.type !== 'select' && f.type !== 'richtext');
-  const first = PHOTO.includes(plain[0]?.type) ? plain.filter((f) => PHOTO.includes(f.type)) : plain.filter((f) => f.type === 'list');
+  const first = PHOTO.includes(plain[0]?.type) ? plain.filter((f) => PHOTO.includes(f.type) || f.name === 'caption' || f.name === 'alt') : plain.filter((f) => f.type === 'list');
   const choices = fields.filter((f) => f.type === 'select').map((choice): Group => ({ ...about, name: choice.name, label: choice.label, form: [], choice }));
   return [...group('first', first), ...choices, ...group('more', plain.filter((f) => !first.includes(f)))];
 }
@@ -85,15 +97,6 @@ const FEW = 6;
 /** Is it one? (the drawings for a section are large) */
 const isLong = ({ name, options }: Field) => options.length > (name === 'art' ? FEW : 12);
 
-/** Moves the page, if it must, so that something is seen between the site's bar and the drawer */
-function reveal(box: Seen, drawer: HTMLElement, isBeside: boolean) {
-  if (!box || !box.height) return;
-  const [from, to] = isBeside ? [0, window.innerHeight] : [document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0, drawer.getBoundingClientRect().top];
-  const seen = Math.min(box.bottom, to) - Math.max(box.top, from);
-  if (seen >= Math.min(box.height, (to - from) * 0.9)) return;
-  window.scrollBy({ top: box.top - from - Math.max(0, to - from - box.height) / 2, behavior: isCalm() ? 'auto' : 'smooth' });
-}
-
 /** The box or the button for one setting: a field or a choice by its name, and an entry of a list by its number */
 function controlOf(body: HTMLElement, first: string, setting: Path): HTMLElement | null {
   let place = (first && body.querySelector(`[data-group="${first}"]`)) || body;
@@ -102,19 +105,26 @@ function controlOf(body: HTMLElement, first: string, setting: Path): HTMLElement
   return kinds.map((kind) => place.querySelector<HTMLElement>(kind)).find(Boolean) || null;
 }
 
-/** The first ones of a long choice: automatic, nothing, the present one, and what suits the place best */
-function Few({ group, kept, ...tiles }: { group: Group; kept: string[] } & Omit<React.ComponentProps<typeof Tiles>, 'parts' | 'choice'>) {
+/** The first ones of a long choice: automatic, nothing, the present one, and what suits the place best. That row stays as it
+ *  is while the drawer is open (`rows`), unless another one was chosen elsewhere */
+function Few({ group, rows, id, ...tiles }: { group: Group; rows: Map<string, Option[]>; id: string } & Omit<React.ComponentProps<typeof Tiles>, 'parts' | 'choice'>) {
+  const { words = [''], used } = group;
   const choice = group.choice!;
   const { value, of, picture, things } = tiles;
   const shown = useMemo((): (Option | null)[] => {
     const options: Option[] = choice.options;
     if (things) return options;
     if (!isLong(choice)) return [null, ...telling(options, picture, value)];
-    const names = new Set([NOTHING, ...(value && !kept.slice(0, FEW - 3).includes(value) ? [value] : []), ...kept].slice(0, FEW));
-    return [null, ...telling([...names].flatMap((name) => options.find((o) => o.value === name) || []), picture, value).slice(0, FEW - 1)];
+    let row = rows.get(id);
+    if (!row || (value && !row.some((o) => o.value === value))) {
+      const names = new Set([NOTHING, ...(value ? [value] : []), ...suited(options, words, used)].slice(0, FEW));
+      row = telling([...names].flatMap((name) => options.find((o) => o.value === name) || []), picture, value).slice(0, FEW - 1);
+      rows.set(id, row);
+    }
+    return [null, ...row];
     // (`of` says what the pictures depend on)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [choice.options, value, of, kept, things]);
+  }, [choice.options, value, of, rows, id, things]);
   return <Tiles {...tiles} choice={choice} parts={[['', shown]]} />;
 }
 
@@ -143,13 +153,16 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
   const { first, setting } = aim;
   const tapped = aim.tapped ? aim.tapped.getAttribute('src') || aim.tapped.textContent! : '';
   const isMeant = !!(tapped || setting);
-  const at = () => (aim.tapped?.isConnected ? aim.tapped.getBoundingClientRect() : face.at());
+  const gap = useRef<Seen>();
+  // the part of its face that is asked for can have a place of its own, as the links at the end of a page have
+  const at = () => gap.current || (aim.tapped?.isConnected ? aim.tapped.getBoundingClientRect() : face.groups.find(({ name }) => name === first)?.at?.() || face.at());
+  const isBack = useRef(false);
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const forms = React.useContext(Forms);
   const { pick } = forms;
-  const isBeside = useBeside(box, at);
-  const show = (seen: Seen) => reveal(seen, box.current!, isBeside);
+  useBeside(box, at);
+  const show = (seen: Seen) => reveal(seen, box.current);
   const [open, setOpen] = useState('');
   const whole = face.groups.find(({ name }) => `${face.id} ${name}` === open);
 
@@ -159,7 +172,9 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
     const words = !is(FINGER) && face.words && body.current!.querySelector<HTMLInputElement>('.cms-field input, textarea');
     if (!now?.closest('.cms-typing') && (is(FINGER) || !now?.closest('.cms-text'))) (words || box.current!).focus({ preventScroll: true });
     if (words && words === document.activeElement) words.select();
-    show(at());
+    // (the way back leads from drawer to drawer, and not over the page)
+    if (!isBack.current) show(at());
+    isBack.current = false;
     // (not when the cursor goes to another section: that one is in sight)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [face.id.split(' ')[0]]);
@@ -183,12 +198,15 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
     if (group) body.current!.scrollTop = group.offsetTop - 12;
   }, [face.id, first, open]);
 
-  // what is offered for a place stays as it is while the drawer is open
-  const offers = useRef(new Map<string, string[]>());
-  const kept = ({ name, choice, words = [''], used }: Group) => {
-    const key = `${face.id} ${name}`;
-    if (!offers.current.has(key)) offers.current.set(key, suited(choice!.options, words, used));
-    return offers.current.get(key)!;
+  const rows = useRef(new Map<string, Option[]>());
+  // what is gone is not to be mistaken for what comes after it: the page stays where it was, and the drawer closes
+  const onDelete = () => {
+    const seen = face.onDelete!();
+    const from = window.scrollY;
+    reveal(seen, box.current, true);
+    gap.current = seen && new DOMRect(seen.x, seen.y + from - window.scrollY, seen.width, seen.height);
+    onClose();
+    forms.say?.('Deleted', true);
   };
 
   const choiceOf = (group: Group) => ({
@@ -219,7 +237,7 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
           </div>
         )}
         {choice && (
-          <Few {...choiceOf(group)} kept={kept(group)}>
+          <Few {...choiceOf(group)} rows={rows.current} id={`${face.id} ${group.name}`}>
             {photo && (
               <button type="button" className="cms-tile cms-tile--photo" {...tip(photo.label)} tabIndex={-1} onClick={takePhoto}>
                 <span className="cms-mini">
@@ -234,7 +252,10 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
             fields={form}
             value={value}
             onChange={(next) => {
-              for (const { name } of form) if (next[name] !== value[name]) group.set({ [name]: next[name] }, `${group.name} ${name}`);
+              const names = Object.keys({ ...value, ...next }).filter((name) => next[name] !== value[name]);
+              // another photo is a step of its own
+              const isPhoto = form.some((f) => f.type === 'image' && names.includes(f.name));
+              if (names.length) group.set(Object.fromEntries(names.map((name) => [name, next[name]])), isPhoto ? newStep() : `${group.name} ${names}`);
             }}
           />
         )}
@@ -263,7 +284,7 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
     <div ref={box} className="cms-drawer" data-cms-ui="" role="dialog" aria-label={face.title} tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && (whole ? setOpen('') : onClose())}>
       <div className="cms-drawer-head">
         {back && (
-          <button type="button" className="cms-tool" {...tip(back[0])} onClick={back[1]}>
+          <button type="button" className="cms-tool" {...tip(back[0])} onClick={() => ((isBack.current = !whole), back[1]())}>
             <BackIcon />
           </button>
         )}
@@ -276,6 +297,11 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
                 {icon}
               </button>
             ))}
+          {!whole && face.onDelete && (
+            <button type="button" className="cms-tool" {...tip('Delete')} onClick={onDelete}>
+              <TrashIcon />
+            </button>
+          )}
         </div>
         <button type="button" className="cms-tool" {...tip('Close')} onClick={onClose}>
           <CloseIcon />

@@ -21,6 +21,7 @@ function fit(box: HTMLElement, sheet: HTMLElement, show: Picture['show']) {
   if (piece?.height) {
     const by: Record<NonNullable<Picture['show']>[1], number> = {
       height: (h * 0.86) / Math.max(piece.height, LOW),
+      whole: Math.min((h * 0.86) / Math.max(piece.height, LOW), (w * 0.94) / piece.width),
       width: Math.min((w * 0.94) / piece.width, (h * 0.88) / piece.height),
       drawing: (h * 0.92) / Math.min(piece.width, piece.height),
       mark: piece.height > 40 ? (h * 0.8) / piece.height : (w * 0.86) / 154, // the line is 154px wide (styles/page.css)

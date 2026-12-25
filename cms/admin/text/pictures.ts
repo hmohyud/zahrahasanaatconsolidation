@@ -11,13 +11,13 @@ import type { Block } from './blocks';
 import { drawArticle, drawHeader, drawLinks, type PageInfo, type Tree } from './drawing';
 import { levelOf, type Section } from './sections';
 
-/** `show`: the piece of it that the choice is about, which fills the picture's height or its width. A `drawing` is as large as
- *  its box allows, in the middle of it, and so is the `mark` over a heading. `looks`: the classes of the whole site's looks */
-export type Picture = { drawn: Drawn; show?: [selector: string, fills: 'height' | 'width' | 'drawing' | 'mark']; looks?: string };
+/** `show`: the piece of it that the choice is about, which fills the picture's height or its width, or is seen `whole`. A `drawing`
+ *  is as large as its box allows, in the middle of it, and so is the `mark` over a heading. `looks`: the classes of the whole site's looks */
+export type Picture = { drawn: Drawn; show?: [selector: string, fills: 'height' | 'width' | 'whole' | 'drawing' | 'mark']; looks?: string };
 
 const HEADING: Picture['show'] = ['.part--headed > :first-child', 'mark'];
-const PHOTO: Picture['show'] = ['.media-row-media', 'height'];
-const SHOW: Record<string, Picture['show']> = { heading: HEADING, headings: HEADING, drawing: ['.opening-art', 'drawing'], frame: PHOTO, ratio: PHOTO, zoom: PHOTO, button: ['.btn-row a', 'height'] };
+const PHOTO: Picture['show'] = ['.media-row-media', 'whole'];
+const SHOW: Record<string, Picture['show']> = { heading: HEADING, headings: HEADING, drawing: ['.opening-art', 'drawing'], frame: PHOTO, ratio: PHOTO, zoom: PHOTO, button: ['.btn-row a', 'whole'] };
 
 const isTree = (child: Tree | string): child is Tree => typeof child !== 'string';
 const isPart = (child: Tree | string): child is Tree => isTree(child) && /^part /.test(child.attrs.class || '');
@@ -108,7 +108,12 @@ export function sitePicture(site: SiteSettings, name: string): Picture {
 /** The top of the page, its opening words or a story's last ones, or its first heading, with one of the page's own looks changed */
 export function pagePicture(info: PageInfo, name: string, value?: string, title = '…'): Picture {
   const page = { ...info, doc: { ...info.doc, look: chosen({ ...info.doc.look, [name]: value }) } };
-  if (name === 'header' || name === 'photo') return { drawn: drawn(drawHeader(page)) };
-  const nodes = name === 'drawing' || name === 'ending' ? [LINE] : [LINE, { type: 'h2', children: [{ type: 'text', text: title }] }, LINE];
+  const [first] = info.doc.body?.children || [];
+  const opening = [...(first?.name === 'Section' ? [first] : []), LINE];
+  if (name === 'photo') return { drawn: drawn(drawHeader(page)) };
+  // (some are one with the page's opening, and stand on its ground)
+  if (name === 'header') return { drawn: ['div', {}, drawn(drawHeader(page)), ...(value === 'joined' ? [['div', { class: 'page-main' }, only(drawArticle(page, opening), 0)] as Drawn] : [])] };
+  if (name === 'drawing') return { drawn: only(drawArticle(page, opening), 0), show: SHOW.drawing };
+  const nodes = name === 'ending' ? [LINE] : [LINE, { type: 'h2', children: [{ type: 'text', text: title }] }, LINE];
   return { drawn: only(drawArticle(page, nodes), nodes.length > 1 ? 1 : 0), show: SHOW[name] };
 }

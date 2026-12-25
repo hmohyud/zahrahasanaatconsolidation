@@ -89,8 +89,9 @@ const components: Blocks = {
     // bold words that are the whole paragraph are a label, and stay with what it is about (styles/page.css)
     const said = [props?.children?.props?.content ?? []].flat().filter((n: any) => n?.type !== 'text' || n.text?.trim());
     const label = said.length === 1 && said[0].bold && 'label';
-    const mark = classes([isArabic({ text }) ? 'arabic-line' : onward ? 'onward' : classes([props?.mark, /^["“‘'(]*J/.test(text) && 'hangs']), label]);
-    return <p className={mark || undefined} data-year={props?.year} data-day={props?.day}>{props?.children}</p>;
+    const arabic = isArabic({ text });
+    const mark = classes([arabic ? 'arabic-line' : onward ? 'onward' : classes([props?.mark, /^["“‘'(]*J/.test(text) && 'hangs']), label]);
+    return <p className={mark || undefined} {...(arabic && { lang: 'ar', dir: 'rtl' })} data-year={props?.year} data-day={props?.day}>{props?.children}</p>;
   },
   // pieces that lib/compose.ts sees in the text: a line of a heading, the thing to do in a list
   line: ({ children }: any) => <span className="line">{children}</span>,
@@ -155,12 +156,24 @@ const opensWithWords = ({ heading, look, runs }: Part) =>
   !/"type":"img"/.test(JSON.stringify(runs)) &&
   textOf(runs.map((run) => run.nodes)).length < 1100;
 
+const partsOf = (kind: 'page' | 'story', content: any, drawn: boolean): Part[] => (kind === 'story' ? composeStory : compose)(content?.children || [], drawn);
+/** A long page has a list of its sections */
+const listed = (kind: 'page' | 'story', content: any) => {
+  const sections = kind === 'page' ? sectionsOf(content) : [];
+  return sections.length > 6 ? sections : null;
+};
+/** The site editor asks: can a drawing stand beside the first words of this page? */
+export function hasRoomForDrawing(kind: 'page' | 'story', content: any): boolean {
+  const [first] = partsOf(kind, content, true);
+  return !!first && opensWithWords(first) && !listed(kind, content);
+}
+
 /** The text of a page or a story. What nobody chose a look for (lib/looks.mjs) is decided here */
 export default function RichBody({ content, kind = 'page', doc, site }: { content: any; kind?: 'page' | 'story'; doc?: any; site?: SiteSettings }) {
   const drawn = drawsGold(site?.look);
-  const parts = (kind === 'story' ? composeStory : compose)(content?.children || [], drawn);
-  const sections = kind === 'page' ? sectionsOf(content) : [];
-  const contents = sections.length > 6 && <Contents sections={sections} />;
+  const parts = partsOf(kind, content, drawn);
+  const sections = listed(kind, content);
+  const contents = sections && <Contents sections={sections} />;
   const chosen = doc?.look || {};
   // the medallions over the headings, and the drawing, start from a different one on each page
   let turn = Array.from(String(doc?.title || '')).reduce((n, c) => n + c.charCodeAt(0), 0);

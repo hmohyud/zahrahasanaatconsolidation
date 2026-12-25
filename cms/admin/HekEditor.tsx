@@ -16,7 +16,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConflictError, DocMeta, Problem, storedChange } from '../backend/types';
-import { describeDoc, setHekPage } from '../shared/describe.mjs';
+import { describeChanges } from '../shared/describe.mjs';
 import { HEK_BASE, HEK_KEY } from '../shared/schema.mjs';
 import { urlProblem } from '../shared/urls.mjs';
 import { validateDoc } from '../shared/validate.mjs';
@@ -34,7 +34,7 @@ import Recovery from './Recovery';
 import { goesOn, useSteps, type From } from './steps';
 import { tip, Why } from './Tip';
 import { BaselineEntry, checkUploads, destination, historyKey, loadBaseline, previewOrigin, tooMuch } from './util';
-import Versions from './Versions';
+import Versions, { type Version } from './Versions';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 const FILES: Record<string, string> = { 'page.index': 'index.html', 'page.atlas': 'atlas.html' };
@@ -225,6 +225,10 @@ export default function HekEditor({
   const [notice, setNotice] = useState<Said | null>(null);
   const [loadError, setLoadError] = useState<Said | null>(null);
   const [showVersions, setShowVersions] = useState(false);
+  // an earlier version, shown in place of the page
+  const [looking, setLooking] = useState<Version | null>(null);
+  const lookingNow = useRef<Version | null>(null);
+  lookingNow.current = looking;
   const [showHidden, setShowHidden] = useState(false);
   const [picking, setPicking] = useState(false);
   const [frameKey, setFrameKey] = useState(0);
@@ -240,7 +244,7 @@ export default function HekEditor({
   const onDraft = dirty && !!steps.from.isDraft;
   // while something is on its way the page takes no changes
   const lockedRef = useRef(false);
-  lockedRef.current = !!busy;
+  lockedRef.current = !!busy || !!looking;
 
   const post = useCallback(
     (msg: any) => {
@@ -249,8 +253,20 @@ export default function HekEditor({
     [origin],
   );
 
-  /** Puts a stored set of changes on the screen: the page starts again as written, then shows exactly these. */
-  const load = useCallback(
+  /** The page is to show exactly the changes that are on the screen, or those of an earlier version */
+  const showNow = useCallback(() => {
+    const changes = lookingNow.current ? onlyChanges(lookingNow.current.data) : changesRef.current;
+    post({ type: 'init', changes, media: media.current, locked: lockedRef.current });
+  }, [post]);
+  /** The page starts again as written */
+  const startAgain = useCallback(() => {
+    setSelected(null);
+    setTyped(null);
+    setShown(null);
+    setReady(false);
+    setFrameKey((k) => k + 1);
+  }, []);
+  const findPictures = useCallback(
     async (data: any) => {
       const found: Record<string, string> = {};
       await Promise.all(
@@ -263,16 +279,19 @@ export default function HekEditor({
           }),
       );
       media.current = { ...media.current, ...found };
+    },
+    [backend, site],
+  );
+  /** Puts a stored set of changes on the screen: the page starts again as written, then shows exactly these. */
+  const load = useCallback(
+    async (data: any) => {
+      await findPictures(data);
       changesRef.current = onlyChanges(data);
       setChanges(changesRef.current);
       setStoredBase(typeof data.base === 'string' ? data.base : '');
-      setSelected(null);
-      setTyped(null);
-      setShown(null);
-      setReady(false);
-      setFrameKey((k) => k + 1);
+      startAgain();
     },
-    [backend, site],
+    [findPictures, startAgain],
   );
 
   /** What the database has for this page. */
@@ -354,12 +373,6 @@ export default function HekEditor({
     // a page is loaded once, when it is opened
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site, entry.id]);
-
-  // History names each change by the piece of this page it is attached to
-  useEffect(() => {
-    setHekPage(page);
-    return () => setHekPage(null);
-  }, [page]);
 
   // Changes are kept on this computer as they are made (a moment after the last one), and at once when the
   // page is closed or the tab is hidden, so nothing is lost by moving away and nobody is asked first.
@@ -464,15 +477,16 @@ export default function HekEditor({
       if (says.type !== 'ready' && says.type !== 'applied') window.dispatchEvent(new Event('cms-activity'));
       if (says.type === 'ready') {
         setReady(true);
-        // the page is told to show exactly what is stored (or, while editing, what has been changed since), and whether it is locked
-        post({ type: 'init', changes: changesRef.current, media: media.current, locked: lockedRef.current });
+        showNow();
       } else if (says.type === 'applied') {
         if (says.shown.base !== built.base) {
           // the page on screen is not the copy the editor's list describes: nothing is edited or published on it
           pageRef.current = null; // "Try again" reads the list afresh
           setLoadError({ words: OUT_OF_STEP, why: REBUILD });
         }
-        setShown(says.shown);
+        if (!lookingNow.current) setShown(says.shown);
+      } else if (lookingNow.current) {
+        return; // an earlier version is only looked at
       } else if (says.type === 'shown') {
         noteShown(says.key, says.how);
       } else if (says.type === 'text') {
@@ -489,12 +503,12 @@ export default function HekEditor({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [origin, post, noteShown]);
+  }, [origin, showNow, noteShown]);
 
   // The page itself is told too when it is locked and when it is open again: what is typed while a version
   // is on its way would be on the screen and in no version.
   useEffect(() => {
-    if (ready) post({ type: 'init', changes: changesRef.current, media: media.current, locked: !!busy });
+    if (ready) showNow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy]);
 
@@ -564,9 +578,19 @@ export default function HekEditor({
     await reload(m); // the screen then shows what was really published
     return true;
   };
+  /** Shows an earlier version in place of the page, or the page again */
+  const lookAt = async (version: Version | null) => {
+    if (version) await findPictures(version.data);
+    setLooking(version);
+    startAgain();
+  };
+  const closeVersions = () => {
+    setShowVersions(false);
+    if (looking) lookAt(null);
+  };
   const discard = async () => {
     if (!(await ask({ title: 'Throw away your changes?', why: 'The website stays as it is. This cannot be undone.', yes: 'Throw away' }))) return;
-    setShowVersions(false);
+    closeVersions();
     forget();
     return reload(state);
   };
@@ -615,11 +639,7 @@ export default function HekEditor({
     const next = lockedRef.current || busy ? null : go(to);
     if (!next) return;
     put(next.doc);
-    setSelected(null);
-    setTyped(null);
-    setShown(null);
-    setReady(false);
-    setFrameKey((k) => k + 1);
+    startAgain();
   };
   const undo = () => travel('past');
   const redo = () => travel('future');
@@ -675,24 +695,25 @@ export default function HekEditor({
 
   const hidden = notShown(shown);
   // the hidden changes in words, so that nothing is taken out unseen
-  const hiddenLines: string[] = hidden.length ? describeDoc('hek', { ...without(changes, hidden, true), base: page.base }, page) : [];
+  const hiddenLines: string[] = hidden.length ? describeChanges({ ...without(changes, hidden, true), base: page.base }, page) : [];
   const isMoved = dirty && !!storedBase && storedBase !== page.base;
 
   return (
     <>
       <PageBar
         name={entry.title}
-        state={stateOf({ meta: state, dirty, saved, busy, later: true })}
+        state={looking ? { words: 'Earlier version' } : stateOf({ meta: state, dirty, saved, busy, later: true })}
         undo={undo}
         redo={redo}
-        canUndo={!busy && steps.past.length > 0}
-        canRedo={!busy && steps.future.length > 0}
+        canUndo={!lockedRef.current && steps.past.length > 0}
+        canRedo={!lockedRef.current && steps.future.length > 0}
         phone={phone}
         onPhone={setPhone}
-        onVersions={() => setShowVersions(true)}
+        onVersions={() => (showVersions ? closeVersions() : setShowVersions(true))}
+        isLooking={showVersions}
         onPublish={publish}
-        canPublish={!busy && dirty}
-        isBusy={!!busy}
+        canPublish={!lockedRef.current && dirty}
+        isBusy={lockedRef.current}
       />
       <LeftBehind id={entry.id} meta={state} opened={onDraft} busy={!!busy} onOpen={openDraft} onThrowAway={throwDraftAway} />
       {isOlder && (
@@ -781,18 +802,21 @@ export default function HekEditor({
       )}
       {showVersions && (
         <Versions
+          key={rev}
           id={entry.id}
           kind="hek"
           before={() => Promise.resolve({})}
-          onClose={() => setShowVersions(false)}
+          onShow={lookAt}
           onThrowAway={dirty && !busy ? discard : undefined}
           onRestore={async (old) => {
-            if (lockedRef.current || !old || typeof old !== 'object' || Array.isArray(old) || tooMuch(old)) return;
+            if (busy) return;
             if (dirty && !(await ask({ title: 'Replace your changes with this version?', why: 'Undo brings them back.', yes: 'Replace' }))) return;
             setShowVersions(false);
+            setLooking(null);
             await swapFor(old, { rev: steps.from.rev });
             setNotice({ words: 'Brought back. Publish it to put it on the website.' });
           }}
+          onClose={closeVersions}
         />
       )}
     </>

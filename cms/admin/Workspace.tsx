@@ -5,11 +5,11 @@ import { Access, Backend, CmsUser, DocMeta, Problem, SITES, SiteId } from '../ba
 import Activity from './Activity';
 import { startOf, useClosesWithBack, useTrail } from './address';
 import { CmsContext, type CmsContextValue } from './context';
-import { Asking, Line, Notice, type Ask, type Question, type Said } from './Dialog';
+import { Asking, Line, Notice, type Ask, type Note, type Question } from './Dialog';
 import DocEditor, { OpenHow, titleOf } from './DocEditor';
 import HekEditor from './HekEditor';
 import { BackIcon, ChevronDownIcon, ChevronUpIcon, DotsIcon, HomeIcon } from './icons';
-import { dropUnsent, keepUnsent, readUnsent, unsentIds } from './local';
+import { dropUnsent, keepUnsent, readUnsent, unsentIds, type Unsent } from './local';
 import NewDoc, { blank, freeName } from './NewDoc';
 import NoEmail from './NoEmail';
 import { IconButton } from './PageBar';
@@ -75,7 +75,8 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   const [open, setOpen] = useState<{ place: Place | null; count: number }>({ place: null, count: 0 });
   const [wanted, setWanted] = useState(''); // clicked, and waiting for the list to be read again
   const pendingOpen = useRef<Place | null>(start); // where to go once the site has loaded
-  const [note, setNote] = useState<Said | null>(null); // why the open document was opened again
+  const [note, setNote] = useState<Note | null>(null); // why the open document was opened again, or where the one before it went
+  const leaving = useRef<(() => void) | null>(null); // what is still to be done once another page has come
   // what can be undone on every page that was open
   const steps = useRef(new Map<string, Steps>());
   const stepsOf = (id: string): Steps => {
@@ -163,6 +164,8 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
     setOpen(({ count }) => ({ place, count: count + 1 }));
     setWanted('');
     setNote(null);
+    leaving.current?.();
+    leaving.current = null;
   }, []);
 
   const reading = useRef<{ site: SiteId; done: Promise<void> } | null>(null);
@@ -325,7 +328,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   const trail = useTrail(user.email, (to) => {
     const isThere = access.sites.includes(to.site) && (to.site !== site || rows.some((r) => r.id === to.id));
     if (isThere) go({ ...to, again: true });
-    else if (place) trail.arrive(place, name);
+    else if (place && current) trail.arrive(place, name);
   });
   // what is to be edited at once can only be so if the keyboard is in the page's window
   useEffect(() => {
@@ -419,6 +422,25 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
     if (openNow.current.place) fetchAndShow({ ...openNow.current.place, focus: '' });
   }, [fetchAndShow]);
 
+  /** A page that was only ever here is thrown away: back to where one came from, and for a while it can be had again */
+  const throwAway = ({ id, kind, title }: Row, was: Omit<Unsent, 'at'>) => {
+    const but = (all: BaselineEntry[]) => all.filter((one) => one.id !== id);
+    leaving.current = () => {
+      setCreated(but);
+      setLocalOnly(but);
+      setNote({
+        words: 'Thrown away.',
+        undo: () => {
+          keepUnsent(user.email, site, id, was);
+          setCreated((all) => [...but(all), { id, kind, title }]);
+          go({ id });
+        },
+      });
+    };
+    if (trail.isAtStart) go({ id: HOME[site] });
+    else setTimeout(back); // (what is open over the page has to be closed by then: Back would close that)
+  };
+
   const refusedAt = useRef(0);
   /** An editor's own change went through: its record is now the newest, and the list is read again to see what else has changed. */
   const saved = useCallback(
@@ -500,6 +522,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
     () =>
       listen((m) => {
         if (m.type === 'drawn' && Number.isInteger(m.turn)) setDrawn(m.turn);
+        else if (m.type === 'find') setMenu('pages');
         else if (m.type === 'new-story' && siteNow.current === 'zh') setScreen('story'); // its window comes up, no more
       }),
     [listen],
@@ -691,7 +714,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
             {isHek ? (
               <HekEditor {...editorProps} onOpen={openLinked} onDirty={report} />
             ) : (
-              <DocEditor {...editorProps} {...place} isNew={!!current.isNew} turn={count} onOpen={openLinked} onDirty={report} />
+              <DocEditor {...editorProps} {...place} isNew={!!current.isNew} turn={count} onOpen={openLinked} onDirty={report} onGone={(was) => throwAway(current, was)} />
             )}
           </Fence>
         )}

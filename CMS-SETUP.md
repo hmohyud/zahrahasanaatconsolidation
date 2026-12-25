@@ -253,10 +253,11 @@ few words says more about them.
   in more than 12 hours ago, you are asked to sign in again: with the same
   account and the authenticator code. Then publishing carries on. One person
   can publish 30 times within an hour.
-- **Earlier versions** lists everything that was published of a page: who and
-  when, and "What changed". "Bring back" puts one on the screen, and Publish
-  puts it on the website. "As it was before" is the page as it stood before
-  anyone changed it from here.
+- **Earlier versions** lists everything that was published of a page, by whom
+  and when, beside the page itself. Choose one and the page is shown as it was
+  then, with what was new in it marked. "Bring back" keeps it on the screen,
+  and Publish puts it on the website. "As it was before" is the page as it
+  stood before anyone changed it from here.
 - **Other people's work shows up by itself**, normally as it happens. If
   someone publishes the page you have open and you have no changes on it, it
   is opened again with a note. If you have changes they are left alone: a

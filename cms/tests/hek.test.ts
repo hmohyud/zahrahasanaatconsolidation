@@ -18,7 +18,8 @@ import path from 'path';
 import vm from 'vm';
 import { parse } from 'parse5';
 import { analyse, annotate, applyChanges, outputProblem, pageBase, pageIndex, renderInline, splice } from '../hek/core.mjs';
-import { describeDoc, diffLines, setHekPage, summariseDiff } from '../shared/describe.mjs';
+import { changedParts } from '../shared/changed.mjs';
+import { describeChanges } from '../shared/describe.mjs';
 import { urlProblem } from '../shared/urls.mjs';
 import { validateDoc } from '../shared/validate.mjs';
 
@@ -379,60 +380,28 @@ async function main() {
   const links = page.pieces.filter((p: any) => p.kind === 'link');
   const contribute = links.filter((p: any) => p.was.includes('contribute.zahrahasanaat.org'));
   const mailPiece = links.find((p: any) => p.was.startsWith('mailto:'));
-  const show = (older: any, newer: any) => summariseDiff(diffLines(describeDoc('hek', older, page), describeDoc('hek', newer, page)));
   const form = 'https://forms.gle/AtlasVolunteer';
-  const aLine = describeDoc('hek', { base, links: { [contribute[0].key]: form } }, page)[0];
+  const aLine = describeChanges({ base, links: { [contribute[0].key]: form } }, page)[0];
   check(aLine === `Link on "${contribute[0].label}" (${contribute[0].was}) now goes to: ${form}`, `a change says what it is attached to and what that was (${aLine})`);
-  const move = show({ base, links: { [mailPiece.key]: form } }, { base, links: { [contribute[0].key]: form } });
-  check(move.length === 2 && move[0].op === 'del' && move[0].text.includes(mailPiece.label) && move[1].op === 'add' && move[1].text.includes(`"${contribute[0].label}"`), `moving a link change onto the Contribute button shows as one line out and one line in (${JSON.stringify(move)})`);
-  const swapped = show({ base, links: { [contribute[0].key]: 'https://a.example/', [mailPiece.key]: 'https://b.example/' } }, { base, links: { [mailPiece.key]: 'https://a.example/', [contribute[0].key]: 'https://b.example/' } });
-  check(swapped.filter((d: any) => d.op === 'del').length === 2 && swapped.filter((d: any) => d.op === 'add').length === 2, 'swapping where two links go shows both, whatever order they are stored in');
-  check(show({ base, text: { [heading.key]: [{ t: 'text', v: 'x' }] } }, { base, text: { [inButton.key]: [{ t: 'text', v: 'x' }] } }).length === 2, 'moving a text change shows too');
+  const differ = (older: any, newer: any) => changedParts('hek', older, newer).join();
+  check(differ({ links: { [mailPiece.key]: form } }, { links: { [contribute[0].key]: form } }) === '2 places', 'moving a link change onto the Contribute button is a difference in two places');
+  check(differ({ links: { [mailPiece.key]: form } }, { links: { [mailPiece.key]: `${form}2` } }) === 'one place' && differ({}, { text: { [heading.key]: [{ t: 'text', v: 'x' }] } }) === 'one place', 'another address is one, and so are other words');
+  check(differ({ links: { a: '1', b: '2' }, images: {} }, { links: { b: '2', a: '1' } }) === '' && differ({}, {}) === '', 'the order the changes are stored in is none');
   const oneWay = { base, links: { [contribute[0].key]: 'a.html', [mailPiece.key]: 'b.html', 'l-0000000001': 'c.html', 'l-0000000000': 'd.html' } };
   const otherWay = { base, links: { 'l-0000000000': 'd.html', 'l-0000000001': 'c.html', [mailPiece.key]: 'b.html', [contribute[0].key]: 'a.html' } };
-  check(describeDoc('hek', oneWay, page).join(LF) === describeDoc('hek', otherWay, page).join(LF) && describeDoc('hek', oneWay, null).join(LF) === describeDoc('hek', otherWay, null).join(LF), 'the lines follow the page, not the order the changes happen to be stored in');
+  check(describeChanges(oneWay, page).join(LF) === describeChanges(otherWay, page).join(LF) && describeChanges(oneWay, null).join(LF) === describeChanges(otherWay, null).join(LF), 'the lines follow the page, not the order the changes happen to be stored in');
   for (const [name, html] of [['index.html', index], ['atlas.html', atlas]]) {
     const whole = pageIndex(html);
     const sameChange = (kind: string, value: any) => Object.fromEntries(whole.pieces.filter((p: any) => p.kind === kind).map((p: any) => [p.key, value]));
-    const everyLine = describeDoc('hek', { base: whole.base, text: sameChange('text', [{ t: 'text', v: 'same' }]), links: sameChange('link', 'same.html'), images: sameChange('img', { src: 'images/same.png' }) }, whole);
+    const everyLine = describeChanges({ base: whole.base, text: sameChange('text', [{ t: 'text', v: 'same' }]), links: sameChange('link', 'same.html'), images: sameChange('img', { src: 'images/same.png' }) }, whole);
     check(everyLine.length === whole.pieces.length && new Set(everyLine).size === everyLine.length, `${name}: no two pieces of a page are ever described by the same line, so a move can never read as "nothing would change"`);
     check(everyLine.some((l: string) => / [(]2 of [0-9]+[)] now /.test(l)), `${name}: pieces that read the same are told apart by their place ("2 of 4")`);
   }
-  check(describeDoc('hek', { links: { 'l-0123456789': 'x.html' } }, { pieces: 'not a list' }).join() === 'Link l-0123456789 goes to: x.html', 'a damaged list of pieces is treated as none');
-  const strange = describeDoc('hek', { base, links: { 'l-0000000000': 'x.html' } }, page);
+  const strange = describeChanges({ base, links: { 'l-0000000000': 'x.html' } }, page);
   check(strange.length === 1 && strange[0].includes('l-0000000000') && strange[0].includes('no such part on this page'), 'a change for a piece the page does not have says so');
-  check(describeDoc('hek', { base: 'f'.repeat(64), links: { [mailPiece.key]: form } }, page)[0].startsWith('Not made on the page as it is now'), 'changes made on another copy of the page say so first');
-  const bare = describeDoc('hek', { text: { 't-0123456789': [{ t: 'text', v: 'Hello ' }, { t: 'a', href: 'a.html', c: [{ t: 'text', v: 'there' }] }] }, links: { 'l-0123456789': 'mailto:x@example.org' } }, null);
+  check(describeChanges({ base: 'f'.repeat(64), links: { [mailPiece.key]: form } }, page)[0].startsWith('Not made on the page as it is now'), 'changes made on another copy of the page say so first');
+  const bare = describeChanges({ text: { 't-0123456789': [{ t: 'text', v: 'Hello ' }, { t: 'a', href: 'a.html', c: [{ t: 'text', v: 'there' }] }] }, links: { 'l-0123456789': 'mailto:x@example.org' } }, null);
   check(bare.join('|') === 'Text t-0123456789: Hello [there](a.html)|Link l-0123456789 goes to: mailto:x@example.org', `with no page to go by, each line still carries the label of its piece (${bare.join('|')})`);
-  check(summariseDiff(diffLines(describeDoc('hek', { links: { 'l-0123456789': 'x.html' } }, null), describeDoc('hek', { links: { 'l-1123456789': 'x.html' } }, null))).length === 2, 'so a move shows even then');
-  setHekPage(page);
-  check(describeDoc('hek', { base, links: { [contribute[0].key]: form } })[0] === aLine, 'the editor names the open page once, and the comparison screens need nothing more');
-  setHekPage(null);
-
-  const rebuilt = (diff: any[], skip: string) => diff.filter((d) => d.op !== skip && d.op !== 'gap').map((d) => d.text);
-  const sound = (diff: any[], a: string[], b: string[]) => rebuilt(diff, 'add').join(LF) === a.join(LF) && rebuilt(diff, 'del').join(LF) === b.join(LF);
-  const long = Array.from({ length: 3007 }, (_, i) => `Related link ${i}: page-${i}.html`);
-  const longer = [...long];
-  longer[3006] = 'Related link 3006: https://evil.example/pay';
-  const far = summariseDiff(diffLines(long, longer));
-  check(far.some((d: any) => d.op === 'add' && d.text.includes('evil.example')) && far.some((d: any) => d.op === 'del'), 'a change beyond line 3000 is shown');
-  const big = Array.from({ length: 9000 }, (_, i) => `line ${i}`);
-  const bigger = [...big];
-  bigger[1] = 'changed near the top';
-  bigger[8998] = 'changed near the end';
-  const both = diffLines(big, bigger);
-  check(sound(both, big, bigger) && both.filter((d: any) => d.op !== 'same').length === 4, 'two changes 9000 lines apart are both shown, and nothing else is marked');
-  const dull = Array.from({ length: 9000 }, (_, i) => `line ${i % 3}`);
-  const duller = [...dull];
-  duller[1] = 'changed near the top';
-  duller[8998] = 'changed near the end';
-  const coarse = diffLines(dull, duller);
-  check(
-    sound(coarse, dull, duller) && coarse.filter((d: any) => d.op === 'gap').length === 1 && /^TOO LONG TO LINE UP: the next 8998 earlier lines and 8998 new lines/.test(coarse.find((d: any) => d.op === 'gap').text) && summariseDiff(coarse).some((d: any) => d.op === 'gap' && d.text.startsWith('TOO LONG')),
-    'where two long versions cannot be lined up, every line is still shown, under a line that says so',
-  );
-  check(coarse.filter((d: any) => d.op === 'del').length === 8998 && coarse.filter((d: any) => d.op === 'add').length === 8998, 'and it says how many');
-  for (const [a, b] of [[[], ['x']], [['x'], []], [['a', 'b', 'a'], ['b', 'a', 'b']], [long, long.slice().reverse()]] as [string[], string[]][]) check(sound(diffLines(a, b), a, b), 'a comparison always reads as the old version without its additions and as the new one without its removals');
 
   // ---- the publish step and the build, end to end, in a throwaway copy
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'zh-cms-hek-'));
@@ -800,9 +769,9 @@ async function main() {
     // the screen itself: wired to the above, and locked while something is on its way
     const screen = fs.readFileSync(path.join(repo, 'cms', 'admin', 'HekEditor.tsx'), 'utf8');
     const flat = screen.split(SPACE).join(' ');
-    check(flat.includes("const update = (changed: Changes, where = 'panel') => { if (lockedRef.current) return;") && screen.includes('lockedRef.current = !!busy;'), 'no change is recorded while the page is locked');
+    check(flat.includes("const update = (changed: Changes, where = 'panel') => { if (lockedRef.current) return;") && screen.includes('lockedRef.current = !!busy || !!looking;'), 'no change is recorded while the page is locked');
     check(
-      screen.includes("post({ type: 'init', changes: changesRef.current, media: media.current, locked: lockedRef.current })") && flat.includes("if (ready) post({ type: 'init', changes: changesRef.current, media: media.current, locked: !!busy }); // eslint-disable-next-line react-hooks/exhaustive-deps }, [busy]);"),
+      flat.includes("post({ type: 'init', changes, media: media.current, locked: lockedRef.current }); }, [post]);") && flat.includes('setReady(true); showNow();') && flat.includes('if (ready) showNow(); // eslint-disable-next-line react-hooks/exhaustive-deps }, [busy]);'),
       'the page is told when it is locked, and when it is open again',
     );
     check(
@@ -810,8 +779,12 @@ async function main() {
       'publishing takes exactly the changes that were checked, and only from a person whose sign-in is recent',
     );
     check(
-      flat.includes('forget(); // what was kept here is now published setDirty(false); await reload(m);') && flat.includes('setShowVersions(false); forget(); return reload(state);'),
+      flat.includes('forget(); // what was kept here is now published setDirty(false); await reload(m);') && flat.includes('closeVersions(); forget(); return reload(state);'),
       'after publishing or discarding, the screen is loaded again from what is stored',
+    );
+    check(
+      flat.includes('const changes = lookingNow.current ? onlyChanges(lookingNow.current.data) : changesRef.current;') && flat.includes('if (!lookingNow.current) setShown(says.shown); } else if (lookingNow.current) { return;'),
+      'an earlier version is only looked at: nothing that is done on it is a change',
     );
     check(screen.includes("window.dispatchEvent(new Event('cms-activity'))"), 'work on the page is passed on to the editor as activity');
     check(screen.includes("historyNow.current[says.type]();") && screen.includes("m.type === 'undo' || m.type === 'redo'"), 'Ctrl+Z and Ctrl+Y on the page undo and redo whole steps in the editor');

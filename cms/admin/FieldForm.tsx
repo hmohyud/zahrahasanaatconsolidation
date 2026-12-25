@@ -27,6 +27,8 @@ export type FormContext = {
   tapped?: string;
   /** The way to the one setting that the form was opened for */
   setting?: Path;
+  /** Says something for a few seconds. `canUndo`: what was just done can be taken back from there */
+  say?: (words: string, canUndo?: boolean) => void;
   /** Is the page shown as on a phone, and the way to show it so, or not */
   phone?: boolean;
   onPhone?: (phone: boolean) => void;
@@ -132,7 +134,7 @@ function PhotoField({ name, label, src, isNeeded, points, value, usual, onChange
   }, [phone]);
   const change = () => pick().then(([chosen]) => chosen && onChange!(chosen));
   const button = (name: string, icon: React.ReactNode, on: () => void, pressed?: boolean) => (
-    <button type="button" className="cms-icon" {...tip(name)} aria-pressed={pressed} onClick={on}>
+    <button type="button" className={typeof icon === 'string' ? 'cms-icon cms-icon--word' : 'cms-icon'} {...tip(name)} aria-pressed={pressed} onClick={on}>
       {icon}
     </button>
   );
@@ -141,13 +143,13 @@ function PhotoField({ name, label, src, isNeeded, points, value, usual, onChange
       {label && (
         <Label label={label}>
           <span className="cms-label-tools">
+            {src && point && button('Automatic', 'Auto', () => onPoint(point.name, undefined), !value[point.name])}
             {src && points.length > 1 && (
               <>
                 {button(isForLinks ? 'On this page' : 'On a computer', isForLinks ? <PictureIcon /> : <DesktopIcon />, () => see(0), at === 0)}
                 {button(isForLinks ? 'On links to this page' : 'On a phone', isForLinks ? <LinkIcon /> : <PhoneIcon />, () => see(1), at === 1)}
               </>
             )}
-            {src && point && value[point.name] && button('Back to automatic', <CloseIcon />, () => onPoint(point.name, undefined))}
           </span>
         </Label>
       )}
@@ -175,6 +177,15 @@ const targetsOf = (index: BaselineEntry[]): Target[] =>
       ? Object.keys(LISTINGS).flatMap((view) => (view === 'notfound' ? [] : { value: `${view}.html`, title: nameOf(d, view) }))
       : { value: `${d.kind === 'home' ? 'index' : slugOf(d.id)}.html`, title: nameOf(d) },
   );
+/** Words by which a page is known, however they are typed: "getinvolved" is "Get Involved" */
+const bare = (words: string) => words.toLowerCase().replace(/[\s&,.'’–—-]+|[.]html$/g, '');
+/** What is wrong with a link, in a few words. (A page can have been taken away since) */
+const NO_PAGE = 'leads to no page of this website';
+function linkProblem(pages: Target[], href: string): string | null {
+  const [, to] = /^[/]?([\w-]+[.]html)([?#]|$)/i.exec(href) || [];
+  return urlProblem(href, 'link') || (to && pages.length > 1 && !pages.some(({ value }) => value === to) ? NO_PAGE : null);
+}
+const WrongLink = ({ problem }: { problem: string }) => <Wrong said={{ words: problem === NO_PAGE ? 'There is no such page' : `This link ${problem}`, why: whyOf(problem) }} />;
 /** What stands in the box for an address: the name of a page here, or an email address or a number as people write them */
 function nameOfLink(pages: Target[], href: string): string {
   const [, to, place = ''] = /^[/]?([a-z0-9-]+[.]html)(#.*)?$/.exec(href) || [];
@@ -182,7 +193,10 @@ function nameOfLink(pages: Target[], href: string): string {
   return page ? `${page.title} ${place}`.trim() : href.replace(/^(mailto|tel):/, '');
 }
 /** And the address for what people write in it */
-function linkTo(words: string): string {
+function linkTo(pages: Target[], words: string): string {
+  const [, name, place = ''] = /^(.*?)\s*(#\S+)?$/.exec(words) || [];
+  const page = pages.find(({ title }) => name && bare(title) === bare(name));
+  if (page) return page.value + place;
   if (/^[^\s@/:?]+@[^\s@/:?]+[.][a-z]+$/i.test(words)) return `mailto:${words}`;
   if (/^[+]?[\d\s()-]{7,}$/.test(words)) return `tel:${words.replace(/[^\d+]/g, '')}`;
   return /^([a-z0-9-]+[.])+(?!(html?|pdf|docx?)\b)[a-z]{2,}([/?#]\S*)?$/i.test(words) ? `https://${words}` : words;
@@ -202,8 +216,8 @@ function PageInput({ id, value, among, placeholder, isWrong, onType, onPage, onL
   const [isOpen, setOpen] = useState(false);
   const [at, setAt] = useState(-1);
   const list = useId();
-  const words = value.trim().toLowerCase();
-  const shown = isOpen && !words.includes('//') ? among.filter((d) => d.title.toLowerCase().includes(words) || d.value.includes(words)) : [];
+  const words = bare(value.trim());
+  const shown = isOpen && !words.includes('//') ? among.filter((d) => bare(d.title).includes(words) || bare(d.value).includes(words)) : [];
   useEffect(() => {
     const options = document.getElementById(list);
     (options?.children[at] || options)?.scrollIntoView({ block: 'nearest' });
@@ -214,10 +228,10 @@ function PageInput({ id, value, among, placeholder, isWrong, onType, onPage, onL
   };
   const onBlur = () => {
     // words that can only mean one page are that page
-    const named = shown.find((d) => d.title.toLowerCase() === words) || (words.length > 2 && shown.length === 1 && shown[0]);
-    if (named) take(named);
+    const named = shown.find((d) => bare(d.title) === words) || (words.length > 2 && shown.length === 1 && shown[0]);
     setOpen(false);
-    onLeave?.();
+    if (named) take(named);
+    else onLeave?.();
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -261,32 +275,41 @@ function PageInput({ id, value, among, placeholder, isWrong, onType, onPage, onL
   );
 }
 
-const NOTHING = { words: '', value: '' };
-/** `onPage`: a page was chosen from the list, with its name. */
-export function LinkInput({ id, value = '', onChange, onPage = onChange }: { id: string; value?: string; onChange: (v?: string) => void; onPage?: (page: string, name: string) => void }) {
+type LinkProps = {
+  id: string;
+  value?: string;
+  onChange: (v?: string) => void;
+  /** A page was chosen, with its name */
+  onPage?: (page: string, name: string) => void;
+  /** What the letters typed so far would lead to */
+  onTyping?: (address: string) => void;
+};
+/** What is typed is only an address when it is finished: with Enter, or when the cursor leaves the box */
+export function LinkInput({ id, value = '', onChange, onPage = onChange, onTyping }: LinkProps) {
   const { index, way } = useContext(Forms);
   const pages = targetsOf(index);
-  // what is typed stays as it is until the cursor leaves the box; only then is it worth a complaint
-  const [typed, setTyped] = useState(NOTHING);
-  const go = value && way?.(value);
-  const problem = value && typed === NOTHING ? urlProblem(value, 'link') : null;
-  const onType = (words: string) => {
-    const value = linkTo(words.trim());
-    setTyped({ words, value });
-    onChange(value || undefined);
+  const [typed, setTyped] = useState<string | null>(null);
+  const isDone = typed === null;
+  const go = value && isDone && way?.(value);
+  const problem = value && isDone ? linkProblem(pages, value) : null;
+  const finish = () => {
+    if (typed === null) return;
+    const address = linkTo(pages, typed.trim());
+    setTyped(null);
+    if (address !== value) onChange(address || undefined);
   };
   return (
     <>
-      <div className="cms-link-field">
+      <div className="cms-link-field" onKeyDown={(e) => e.key === 'Enter' && finish()}>
         <PageInput
           id={id}
-          value={typed.value === value ? typed.words : nameOfLink(pages, value)}
+          value={typed ?? nameOfLink(pages, value)}
           among={pages}
           placeholder="A page's name, or https://…"
           isWrong={!!problem}
-          onType={onType}
-          onPage={(page) => onPage(page, pages.find((d) => d.value === page)!.title)}
-          onLeave={() => setTyped(NOTHING)}
+          onType={(words) => (setTyped(words), onTyping?.(linkTo(pages, words.trim())))}
+          onPage={(page) => (setTyped(null), onPage(page, pages.find((d) => d.value === page)!.title))}
+          onLeave={finish}
         />
         {go && (
           <button type="button" className="cms-icon" {...tip('Go to this page')} onClick={go}>
@@ -294,7 +317,30 @@ export function LinkInput({ id, value = '', onChange, onPage = onChange }: { id:
           </button>
         )}
       </div>
-      {problem && <Wrong said={{ words: `This link ${problem}`, why: whyOf(problem) }} />}
+      {problem && <WrongLink problem={problem} />}
+    </>
+  );
+}
+
+/** The address of a film or a form. The page keeps the last one that works while another is typed */
+function AddressInput({ id, type, value = '', onChange }: { id: string; type: 'video' | 'iframe'; value?: string; onChange: (v?: string) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const problem = value && typed === null ? urlProblem(value, type) : null;
+  const addressOf = (words: string): string => (type === 'iframe' ? frameAddress(words.trim()) : words.trim());
+  const onType = (words: string) => {
+    setTyped(words);
+    const address = addressOf(words);
+    if (address && !urlProblem(address, type)) onChange(address);
+  };
+  const finish = () => {
+    if (typed === null) return;
+    setTyped(null);
+    if (addressOf(typed) !== value) onChange(addressOf(typed) || undefined);
+  };
+  return (
+    <>
+      <input id={id} className="cms-input" aria-invalid={!!problem || undefined} value={typed ?? value} placeholder={type === 'video' ? 'assets/video/name.mp4' : 'https://…'} spellCheck={false} onChange={(e) => onType(e.target.value)} onBlur={finish} onKeyDown={(e) => e.key === 'Enter' && finish()} />
+      {problem && <WrongLink problem={problem} />}
     </>
   );
 }
@@ -343,12 +389,17 @@ function Stories({ id, value = [], onChange }: { id: string; value?: string[]; o
 
 function ItemList({ field, value, onChange }: { field: FieldDef; value?: any[]; onChange: (v?: any[]) => void }) {
   const { pick, tapped, setting = [] } = useContext(Forms);
-  const items = value || [];
+  // (some have one from the start, still to be filled in)
+  const items = value?.length || !field.begun ? value || [] : [{}];
   const photo = field.fields.find((f: FieldDef) => f.type === 'image')?.name;
-  const [open, setOpen] = useState<number | null>(() => (setting[0] === field.name ? Number(setting[1]) : items.findIndex((item) => isFrom(item, tapped))));
+  const [open, setOpen] = useState<number | null>(() => {
+    const meant = setting[0] === field.name && setting.length > 1 ? Number(setting[1]) : items.findIndex((item) => isFrom(item, tapped));
+    return meant < 0 && items.length === 1 ? 0 : meant;
+  });
+  // one that is alone is open
   const keep = (next: any[], at: number | null = null) => {
     onChange(next.length ? next : undefined);
-    setOpen(at);
+    setOpen(next.length > 1 ? at : 0);
   };
   const move = (i: number, by: number) => {
     const next = items.slice();
@@ -356,11 +407,18 @@ function ItemList({ field, value, onChange }: { field: FieldDef; value?: any[]; 
     keep(next, open === i ? i + by : null);
   };
   // where an item is its picture, several can be taken at once
-  const add = () => (photo ? pick(true).then((paths) => paths.length && keep([...items, ...paths.map((path) => ({ [photo]: path }))])) : keep([...items, {}], items.length));
+  const list = useRef<HTMLDivElement>(null);
+  const [added, setAdded] = useState(0);
+  useEffect(() => void (added && list.current!.querySelector<HTMLElement>('.cms-list-body input, .cms-list-body textarea')?.focus()), [added]);
+  const add = () => {
+    if (photo) return void pick(true).then((paths) => paths.length && keep([...items, ...paths.map((path) => ({ [photo]: path }))]));
+    keep([...items, {}], items.length);
+    setAdded(added + 1);
+  };
   return (
-    <div className="cms-list">
+    <div className="cms-list" ref={list}>
       {items.map((item, i) => {
-        const label = String((field.itemLabel && item?.[field.itemLabel]) || `${i + 1}`);
+        const label = String((field.itemLabel && item?.[field.itemLabel]) || (field.itemLabel && !photo ? 'New' : i + 1));
         return (
           <div className="cms-list-item" key={i}>
             <div className="cms-list-head">
@@ -378,7 +436,7 @@ function ItemList({ field, value, onChange }: { field: FieldDef; value?: any[]; 
                   <ChevronDownIcon />
                 </button>
               )}
-              {open === i && (
+              {open === i && !!value?.length && (
                 <button type="button" className="cms-icon" {...tip('Remove')} onClick={() => keep(items.filter((_, j) => j !== i))}>
                   <TrashIcon />
                 </button>
@@ -411,7 +469,7 @@ function Text({ id, value, placeholder, onChange }: { id: string; value: string;
   return <textarea ref={box} id={id} className="cms-input" rows={2} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
 }
 
-function Field({ field, value, onChange }: { field: FieldDef; value: any; onChange: (v: any) => void }) {
+function Field({ field, value, onChange, onPage }: { field: FieldDef; value: any; onChange: (v: any) => void; onPage: LinkProps['onPage'] }) {
   const id = useId();
   const { name, example } = parted(field.label);
   const typed = (v: string) => onChange(v === '' ? undefined : v);
@@ -427,20 +485,12 @@ function Field({ field, value, onChange }: { field: FieldDef; value: any; onChan
       control = <Text id={id} value={value ?? ''} placeholder={example} onChange={typed} />;
       break;
     case 'link':
-      control = <LinkInput id={id} value={value} onChange={onChange} />;
+      control = <LinkInput id={id} value={value} onChange={onChange} onPage={onPage} />;
       break;
     case 'video':
-    case 'iframe': {
-      const problem = value ? urlProblem(value, field.type) : null;
-      const address = (typed: string) => (field.type === 'iframe' ? frameAddress(typed) : typed) || undefined;
-      control = (
-        <>
-          <input id={id} className="cms-input" aria-invalid={!!problem || undefined} value={value ?? ''} placeholder={field.type === 'video' ? 'assets/video/name.mp4' : 'https://…'} spellCheck={false} onChange={(e) => onChange(address(e.target.value.trim()))} />
-          {problem && <Wrong said={{ words: `This link ${problem}`, why: whyOf(problem) }} />}
-        </>
-      );
+    case 'iframe':
+      control = <AddressInput id={id} type={field.type} value={value} onChange={onChange} />;
       break;
-    }
     case 'select':
       control = (
         <select id={id} className="cms-input" value={value ?? ''} onChange={(e) => typed(e.target.value)}>
@@ -485,16 +535,20 @@ function Field({ field, value, onChange }: { field: FieldDef; value: any; onChan
 export function FieldForm({ fields: all, value, onChange }: { fields: FieldDef[]; value: any; onChange: (v: any) => void }) {
   const { photoAt } = useContext(Forms);
   const fields = all.filter((field) => !field.look); // (a look is chosen by its picture, in text/Drawer.tsx)
-  const set = (name: string, v: any) => {
-    const next = { ...(value || {}) };
-    if (v === undefined) delete next[name];
-    else next[name] = v;
+  // (a page that is chosen gives its name to what has none yet)
+  const name = fields.find((field) => field.name === 'label' || field.name === 'title')?.name;
+  const set = (name: string, v: any, without: string[] = []) => {
+    const next = { ...(value || {}), [name]: v };
+    for (const one of [...(v === undefined ? [name] : []), ...without]) delete next[one];
     onChange(next);
   };
   return (
     <>
       {fields.map((field, i) => {
-        if (field.type !== 'image' && field.type !== 'focus') return <Field key={field.name} field={field} value={value?.[field.name]} onChange={(v) => set(field.name, v)} />;
+        if (field.type !== 'image' && field.type !== 'focus') {
+          const onPage = (page: string, title: string) => onChange({ ...value, ...(name && !value?.[name] && { [name]: title }), [field.name]: page });
+          return <Field key={field.name} field={field} value={value?.[field.name]} onChange={(v) => set(field.name, v)} onPage={onPage} />;
+        }
         if (field.type === 'focus' && ['image', 'focus'].includes(fields[i - 1]?.type)) return null; // drawn with the photo before it
         // a photo, with the focal points right after it; or the focal point for the photo of the page that is linked to
         const isOwn = field.type === 'image';
@@ -502,7 +556,21 @@ export function FieldForm({ fields: all, value, onChange }: { fields: FieldDef[]
         const points = rest.slice(0, rest.findIndex((f) => f.type !== 'focus') < 0 ? undefined : rest.findIndex((f) => f.type !== 'focus'));
         const photo = isOwn ? { src: value?.[field.name], focus: null } : photoAt(value?.href);
         if (!isOwn && !photo) return null;
-        return <PhotoField key={field.name} name={field.name} label={isOwn ? field.label : 'Photo'} src={photo!.src} isNeeded={field.required} points={points} value={value || {}} usual={photo!.focus} onChange={isOwn ? (v) => set(field.name, v) : undefined} onPoint={set} />;
+        return (
+          <PhotoField
+            key={field.name}
+            name={field.name}
+            label={isOwn ? field.label : 'Photo'}
+            src={photo!.src}
+            isNeeded={field.required}
+            points={points}
+            value={value || {}}
+            usual={photo!.focus}
+            // (what was said about the photo before is not true of another one)
+            onChange={isOwn ? (v) => set(field.name, v, ['alt', ...points.map((p) => p.name)]) : undefined}
+            onPoint={set}
+          />
+        );
       })}
     </>
   );

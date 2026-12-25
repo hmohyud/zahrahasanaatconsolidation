@@ -7,22 +7,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ConflictError, DocMeta, Kind, Problem, PublishAction, SiteId, storedChange } from '../backend/types';
 import { KINDS } from '../shared/schema.mjs';
-import { validateDoc } from '../shared/validate.mjs';
+import { problemsOf, shortly } from '../shared/validate.mjs';
 import { applyChange, changeProblem } from '../shared/tagging.mjs';
 import { whyOf } from '../shared/why.mjs';
 import { readBackProblems, render } from '../shared/format';
 import { useCms } from './context';
 import { Line, Notice, NOT_KEPT, saying, Troubles, type Said, type Trouble } from './Dialog';
 import LeftBehind from './LeftBehind';
-import { dropUnsent, keepUnsent, OLD_FILE, readUnsent } from './local';
+import { dropUnsent, keepUnsent, OLD_FILE, readUnsent, type Unsent } from './local';
 import { blank } from './NewDoc';
 import PageBar, { stateOf } from './PageBar';
 import Pictures from './Pictures';
 import Recovery from './Recovery';
 import { goesOn, useSteps, type From } from './steps';
-import { BaselineEntry, checkUploads, historyKey, isSaving, loadBaselineIfAny, loadByHand, nameOf, pendingMedia, resolveMedia, tooMuch } from './util';
-import Versions from './Versions';
+import { BaselineEntry, checkUploads, historyKey, isSaving, loadBaselineIfAny, loadByHand, nameOf, newerStories, pendingMedia, resolveMedia, tooMuch, VIEWS } from './util';
+import Versions, { type Version } from './Versions';
 
+/** The way to something in a document: names of fields, and places in lists */
+type Way = (string | number)[];
 /** Where a link or a cog asks the editor to go: another document, perhaps on the other site, in a given view. */
 export type OpenHow = { site?: SiteId; view?: string; menus?: boolean; focus?: string };
 
@@ -41,16 +43,17 @@ const upperFirst = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
  * when it can. These are the same two checks the publish step makes: the
  * allow-list, and (for pages and stories, which become text files) that the
  * file written for it reads back as the same thing. Run here too, so the
- * person who can fix a problem is told, not only the publish log.
+ * person who can fix a problem is told, not only the publish log. `at` is
+ * where in the document it is, if that is known.
  */
-export function wouldBeRefused(kind: Kind, data: any): string[] {
+export function wouldBeRefused(kind: Kind, data: any): { words: string; at: Way }[] {
   try {
-    const found: string[] = validateDoc(kind, data);
+    const found = problemsOf(kind, data).map((problem: any) => ({ words: shortly(problem), at: problem.at as Way }));
     if (found.length || (kind !== 'page' && kind !== 'story')) return found;
-    return readBackProblems(kind, data, render(kind, data)).map(upperFirst);
+    return readBackProblems(kind, data, render(kind, data)).map((words) => ({ words: upperFirst(words), at: [] }));
   } catch (e: any) {
     // a document that cannot even be checked is not sent on
-    return [`This could not be checked for publishing (${String((e && e.message) || e).slice(0, 120)})`];
+    return [{ words: `This could not be checked for publishing (${String((e && e.message) || e).slice(0, 120)})`, at: [] }];
   }
 }
 
@@ -80,6 +83,7 @@ export default function DocEditor({
   onDirty,
   onStale,
   onReopen,
+  onGone,
 }: {
   entry: BaselineEntry;
   meta: DocMeta | null;
@@ -104,6 +108,8 @@ export default function DocEditor({
   onStale: () => void;
   /** Opens this document afresh, from its newest record. */
   onReopen: () => void;
+  /** This page was only ever here, and has been thrown away: what it was */
+  onGone: (was: Omit<Unsent, 'at'>) => void;
 }) {
   const { backend, site, me, confirm, ask, media, uploaded, index, stepsOf, stage, phone, setPhone } = useCms();
   const kind = entry.kind;
@@ -116,8 +122,12 @@ export default function DocEditor({
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState('');
   const [trouble, setTrouble] = useState<Trouble | null>(null);
+  // what has to be put right before it can be published
+  const [unready, setUnready] = useState<ReturnType<typeof wouldBeRefused>>([]);
   const [notice, setNotice] = useState<Said | null>(null);
   const [showVersions, setShowVersions] = useState(false);
+  // an earlier version, shown in place of the page
+  const [looking, setLooking] = useState<Version | null>(null);
   // the menus and the homepage that pages are drawn with
   const [shared, setShared] = useState<{ site: any | null; home: any | null }>({ site: null, home: null });
   const [state, setState] = useState<DocMeta | null>(meta);
@@ -323,12 +333,15 @@ export default function DocEditor({
   const toWebsite = async (action: PublishAction, content: any | null): Promise<DocMeta | null> => ((await confirm()) ? backend.publish(site, ref(), action, content, rev) : null);
   /** Answers whether it was published. (What it asks or refuses has its counterpart in whyLook, Unpublished.tsx) */
   const publish = async (isWithOthers = false): Promise<boolean> => {
+    closeVersions();
     const sent = dataNow.current;
     // the publish step makes these same checks, but it can only tell a log; here the person who can fix it is told
     const found = wouldBeRefused(kind, sent);
+    setUnready(found);
     if (found.length) {
       setNotice(null);
-      setTrouble({ title: 'Not published yet. Please put this right:', list: found.map((words) => ({ words, why: whyOf(words) })) });
+      setTrouble(null);
+      if (found[0].at.length) lead(found[0].at);
       return false;
     }
     // nobody looks at it after them, so someone else's change is never replaced without a word
@@ -354,13 +367,49 @@ export default function DocEditor({
     else keepNow();
     return true;
   };
-  /** The page is as the website has it again */
+  /** The page is as the website has it again. One that is only here goes as a whole */
   const discard = async () => {
+    if (isOnlyHere) {
+      closeVersions();
+      forget();
+      setDirty(false);
+      return onGone({ data: dataNow.current, from: steps.from.rev, file: entry.changed, steps: steps.past });
+    }
     const stored = JSON.parse(onSite.current);
     await resolveMedia(backend, site, stored);
     replace(stored, { rev });
-    setShowVersions(false);
+    closeVersions();
     setNotice({ words: 'Thrown away.', why: 'Undo brings it back.' });
+  };
+  /** Shows an earlier version in place of the page, or the page again */
+  const lookAt = async (version: Version | null) => {
+    if (version) await resolveMedia(backend, site, version.data);
+    setLooking(version);
+    setFormKey((k) => k + 1);
+  };
+  const closeVersions = () => {
+    setShowVersions(false);
+    if (looking) lookAt(null);
+  };
+  /** The pages that list others are kept with the menus and footer: what is not open stays as it is now */
+  const ofThisPage = (old: any) => {
+    const now = dataNow.current;
+    const open = menus ? '' : VIEWS[view];
+    return open ? { ...now, [open]: old[open] } : { ...old, ...Object.fromEntries(Object.values(VIEWS).map((name) => [name, now[name]])) };
+  };
+  /** An older version takes the place of what is on screen */
+  const bringBack = async (old: any) => {
+    const next = JSON.stringify(old);
+    if (dirty && next === onSite.current) return discard();
+    if (next === steps.now) {
+      closeVersions();
+      return setNotice({ words: 'The page is like this already' });
+    }
+    if (dirty && !(await ask({ title: 'Replace your changes with this version?', why: 'Undo brings them back.', yes: 'Replace' }))) return;
+    await resolveMedia(backend, site, old);
+    replace(old, { rev: steps.from.rev });
+    closeVersions();
+    setNotice({ words: 'Brought back. Publish it to put it on the website.' });
   };
   /** Shows the draft left in the database, as a change made here: Undo brings back what was on screen. */
   const openDraft = async () => {
@@ -403,7 +452,7 @@ export default function DocEditor({
   };
   /** Goes one step back (or forward again): the page is drawn afresh from that version. */
   const travel = (to: 'past' | 'future') => {
-    const next = busy ? null : go(to);
+    const next = locked ? null : go(to);
     if (!next) return;
     put(next.doc);
     // (steps from another day may bring back a picture that has not been shown today)
@@ -419,8 +468,33 @@ export default function DocEditor({
     setNotice(dirty ? { words: 'Saved here', why: 'On this computer only, until it is published.' } : { words: 'Nothing has changed' });
   };
 
+  // the page that lists the stories, the homepage and the end of every story show others: as they are now
+  const [stories, setStories] = useState<Record<string, any> | null>(null);
+  const showsStories = kind === 'home' || kind === 'story' || view === 'stories' || under === 'settings.home' || under.startsWith('story.');
+  useEffect(() => {
+    if (!showsStories) return;
+    let cancelled = false;
+    newerStories(backend, site, index).then((all) => !cancelled && setStories(all));
+    return () => void (cancelled = true);
+  }, [showsStories, backend, site, index]);
+
+  /** The page's window goes to a place in the document, and opens what is changed there */
+  const lead = (at: Way) => {
+    if (at.some((step) => /Phone$/.test(String(step)))) setPhone(true); // seen only as on a phone
+    stage.enter();
+    send({ type: 'go', path: at });
+  };
+  // what has been put right goes from the list
+  useEffect(() => {
+    if (!unready.length) return;
+    const timer = setTimeout(() => setUnready(wouldBeRefused(kind, dataNow.current)), 500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
   const removed = !!(state && state.deleted);
   const isOnSite = !isNew || !!(state && state.publishedRev > 0);
+  const isOnlyHere = isNew && !state;
   // these changes were begun on an older version than the one they would replace
   const isOlder = dirty && steps.from.rev !== rev;
   // (its file was changed in the repository: nobody published that from here, and Earlier versions does not have it)
@@ -436,6 +510,12 @@ export default function DocEditor({
   const hear = useRef<(m: any) => void>(() => undefined);
   hear.current = (m) => {
     if (m.turn !== turn) return;
+    // an earlier version is only looked at
+    if (looking && m.type !== 'open') {
+      if (m.type !== 'broken') return;
+      closeVersions();
+      return setTrouble({ list: [{ words: 'That version cannot be drawn', why: String(m.why).slice(0, 160) }] });
+    }
     if (m.type === 'patch' || m.type === 'list') {
       if (!Number.isInteger(m.seq)) return;
       ack.current = m.seq;
@@ -447,8 +527,10 @@ export default function DocEditor({
     } else if (m.type === 'undo') undo();
     else if (m.type === 'redo') redo();
     else if (m.type === 'pick' && Number.isInteger(m.id)) setPicking({ id: m.id, many: m.many === true });
+    else if (m.type === 'phone') setPhone(m.on === true);
     else if (m.type === 'take-off') takeOff();
     else if (m.type === 'put-back') putBack();
+    else if (m.type === 'throw-away' && isOnlyHere && !busy) discard();
     else if (m.type === 'save') save();
     else if (m.type === 'broken') {
       const why = String(m.why).slice(0, 160);
@@ -470,12 +552,13 @@ export default function DocEditor({
   };
   const { started, send, listen } = stage;
   useEffect(() => listen((m) => hear.current(m)), [listen]);
-  const locked = !!busy; // while something is on its way the page takes no changes
+  const locked = !!busy || !!looking; // while something is on its way the page takes no changes
   const stand = removed ? 'off' : isOnSite ? 'on' : 'new';
   useEffect(() => {
     if (!data || !started) return;
-    send({ type: 'doc', turn, kind, docId: entry.id, data, formKey, locked, stand, dirty, view, menus, focus, under, again, phone, ack: ack.current, site: shared.site, home: shared.home, index, media, uploaded, pending: pendingMedia() });
-  }, [started, send, turn, kind, entry.id, data, formKey, locked, stand, dirty, view, menus, focus, under, again, phone, shared, index, media, uploaded, refusals]);
+    const shown = looking ? { data: looking.data, changed: looking.changed } : { data };
+    send({ type: 'doc', turn, kind, docId: entry.id, ...shown, formKey, locked, stand, dirty, view, menus, focus, under, again, phone, ack: ack.current, site: shared.site, home: shared.home, stories, index, media, uploaded, pending: pendingMedia() });
+  }, [started, send, turn, kind, entry.id, data, looking, formKey, locked, stand, dirty, view, menus, focus, under, again, phone, shared, stories, index, media, uploaded, refusals]);
   const picked = (paths: string[]) => {
     send({ type: 'picked', id: picking!.id, paths, pending: pendingMedia() });
     setPicking(null);
@@ -501,18 +584,19 @@ export default function DocEditor({
     <>
       <PageBar
         name={nameOf({ kind, title: titleOf(kind, data, entry.title) })}
-        state={stateOf({ meta: state, dirty, saved, busy, isNew })}
+        state={looking ? { words: 'Earlier version' } : stateOf({ meta: state, dirty, saved, busy, isNew })}
         undo={undo}
         redo={redo}
-        canUndo={!busy && !removed && steps.past.length > 0}
-        canRedo={!busy && !removed && steps.future.length > 0}
+        canUndo={!locked && !removed && steps.past.length > 0}
+        canRedo={!locked && !removed && steps.future.length > 0}
         phone={phone}
         onPhone={setPhone}
-        onVersions={() => setShowVersions(true)}
+        onVersions={() => (showVersions ? closeVersions() : setShowVersions(true))}
+        isLooking={showVersions}
         onSettings={() => send({ type: 'settings' })}
         onPublish={publish}
-        canPublish={!busy && !removed && dirty}
-        isBusy={!!busy}
+        canPublish={!locked && !removed && dirty}
+        isBusy={locked}
       />
       <LeftBehind id={entry.id} meta={state} opened={onDraft} busy={!!busy} onOpen={openDraft} onThrowAway={throwDraftAway} />
       {isOldFile && (
@@ -528,29 +612,28 @@ export default function DocEditor({
           </button>
         </Line>
       )}
+      {unready.length > 0 && !trouble && (
+        <Troubles
+          title="Not published yet. Please put this right:"
+          list={unready.map(({ words, at }) => ({ words, why: whyOf(words), go: at.length ? () => lead(at) : undefined }))}
+          onClose={() => setUnready([])}
+        />
+      )}
       {trouble && <Troubles {...trouble} onClose={() => setTrouble(null)} />}
       {notice && <Notice {...notice} onGone={() => setNotice(null)} />}
       {picking && <Pictures many={picking.many} onClose={() => picked([])} onPick={(all) => picked(all.map(({ path }) => path))} />}
       {showVersions && (
         <Versions
+          key={rev}
           id={entry.id}
           kind={kind}
           before={() => loadByHand(site, entry)}
           changed={entry.changed}
-          onClose={() => setShowVersions(false)}
+          part={kind === 'site' ? ofThisPage : undefined}
+          onShow={lookAt}
           onThrowAway={dirty && !busy && onSite.current ? discard : undefined}
-          onRestore={async (old) => {
-            if (!dirty && JSON.stringify(old) === onSite.current) {
-              setShowVersions(false);
-              return setNotice({ words: 'This is what was published last.' });
-            }
-            // the older version takes the place of what is on screen: not over unpublished work without asking
-            if (dirty && !(await ask({ title: 'Replace your changes with this version?', why: 'Undo brings them back.', yes: 'Replace' }))) return;
-            await resolveMedia(backend, site, old);
-            replace(old, { rev: steps.from.rev });
-            setShowVersions(false);
-            setNotice({ words: 'Brought back. Publish it to put it on the website.' });
-          }}
+          onRestore={bringBack}
+          onClose={closeVersions}
         />
       )}
     </>

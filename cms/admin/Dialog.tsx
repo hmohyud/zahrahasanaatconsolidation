@@ -105,16 +105,23 @@ export const Wrong = ({ said }: { said: Said | null }) =>
   );
 export const NOT_KEPT: Said = { words: 'Your changes could not be kept on this computer', why: 'Its storage is full or switched off. Publish before you leave this page.' };
 
-/** What stood in the way, over the page until it is put right or closed */
-export type Trouble = { title?: string; list: Said[] };
+/** What stood in the way, over the page until it is put right or closed. `go`: leads to where it is */
+export type Trouble = { title?: string; list: (Said & { go?: () => void })[] };
 export function Troubles({ title, list, onClose }: Trouble & { onClose: () => void }) {
   return (
     <div className="cms-problems" role="alert">
       <div>
         {title && <strong>{title}</strong>}
-        {list.map(({ words, why }, i) => (
+        {list.map(({ words, why, go }, i) => (
           <p key={i}>
-            {words} {why && <Why>{why}</Why>}
+            {go ? (
+              <button type="button" className="cms-link" onClick={go}>
+                {words}
+              </button>
+            ) : (
+              words
+            )}{' '}
+            {why && <Why>{why}</Why>}
           </p>
         ))}
       </div>
@@ -125,19 +132,27 @@ export function Troubles({ title, list, onClose }: Trouble & { onClose: () => vo
   );
 }
 
-/** What has been done. It goes by itself, unless the pointer or the keyboard is on it */
-export function Notice({ words, why, onGone }: Said & { onGone: () => void }) {
+/** What has been done, and perhaps the way back from it. It goes by itself, unless the pointer or the keyboard is on it */
+export type Note = Said & { undo?: () => void };
+export function Notice({ words, why, undo, onGone }: Note & { onGone: () => void }) {
   const [held, hold] = useState(false);
   const gone = useRef(onGone);
   gone.current = onGone;
   useEffect(() => {
     if (held) return;
-    const timer = window.setTimeout(() => gone.current(), 8000);
+    const timer = window.setTimeout(() => gone.current(), undo ? 20_000 : 8000);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held, words]);
   return (
     <div className="cms-notice" role="status" onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}>
-      {words} {why && <Why>{why}</Why>}
+      {words}{' '}
+      {undo && (
+        <button type="button" className="cms-link" onClick={undo}>
+          Undo
+        </button>
+      )}{' '}
+      {why && <Why>{why}</Why>}
     </div>
   );
 }

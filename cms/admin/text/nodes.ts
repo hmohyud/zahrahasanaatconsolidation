@@ -14,7 +14,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 import { StarterKit } from '@tiptap/starter-kit';
-import { isPlaceholder } from '../../shared/ready.mjs';
+import { isEmpty, isPlaceholder } from '../../shared/ready.mjs';
 import { BLOCKS } from '../../shared/schema.mjs';
 import { isSafeUrl } from '../../shared/urls.mjs';
 import type { Drawn } from './arrange';
@@ -28,9 +28,9 @@ export const blockOf = (node: PMNode): any => OWN[node.type.name];
 /** Does a line still say what it was given to begin with, or a block still hold nothing? */
 export function isUnfinished(node: PMNode): boolean {
   if (node.isTextblock) return isPlaceholder(node.textContent);
-  const { url, src, images, buttons, email, phone, address } = node.attrs;
-  const has: Record<string, any> = { gallery: images?.length, carousel: images?.length, buttonRow: buttons?.some((b: any) => b.url), embed: url, portalEmbed: url, videoFile: src, contactCard: email || phone || address };
-  return node.type.name in has && !has[node.type.name];
+  const { type, attrs } = node;
+  const children = { children: attrs.images || attrs.buttons?.filter((b: any) => b.url) };
+  return isEmpty(type.name[0].toUpperCase() + type.name.slice(1), { ...attrs, children });
 }
 
 /* ------------------------------------------------------------ drawing them */
@@ -45,16 +45,18 @@ export function draw([tag, attrs, ...inside]: Drawn, within = ''): HTMLElement {
 }
 
 const SELECTED = 'ProseMirror-selectednode';
-/** Gives an element other attributes; the text editor's own sign that it is selected stays */
 /** On whatever is another than in the version before (PageText.tsx), and for a moment on what someone was sent to */
 export const CHANGED = 'data-cms-changed';
+/** On what the open drawer is about */
+export const CHOSEN = 'data-cms-sel';
 export function pointOut(el: Element | null | undefined) {
   el?.setAttribute(CHANGED, '');
   window.setTimeout(() => el?.removeAttribute(CHANGED), 1800);
 }
+/** Gives an element other attributes; the signs of the editor on it stay */
 function dressUp(el: HTMLElement, attrs: Record<string, string>) {
   const selected = el.classList.contains(SELECTED);
-  for (const { name } of Array.from(el.attributes)) if (!(name in attrs) && name !== CHANGED) el.removeAttribute(name);
+  for (const { name } of Array.from(el.attributes)) if (!(name in attrs) && name !== CHANGED && name !== CHOSEN) el.removeAttribute(name);
   for (const [name, value] of Object.entries(attrs)) if (el.getAttribute(name) !== value) el.setAttribute(name, value);
   if (selected) el.classList.add(SELECTED);
 }

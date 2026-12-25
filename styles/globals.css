@@ -82,6 +82,8 @@
 @counter-style lined { system: extends decimal; pad: 2 '\2060'; }
 
 html { scroll-behavior: smooth; overflow-x: clip; scroll-padding-top: calc(var(--header-height) + 1.5rem); }
+/* the bar itself lies in that strip and is always in view: the page stays where it is when the keyboard reaches its links */
+.site-header :is(a, button) { scroll-margin-top: calc(-1 * var(--header-height) - 1.5rem); }
 /* On a very wide screen (1700px, 2200px) everything grows together, instead of leaving wider and wider margins; not yet for letters that are large already */
 @media (min-width: 106.25em) { html { font-size: 112.5%; } }
 @media (min-width: 137.5em) { html { font-size: 131.25%; } }
@@ -192,7 +194,7 @@ html:not(.js) .reveal { animation: showAnyway 0.6s ease 3s forwards; }
 }
 
 .hero-inner {
-  max-width: 700px;
+  max-width: 43.75rem;
   position: relative;
   z-index: 2;
 }
@@ -215,7 +217,7 @@ html:not(.js) .reveal { animation: showAnyway 0.6s ease 3s forwards; }
   font-size: clamp(1rem, 0.92rem + 0.3vw, 1.2rem);
   line-height: 1.8;
   margin: 0 auto 2.25rem;
-  max-width: 560px;
+  max-width: 35rem;
 }
 
 .hero-divider {
@@ -515,7 +517,7 @@ html:not(.js) .reveal { animation: showAnyway 0.6s ease 3s forwards; }
    ======================================================================== */
 
 /* Gold-tinted selection — tiny, quiet flourish */
-::selection { background: color-mix(in srgb, var(--color-accent) 28%, transparent); color: var(--color-foreground); }
+::selection { background: color-mix(in srgb, var(--color-accent) 38%, transparent); }   /* the letters keep their colour: they can lie on a dark ground */
 
 /* Sand bands get hairline edges so the sections feel set, not floated */
 .section-alt { border-top: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); }

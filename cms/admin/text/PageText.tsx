@@ -3,16 +3,19 @@
  * components/ContentView.tsx and looks like it; everything around it (the bar for text, the cogs, the panels)
  * lies over the page and takes no room in it.
  */
-import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Forms } from '../FieldForm';
 import { toFile } from './arrange';
 import { FINGER, is, WIDE } from './beside';
+import { blockIn } from './blocks';
 import Cogs from './Cogs';
 import { newStep, type Aim, type Change } from './Drawer';
 import type { PageInfo } from './drawing';
 import { PageEditing, STEP } from './editing';
-import { CHANGED, extensions } from './nodes';
-import PageDrawer, { linksOn, type Stand, type Subject } from './PageDrawer';
+import { CHANGED, CHOSEN, extensions } from './nodes';
+import PageDrawer, { choosePhotos, linksOn, type Stand, type Subject } from './PageDrawer';
+import { sameIn, sectionsOf, wordsOf } from './sections';
 import Toolbar from './Toolbar';
 import { placeIn, type Path } from './ways';
 
@@ -31,7 +34,7 @@ type Props = {
   /** There are changes that are not published */
   dirty: boolean;
   /** Takes the page off the website, or puts it back */
-  onStand: (message: { type: 'take-off' | 'put-back' }) => void;
+  onStand: (message: { type: 'take-off' | 'put-back' | 'throw-away' }) => void;
   /** One of the page's settings, or its text (`body`), has changed. What is typed in the text has no `step` */
   onChange: Change;
 };
@@ -44,6 +47,7 @@ export default function PageText({ info, stamp, readOnly, asked, changed, isNew,
   const [aim, setAim] = useState<Aim>({ first: '' });
   const taps = useRef(0);
   const bar = useRef<HTMLDivElement>(null);
+  const { pick, say } = useContext(Forms);
   const report = useRef(onChange);
   report.current = onChange;
   // what the page's file has: only what makes a difference there is a change
@@ -86,8 +90,16 @@ export default function PageText({ info, stamp, readOnly, asked, changed, isNew,
     if (shown.current === stamp) return text.arrange(info);
     shown.current = stamp;
     stored.current = ''; // what comes from there is not sent back
+    const before = wordsOf(text.editor.state.doc);
+    const [{ index }, block] = [text.sectionHere(), blockIn(text.plain())];
     text.replace(info);
     stored.current = JSON.stringify(toFile(text.text));
+    // an open drawer stays with its section or its block, and closes if that is gone
+    if (open !== 'section' && open !== 'block') return;
+    const [all, now] = [sectionsOf(text.editor.state.doc), sameIn(before, wordsOf(text.editor.state.doc), index)];
+    if (now === undefined) return setOpen(null);
+    if (text.sectionHere().index !== now) text.goTo(all[now].from);
+    if (open === 'block' && blockIn(text.plain())?.node.type !== block?.node.type) setOpen(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, stamp, around]);
 
@@ -100,6 +112,14 @@ export default function PageText({ info, stamp, readOnly, asked, changed, isNew,
     }
   }, [text, stamp, changed]);
 
+  // on the page a ring says what the drawer is about
+  useLayoutEffect(() => {
+    const block = open === 'block' && blockIn(text!.plain());
+    const thing = open === 'section' ? text!.elementHere() : block ? text!.elementOf(block.at) : null;
+    thing?.setAttribute(CHOSEN, '');
+    return () => thing?.removeAttribute(CHOSEN);
+  });
+
   const show = useCallback((subject: Subject, first = '', more: Pick<Aim, 'tapped' | 'setting'> = {}) => {
     setAim({ first, ...more, n: ++taps.current });
     setOpen(subject);
@@ -110,12 +130,17 @@ export default function PageText({ info, stamp, readOnly, asked, changed, isNew,
   }, [text]);
   useEffect(() => {
     if (!text) return;
-    text.onThing = (thing, tapped) => (thing === 'drawing' ? show('page', 'drawing') : show('block', '', { tapped }));
+    text.onThing = (thing, tapped) => {
+      if (thing === 'drawing') return show('page', 'drawing');
+      show('block', '', { tapped });
+      choosePhotos(text, pick);
+    };
+    text.onNote = (words) => say?.(words);
     text.onTools = (key) => {
       if (key === 'Escape' && open) return close();
       document.querySelector<HTMLElement>(open ? '.cms-drawer' : '.cms-toolbar [data-first]')?.focus();
     };
-  }, [text, open, show, close]);
+  }, [text, open, show, close, pick, say]);
   const setPage: Change = (path, value, step) => report.current(path, value, step || newStep());
   // (the same goes for whoever types a title: SiteFrame.tsx)
   useEffect(() => {

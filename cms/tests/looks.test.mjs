@@ -75,7 +75,8 @@ for (const [value, side] of Object.entries(looks.WORDS_BESIDE)) {
   if (!arts.has(value)) fail(`WORDS_BESIDE names “${value}”, which is no drawing of a section`);
   if (!looks.TEXTS.some((t) => t.value === side)) fail(`WORDS_BESIDE: “${side}” is no way to set the words`);
 }
-for (const value of looks.UNDER_WORDS) if (!looks.WORDS_BESIDE[value]) fail(`UNDER_WORDS names “${value}”, which is no drawing beside words`);
+for (const list of ['UNDER_WORDS', 'BESIDE_ON_TABLETS', 'ONLY_BESIDE'])
+  for (const value of looks[list]) if (!looks.WORDS_BESIDE[value]) fail(`${list} names “${value}”, which is no drawing beside words`);
 const medals = new Set(looks.HEADINGS.map((h) => h.value));
 for (const value of looks.MEDALLIONS) if (!medals.has(value)) fail(`MEDALLIONS names “${value}”, which nobody can choose`);
 

@@ -162,6 +162,7 @@ export const KINDS = {
           f('string', 'title', 'Title'),
           f('text', 'text', 'Text'),
           f('image', 'image', 'Photo'),
+          f('text', 'alt', 'Description (for screen readers)'),
           f('focus', 'focus', 'Focal point of the photo (e.g. "50% 30%")'),
           f('string', 'buttonLabel', 'Button label'),
           f('link', 'buttonHref', 'Button link'),

@@ -6,9 +6,9 @@
 import React from 'react';
 import { siteClasses } from '../../lib/looks.mjs';
 import { parted } from '../admin/FieldForm';
-import { ChevronDownIcon, ChevronUpIcon, PlusIcon, TrashIcon } from '../admin/icons';
+import { PlusIcon } from '../admin/icons';
 import { chosen } from '../admin/text/arrange';
-import Drawer, { groupsOf, type Action, type Aim, type Change, type Field, type Group } from '../admin/text/Drawer';
+import Drawer, { Arrow, groupsOf, inRow, type Action, type Aim, type Change, type Field, type Group } from '../admin/text/Drawer';
 import { sitePicture, type Picture } from '../admin/text/pictures';
 import { fieldsAt, valueAt } from '../shared/tagging.mjs';
 import type { PageProps } from './Page';
@@ -20,6 +20,7 @@ export const VIEWS: Record<string, string> = { stories: 'storiesPage', sitemap: 
 const LISTINGS = Object.values(VIEWS);
 const isItem = (at: string) => /\d$/.test(at);
 const isMore = ({ type }: Field) => type === 'list' || type === 'object';
+const isWritten = ({ type }: Field) => type === 'string' || type === 'text';
 /** What it shows, which comes first */
 const isShown = ({ type }: Field) => type === 'image' || type === 'focus' || type === 'slugs';
 
@@ -72,19 +73,21 @@ function looksOf({ doc, site }: PageProps, onChange: Change): Group[] {
 
 export type ListChange = { list: string; op: 'add' | 'remove' | 'up' | 'down'; index: number };
 type Props = {
-  page: PageProps;
+  /** `written`: the document with every address as it was typed, for the boxes */
+  page: PageProps & { written: any };
   /** The place of the thing in the document, or '' for the whole of it */
   at: string;
   aim: Aim;
   /** Its element on the page */
   elementOf: (at: string) => Element | null;
-  onOpen: (at: string) => void;
+  /** `setting`: the box that the cursor goes into */
+  onOpen: (at: string, first?: string, setting?: string[]) => void;
   onChange: Change;
   onList: (change: ListChange) => void;
   onClose: () => void;
 };
 export default function SiteDrawer({ page, at, aim, elementOf, onOpen, onChange, onList, onClose }: Props) {
-  const { kind, doc, site, tiles } = page;
+  const { kind, written: doc, site, tiles } = page;
   const valueOf = (place: string) => valueAt(doc, pathOf(place));
   // a card has the photo of the page it leads to, or a drawing in its place
   const isCard = isItem(at) && around(at) === 'look.programs';
@@ -103,7 +106,7 @@ export default function SiteDrawer({ page, at, aim, elementOf, onOpen, onChange,
   const way = (place: string): [string, () => void] => [titleOf(kind, doc, place), () => onOpen(place)];
   const add = (list: string, index: number) => () => {
     onList({ list, op: 'add', index });
-    onOpen(`${list}.${index + 1}`);
+    onOpen(`${list}.${index + 1}`, '', [fieldsAt(kind, pathOf(list)).fields.find(isWritten).name]);
   };
   const title = titleOf(kind, doc, at);
   const entries = ([field, place]: [Field, string]) => {
@@ -113,7 +116,7 @@ export default function SiteDrawer({ page, at, aim, elementOf, onOpen, onChange,
 
   const plain = all.flatMap(([field]) => (isMore(field) ? [] : [field]));
   const more = all.filter(([field]) => isMore(field));
-  const said = plain.flatMap(({ type, name }) => ((type === 'string' || type === 'text') && about.value[name]) || []);
+  const said = plain.flatMap((field) => (isWritten(field) && about.value[field.name]) || []);
   const seen = [...form('photo', plain.filter(isShown)), ...groupsOf(plain.filter((f) => f.type === 'select'), about).map((choice) => ({ ...choice, words: [title, ...said] }))];
   const words = form('words', plain.filter((f) => f.type !== 'select' && !isShown(f)));
   // a section is what one sees of it, an entry of a menu or a button is what it says
@@ -128,15 +131,15 @@ export default function SiteDrawer({ page, at, aim, elementOf, onOpen, onChange,
 
   const actions = (): Action[] => {
     const [list, index] = [at.replace(/\.\d+$/, ''), Number(pathOf(at).pop())];
+    const isRow = inRow(elementOf(at));
     const change = (op: ListChange['op'], next: string) => () => {
       onList({ list, op, index });
       onOpen(next);
     };
     return [
-      ['Move earlier', <ChevronUpIcon />, change('up', `${list}.${index - 1}`), index === 0],
-      ['Move later', <ChevronDownIcon />, change('down', `${list}.${index + 1}`), index === valueOf(list).length - 1],
+      ['Move earlier', <Arrow by={-1} isRow={isRow} />, change('up', `${list}.${index - 1}`), index === 0],
+      ['Move later', <Arrow by={1} isRow={isRow} />, change('down', `${list}.${index + 1}`), index === valueOf(list).length - 1],
       ['Add another', <PlusIcon />, add(list, index)],
-      ['Delete', <TrashIcon />, change('remove', around(at))],
     ];
   };
   const face = {
@@ -146,6 +149,7 @@ export default function SiteDrawer({ page, at, aim, elementOf, onOpen, onChange,
     at: () => elementOf(at)?.getBoundingClientRect(),
     groups: at ? groups() : whole(),
     actions: isItem(at) ? actions() : [],
+    onDelete: isItem(at) ? () => onList({ list: at.replace(/\.\d+$/, ''), op: 'remove', index: Number(pathOf(at).pop()) }) : undefined,
     looks: siteClasses(site.look),
     words: isWords,
   };

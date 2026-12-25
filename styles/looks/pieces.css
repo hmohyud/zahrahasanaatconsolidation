@@ -428,6 +428,7 @@
 @media (forced-colors: none) {
   .page-content :where(:not(.btn-row > *)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img))::after {
     content: '\2060';
+    content: '\2060' / ' (opens in a new tab)';
     padding-left: 0.82em;
     background: currentColor;
     -webkit-mask: var(--away) var(--away-at, right 0 top 42%) / 0.6em auto no-repeat;
@@ -436,9 +437,11 @@
   /* Safari draws no such shape within a line, only a full block. There the link keeps the room and the arrow hangs in it */
   @supports (hanging-punctuation: first) {
     .page-content :where(:not(.btn-row > *, .action)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img)) { padding-right: 0.82em; }
-    .page-content :where(:not(.btn-row > *)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img))::after { --away-at: right 0 top 47%; content: ''; position: absolute; height: 1lh; }
+    .page-content :where(:not(.btn-row > *)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img))::after { --away-at: right 0 top 47%; content: ''; content: '' / ' (opens in a new tab)'; position: absolute; height: 1lh; }
   }
 }
+/* buttons and the links of the footer have no arrow, and say it only to who listens */
+:is(.btn, .portal-link, .site-footer a)[target='_blank']::after { content: ''; content: '' / ' (opens in a new tab)'; position: absolute; }
 .page-content :where(:not(.btn-row > *)) > a[href$='.pdf' i]:not(.btn, :has(img))::after {
   content: '\2060PDF';
   position: static;

@@ -106,7 +106,7 @@ export default function Activity({ backend, onOpen, onClose }: { backend: Backen
       {state === 'loading' && !error && <p className="cms-hint">Loading…</p>}
       {state === 'end' && !shown.length && <p className="cms-hint">Nothing yet</p>}
       {(error || state === 'more') && (
-        <button type="button" className="cms-btn cms-more" onClick={load}>
+        <button type="button" className="cms-btn cms-older" onClick={load}>
           {error ? 'Try again' : 'Show older'}
         </button>
       )}

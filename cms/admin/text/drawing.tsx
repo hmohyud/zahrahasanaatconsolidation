@@ -15,7 +15,8 @@ import { asset } from '../../../lib/url';
 /** `from` and `to`: the stretch of the text drawn inside it (arrange.ts counts it) */
 export type Tree = { tag: string; attrs: Record<string, string>; children: (Tree | string)[]; from: number; to: number };
 /** `file`: the name of its file; `tiles`: a photo or a motif for each page that a link may lead to */
-export type PageInfo = { kind: 'page' | 'story'; doc: any; file?: string; site: SiteSettings; tiles?: Record<string, Tile> };
+/** `written`: the page with every address as it was typed, for the boxes of the panels. In `doc` those that are wrong are left out */
+export type PageInfo = { kind: 'page' | 'story'; doc: any; written?: any; file?: string; site: SiteSettings; tiles?: Record<string, Tile> };
 
 /** A node that carries `cms` is drawn inside an element of this name, with `cms` as its attributes:
  *  `text` is a stretch of the text, "from,to"; `block` is the number of a block */
@@ -64,6 +65,8 @@ function prepare(tree: Tree): void {
     if (typeof child === 'string') return [child];
     prepare(child);
     if (child.tag === 'details') child.attrs.open = '';
+    if (child.attrs.class === 'portal-wait') return [];
+    if (child.tag === 'iframe' && child.attrs['data-moves'] === 'form') return [element('div', { class: 'cms-form', ...(child.attrs.style && { style: child.attrs.style }) })];
     if (child.tag === 'iframe') return [element('span', { class: 'cms-outside' }, [child.attrs.title || child.attrs.src || ''])];
     if (child.tag !== MARK || !child.attrs.photos) return [child];
     const texts = child.attrs.photos.split(' ');

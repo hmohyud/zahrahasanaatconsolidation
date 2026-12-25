@@ -313,14 +313,18 @@ async function main() {
     if (isOff(b)) throw new Error(`the "${label}" button is switched off`);
     await click(b);
   }
-  /** The rows of "Earlier versions", and what each is called */
-  const rows = () => $$('.cms-version').map((row) => ({ says: text(row.querySelector('strong')), row }));
-  /** "Bring back" in the row that says this */
-  async function bringBack(says: string) {
-    await press('Earlier versions');
-    const found = rows().find((one) => one.says === says);
-    if (!found) throw new Error(`there is no version "${says}" (${rows().map((one) => one.says).join(' | ')})`);
-    await click(Array.from(found.row.querySelectorAll('button') as any[]).find((b) => text(b) === 'Bring back'));
+  /** The rows of "Earlier versions" (without that of the changes that are not published), and what each is called */
+  const rows = () => $$('.cms-version').filter((row) => !row.querySelector('.cms-btn--danger')).map((row) => ({ says: text(row.querySelector('strong')), row }));
+  /** Shows the version whose row says this, or is so far down */
+  async function lookAt(which: string | number) {
+    if (!$('.cms-versions')) await press('Earlier versions');
+    const found = typeof which === 'number' ? rows()[which] : rows().find((one) => one.says === which);
+    if (!found) throw new Error(`there is no version "${which}" (${rows().map((one) => one.says).join(' | ')})`);
+    await click(found.row.querySelector('button.cms-version-row'));
+  }
+  async function bringBack(which: string | number) {
+    await lookAt(which);
+    await press('Bring back');
   }
   /** Changes one of the editor's own boxes. (React only notices a value set the way a browser sets it.) */
   async function setBox(input: any, name: 'value' | 'checked', value: any, event: string) {
@@ -405,7 +409,7 @@ async function main() {
   /** Throws away the changes that are not published. */
   async function discard() {
     await press('Earlier versions');
-    await press('Throw away', '.cms-dialog');
+    await press('Throw away', '.cms-versions');
     if ($('.cms-dialog')) await press('Close');
   }
   /** Types on the page, the way the page frame reports it. */
@@ -416,10 +420,10 @@ async function main() {
   /** "Take off the website" and "Put back on the website" among the settings of the page, which are in its window. */
   const takeOff = () => fromFrame({ type: 'take-off' });
   const putBack = () => fromFrame({ type: 'put-back' });
-  /** Types a code into the box that asks for one, and sends it. */
+  /** Types a code into the box that asks for one: its sixth digit sends it. */
   async function enterCode(code: string) {
+    await typeInto($('.cms-dialog .cms-code'), code.slice(0, 5));
     await typeInto($('.cms-dialog .cms-code'), code);
-    await press('Continue');
   }
   /** The other owner sits down at this computer (the demo's own button). */
   async function switchPerson() {
@@ -1270,8 +1274,7 @@ async function main() {
         await openDoc('About us');
         if (shownText().includes('Broken list')) await cannotDraw();
         check(pane().includes('This page cannot be shown') && pane().includes(why) && !!button('Earlier versions') && !!button('Try again') && !button('Throw the draft away'), `one that ${what}: said in plain words (${pane().slice(0, 140)})`);
-        await press('Earlier versions');
-        await click($$('.cms-dialog button').filter((b) => text(b) === 'Bring back')[1]);
+        await bringBack(1);
         quiet = false;
         check(shownText().includes('The good version.') && changed(), `an older version opens in its place ("${status()}" ${pane().slice(0, 100)})`);
       } finally {
@@ -1593,11 +1596,11 @@ async function main() {
         history: [{ rev: 1, action: 'publish', title: 'About us', by: OTHER, author: OTHER, at: realNow(), data: page('About us', 'An older version.') }],
       };
     });
-    await press('Earlier versions');
     asked = [];
-    await press('Bring back');
-    check(asked.length === 1 && stillHere(), `bringing back an older version asks (${asked.length})`);
+    await bringBack(0);
+    check(asked.length === 1, `bringing back an older version asks (${asked.length})`);
     await press('Close');
+    check(stillHere(), 'and leaves the words that are here where they are');
     editDb((db) => delete db.docs['zh/page.about']);
 
     // throwing them away forgets them
@@ -2007,25 +2010,160 @@ async function main() {
     ahead += 24 * 60 * 60_000;
     await press('Earlier versions'); // (drawn again)
     check(status() === 'Published' && detail().includes(`by ${ME}`), `and a day later it is still only "Published" ("${status()}", "${detail()}")`);
-    await press('Bring back');
-    check(notice().startsWith('This is what was published last'), `bringing back the same says no more than that either ("${notice()}")`);
+    check(rows()[0].row.className.includes('--shown') && text(rows()[0].row).includes('Published') && !button('Bring back'), 'what was published last is the page as it is: there is nothing to bring back');
   });
 
-  await section('"What changed" says when it cannot compare, instead of showing everything as new', async () => {
+  await section('an earlier version is shown in place of the page, with what was new in it marked, and is only looked at', async () => {
     await start();
     await openDoc('About us');
-    await typeOnPage('One short line.');
-    await press('Publish');
-    files['/cms-data/zh/page.about.json'] = NOT_ANSWERING; // what the website had before cannot be fetched just now
+    for (const words of ['The first words.', 'The second words.']) {
+      await typeOnPage(words);
+      await press('Publish');
+      ahead += 60_000;
+    }
+    await typeOnPage('Not published.');
+    const mine = shownText();
+    const marked = () => (shown().changed || []).map((path: any[]) => path.join('.')).join();
     await press('Earlier versions');
-    await press('What changed');
-    check(text($('.cms-dialog')).includes('could not be loaded') && !$('.cms-diff'), `the comparison is reported as unavailable (${text($('.cms-dialog')).slice(-120)})`);
+    check(!!$('.cms-versions') && !$('.cms-dialog') && shownText() === mine && !shown().locked, 'the list stands beside the page, which stays as it is');
+    await lookAt(1);
+    check(shownText().includes('The first words.') && !shownText().includes('second') && shown().locked === true && marked() === 'body.children.0', `the version that was chosen is on the page, and what was new in it is marked (${marked()})`);
+    check(status() === 'Earlier version' && ['Undo', 'Redo', 'Publish'].every((name) => off(name)) && text(rows()[1].row).includes('Changed: Page content'), `the bar says so, and offers nothing that is about the page as it is ("${status()}")`);
+    const data = JSON.stringify(shown().data);
+    await fromFrame({ type: 'patch', seq: 900, path: ['title'], value: 'Changed in an old version' });
+    await fromFrame({ type: 'undo' });
+    await fromFrame({ type: 'take-off' });
+    check(JSON.stringify(shown().data) === data && !asked.some((one) => one.startsWith('Take')) && JSON.stringify(kept('page.about')) !== data, 'nothing that comes from the page changes anything meanwhile');
+    await lookAt('As it was before');
+    check(shownText().includes('Original about text.') && !marked() && !text(rows()[2].row).includes('Changed:'), 'the first one is marked nowhere: nothing is known of what was before it');
+    await press('Close');
+    check(shownText() === mine && !shown().locked && !shown().changed && status() === 'Saved here' && !off('Undo'), `closing the list leads back to the page as it is, with what was not published ("${status()}")`);
 
-    files = siteFiles();
-    await press('What changed'); // (which puts away what it said)
-    await press('What changed');
-    const lines = $$('.cms-diff-line').map((l) => text(l));
-    check(lines.some((l) => l.includes('Original about text.')) && lines.some((l) => l.includes('One short line.')), 'once it can be fetched, what went is listed beside what came');
+    await lookAt(1);
+    await fromFrame({ type: 'broken', why: 'a test' });
+    check(shownText() === mine && !$('.cms-versions') && problems().includes('That version cannot be drawn'), `one that cannot be drawn says so, and the page is back ("${problems()}")`);
+
+    const undo = swap('loadVersion', (real) => async (...args: any[]) => (args[2] === 1 ? null : real(...args)));
+    try {
+      await lookAt(1);
+      check(shownText() === mine && text($('.cms-versions')).includes('This version cannot be shown') && !button('Bring back'), 'one that cannot be read says so, and the page stays');
+      await lookAt(0);
+      check(shownText().includes('The second words.') && !marked() && !text(rows()[0].row).includes('Changed:'), 'where the one before it cannot be read, nothing is called new');
+    } finally {
+      undo();
+    }
+    await press('Bring back');
+    check(shownText().includes('The second words.') && status() === 'Online soon' && notice().startsWith('Thrown away'), `bringing back what is published throws away what is not ("${notice()}")`);
+    await press('Undo');
+    check(shownText() === mine, 'which Undo brings back');
+
+    // the pages that list others are kept in one document with the menus
+    await start();
+    await openDoc('Stories page');
+    const words = (title: string, menu: string) => ({ ...SITE['settings.site'].data, nav: [{ label: menu, href: 'index.html' }], storiesPage: { title } });
+    await other(() => elsewhere.publish('zh', ref('settings.site'), 'publish', words('Old stories', 'Old menu'), 0));
+    await other(() => elsewhere.publish('zh', ref('settings.site'), 'publish', words('New stories', 'New menu'), 1));
+    await openDoc('Homepage');
+    await openDoc('Stories page');
+    await bringBack(1);
+    check(shown().data.storiesPage.title === 'Old stories' && shown().data.nav[0].label === 'New menu', `on the Stories page only its own words come back (${shown().data.storiesPage.title}, ${shown().data.nav[0].label})`);
+    await openDoc('Menus and footer');
+    await bringBack(1);
+    check(shown().data.storiesPage.title === 'Old stories' && shown().data.nav[0].label === 'Old menu', `and with the menus, only theirs (${shown().data.storiesPage.title}, ${shown().data.nav[0].label})`);
+  });
+
+  await section('the first sign-in: the account is added on a phone or a tablet itself, and the sixth digit sends the code', async () => {
+    const { Enrol } = await import('../admin/SignIn');
+    const wide = win.matchMedia;
+    const uri = 'otpauth://totp/Site%20editor:x%40example.org?secret=ABCDEFGH&issuer=Site%20editor';
+    const logged: string[] = [];
+    const [sent, copied] = [[] as string[], [] as string[]];
+    let isRight = false;
+    const fake: any = {
+      mode: 'live',
+      startEnrolment: async () => ({ key: 'ABCD EFGH', uri }),
+      finishEnrolment: async (code: string) => {
+        sent.push(code);
+        if (!isRight) throw Object.assign(new Error('That code was not right'), { more: 'Wait for the next one.' });
+      },
+      signOut: async () => undefined,
+    };
+    const { log: say } = console;
+    Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: { writeText: async (words: string) => void copied.push(words) } });
+    for (const isTouch of [false, true]) {
+      win.matchMedia = (query: string) => ({ matches: isTouch && query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} });
+      const box = win.document.createElement('div');
+      win.document.body.appendChild(box);
+      const root = createRoot(box);
+      let done = 0;
+      console.log = (...said: any[]) => void logged.push(said.join(' '));
+      try {
+        await act(async () => root.render(React.createElement(Enrol, { backend: fake, onDone: () => done++ })));
+        await settle(20);
+        const add = Array.from(box.querySelectorAll('a') as any[]).find((a) => text(a) === 'Add it on this device');
+        check(!!add === isTouch && (!add || add.getAttribute('href') === uri), `${isTouch ? 'with a finger, a button opens the app with the account filled in' : 'with a mouse, it is scanned'} (${text(box).slice(0, 120)})`);
+        check(box.querySelector('.cms-scan')!.getAttribute('href') === uri && !!box.querySelector('.cms-scan img'), 'the picture is there either way, and leads to the app too');
+        await click(box.querySelector('[aria-label="Copy"]'));
+        check(copied.pop() === 'ABCD EFGH' && !!box.querySelector('[aria-label="Copied"]'), 'the letters can be copied');
+        isRight = false;
+        const field = box.querySelector('.cms-code');
+        await typeInto(field, '12345');
+        check(!sent.length, 'five digits are not sent');
+        await typeInto(field, '123456');
+        check(sent.join() === '123456' && text(box).includes('That code was not right'), `the sixth sends them (${sent.join()})`);
+        isRight = true;
+        await typeInto(field, '654321');
+        check(sent.join() === '123456,654321' && done === 1, `and so does the sixth of the next one, once (${sent.join()})`);
+        sent.length = 0;
+      } finally {
+        console.log = say;
+        await act(async () => root.unmount());
+        box.remove();
+      }
+    }
+    win.matchMedia = wide;
+    check(!logged.join().includes('ABCD') && !win.location.href.includes('ABCD') && !JSON.stringify({ ...win.localStorage }).includes('ABCD'), 'nothing of the key is written down anywhere');
+  });
+
+  await section('what the page asks for is done: the list of pages, the view of a phone, the stories as they are now', async () => {
+    await start();
+    await openDoc('About us');
+    await fromFrame({ type: 'find' });
+    check(!!$('.cms-pages input[type="search"]'), "the website's magnifier opens the editor's own list of pages");
+    await click($('.cms-backdrop'));
+    await fromFrame({ type: 'phone', on: true });
+    const isPhone = () => shown().phone && button('As on a phone').getAttribute('aria-pressed') === 'true';
+    check(isPhone(), "a photo's sign for the phone shows the page as on one");
+    await fromFrame({ type: 'phone', on: false });
+    check(!isPhone() && button('As on a computer').getAttribute('aria-pressed') === 'true', "and the other sign as on a computer");
+    check(!shown().stories, 'a page that shows no stories is not sent any');
+
+    const story = (title: string) => ({ ...page(title, 'It rained.'), date: 'December 2026', tags: ['Medical'] });
+    await other(() => elsewhere.publish('zh', ref('story.story-rain'), 'publish', story('Rain'), 0));
+    await other(() => elsewhere.publish('zh', ref('story.story-camp'), 'remove', null, 0));
+    for (const name of ['Stories page', 'Homepage', 'Medical camp']) {
+      if (name === 'Medical camp') {
+        await other(() => elsewhere.publish('zh', ref('story.story-camp'), 'restore', null, 1));
+        await openDoc('Homepage');
+      }
+      await openDoc(name);
+      const { stories } = shown();
+      const isCampThere = name === 'Medical camp' ? !('story.story-camp' in stories) || !!stories['story.story-camp'] : stories['story.story-camp'] === null;
+      check(stories['story.story-rain']?.title === 'Rain' && isCampThere, `${name}: a story published since the editor was built is among the others, and one taken off is not (${JSON.stringify(stories).slice(0, 120)})`);
+    }
+    await start(() => {
+      plant('story.story-camp', { published: story('Old camp'), meta: { publishedRev: 1, publishedBy: OTHER, publishedAt: realNow() - 60_000 } });
+      files['/cms-data/zh/index.json'].forEach((e: any) => (e.changed = realNow()));
+    });
+    await openDoc('Stories page');
+    check(!!shown().stories && !('story.story-camp' in shown().stories), 'one whose file was changed after it was published is there already');
+
+    // whatever the page's window can say is heard by somebody
+    const read = (...file: string[]) => fs.readFileSync(path.join('cms', ...file), 'utf8');
+    const says = new Set(['take-off', 'put-back', 'throw-away', 'undo', 'redo', 'save', ...Array.from(read('frame', 'SiteFrame.tsx').matchAll(/(?:post|tell|send)[(][{] type: '([a-z-]+)'/g), ([, type]) => type)]);
+    const ears = read('admin', 'DocEditor.tsx') + read('admin', 'Workspace.tsx') + read('admin', 'Stage.tsx');
+    const unheard = Array.from(says).filter((type) => !ears.includes(`m.type === '${type}'`) && !/^const DOINGS.*/m.exec(ears)![0].includes(`'${type}'`));
+    check(says.size > 12 && !unheard.length, `everything the page's window says has an answer (${unheard.join(', ')})`);
   });
 
   await section('a page changed in the repository after it was published here opens as it is there', async () => {
@@ -2167,6 +2305,43 @@ async function main() {
 
   /* ---- a new page takes no address that is in use (#44), and is never held up for one */
 
+  await section('a page that was made by mistake can be got rid of', async () => {
+    const inList = async (name: string) => {
+      await click($('.cms-loc'));
+      const is = $$('.cms-pages .cms-nav-name').some((el) => text(el) === name);
+      await click($('.cms-backdrop'));
+      return is;
+    };
+    for (const how of ['the list of versions', 'its panel']) {
+      await start();
+      await openDoc('About us');
+      await click(await newButton(0));
+      await typeInto($('.cms-dialog input'), 'Blanket drive');
+      await press('Create');
+      await typeOnPage('By mistake.');
+      check(shown().docId === 'page.blanket-drive' && (await inList('Blanket drive')), 'a page is made and written on');
+      if (how === 'its panel') await fromFrame({ type: 'throw-away' });
+      else {
+        await press('Earlier versions');
+        await press('Throw away', '.cms-versions');
+      }
+      await settle(20);
+      check(shown().docId === 'page.about' && !kept('page.blanket-drive') && !(await inList('Blanket drive')) && !stored('page.blanket-drive'), `thrown away in ${how} it is gone, and the page before it is back (${shown().docId})`);
+      check(notice().startsWith('Thrown away') && !!button('Undo', '.cms-notice'), `and it can be had again ("${notice()}")`);
+      await press('Undo', '.cms-notice');
+      check(shown().docId === 'page.blanket-drive' && shownText().includes('By mistake.') && (await inList('Blanket drive')), 'as it was');
+    }
+    // the very first page of the visit
+    await fromFrame({ type: 'throw-away' });
+    await settle(20);
+    check(!kept('page.blanket-drive'), 'also a second time');
+    // one that the website has is only as it was again
+    await openDoc('About us');
+    await typeOnPage('Not mine to throw away.');
+    await fromFrame({ type: 'throw-away' });
+    check(shownText().includes('Not mine to throw away.'), 'a page of the website cannot be thrown away like that');
+  });
+
   await section('a new page finds a free web address by itself, whatever its title', async () => {
     const { freeName } = await import('../admin/NewDoc');
     const { slugProblem } = await import('../shared/validate.mjs');
@@ -2289,6 +2464,27 @@ async function main() {
     await press('Publish');
     check(!problems() && stored('page.about') && stored('page.about').meta.publishedRev === 1, `once corrected it is published (${problems() || 'no error'})`);
 
+    // where the place is known, the page goes there
+    const led = () => [...sentToFrame()].reverse().find((m) => m.type === 'go')?.path.join('.');
+    const row = (url: string) => ({ type: 'mdxJsxFlowElement', name: 'ButtonRow', children: [t('')], props: { children: { type: 'root', children: [p({ type: 'a', url, title: null, children: [t('Help a family')] })] } } });
+    const write = async (...children: any[]) => {
+      await fromFrame({ type: 'patch', seq: (seq += 1), path: ['body'], value: { type: 'root', children } });
+      await act(async () => new Promise((r) => setTimeout(r, 600)));
+    };
+    await write(p(t('Hello.')), row(''), p(t('Your heading')));
+    check(!problems(), 'nothing is said while somebody is still at work');
+    await press('Publish');
+    check(problems().includes('"Help a family" has no link') && problems().includes('Still says "Your heading"') && !problems().includes('›'), `it is said without the way there (${problems().slice(0, 200)})`);
+    check(led() === 'body.children.1.props.children.children.0', `the page goes to the first of them (${led()})`);
+    await press('Still says "Your heading"');
+    check(led() === 'body.children.2', `and each line leads to its own (${led()})`);
+    await write(p(t('Hello.')), row('about.html'), p(t('Your heading')));
+    check(!problems().includes('Help a family') && problems().includes('Your heading'), 'what is put right goes from the list');
+    await write(p(t('Hello.')), row('about.html'), p(t('Mine.')));
+    check(!problems(), 'and the list with the last of them');
+    await press('Publish');
+    check(stored('page.about').meta.publishedRev === 2, 'then it can be published');
+
     // the same for a change that was waiting for approval: whoever wrote it can put it right
     await openDoc('Contact us');
     await press('Open', '.cms-line');
@@ -2320,9 +2516,7 @@ async function main() {
     check(!$$('button').some((b) => /approv/i.test(text(b))), 'nothing on the screen asks for anyone else');
 
     await press('Earlier versions');
-    check(text($('.cms-dialog')).includes(ME) && !text($('.cms-dialog')).includes('approved by'), 'Earlier versions names the person who published it');
-    await press('What changed');
-    check($$('.cms-dialog .cms-diff-line').some((l) => text(l).includes('Camp text.')), 'and lists what was published');
+    check(text(rows()[0].row).includes('You') && !text($('.cms-versions')).includes('approved by'), 'Earlier versions names the person who published it');
     await press('Close');
 
     await takeOff(); // offered although the page was made in the editor
@@ -2360,9 +2554,9 @@ async function main() {
     check(detail().startsWith('Published') && !problems(), `it is published ("${status()}" ${problems().slice(0, 160)})`);
     await switchPerson();
     await openDoc('Homepage');
-    await press('Earlier versions');
-    await press('What changed');
-    check($$('.cms-diff-line').some((l) => text(l).includes('A new line above the headline')), 'and everyone else can see what was changed');
+    await fromFrame({ type: 'patch', seq: 1, path: ['hero', 'eyebrow'], value: 'Something else' });
+    await lookAt(0);
+    check(shown().data.hero.eyebrow === 'A new line above the headline' && shown().changed.some((path: any[]) => path.join('.') === 'hero.eyebrow') && text(rows()[0].row).includes('Changed: Hero'), `and everyone else can see what was changed (${text(rows()[0].row)})`);
   });
 
   await section('every owner is told when nobody was emailed about the last change', async () => {
@@ -2456,7 +2650,8 @@ async function main() {
     const undo = [swap('activity', cut), swap('listPersonRequests', cut), swap('history', cut)];
     try {
       await press('Earlier versions');
-      check(log().includes('No connection.') && !log().includes('Nothing published') && !!button('Try again'), `so does the list of versions when it cannot be loaded (${log().slice(0, 160)})`);
+      const list = text($('.cms-versions'));
+      check(list.includes('No connection.') && !list.includes('Nothing published') && !!button('Try again'), `so does the list of versions when it cannot be loaded (${list.slice(0, 160)})`);
       await press('Close');
       await press('Your account');
       await press('Activity');

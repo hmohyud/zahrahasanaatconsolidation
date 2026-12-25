@@ -141,15 +141,6 @@ export function withListChange(data, path, op, index, item) {
   return withValueAt(data, path, list.length ? list : undefined);
 }
 
-/** A sensible new item for a list, so that it shows up on the page and can be clicked. */
-export function blankItem(fields) {
-  if (!fields) return 'New';
-  const item = {};
-  const first = fields.find((f) => WORDS.has(f.type));
-  if (first) item[first.name] = first.type === 'text' ? 'New text' : `New ${String(first.label || 'item').split(' (')[0].toLowerCase()}`;
-  return item;
-}
-
 /** Is `path` a safe, well-formed path into a document? (Messages from the page frame are not trusted.) */
 export function validPath(path) {
   return (
@@ -281,7 +272,7 @@ export function applyChange(kind, data, change) {
   if (change.type === 'patch') return withValueAt(data, change.path, change.remove ? undefined : deepUnmarked(change.value));
   if (change.type === 'list') {
     const { field } = fieldsAt(kind, change.path);
-    const item = field && field.type === 'list' ? blankItem(field.fields) : 'New';
+    const item = field && field.type === 'list' ? {} : 'New'; // (a new entry is empty, so that nothing goes online that nobody wrote)
     return withListChange(data, change.path, change.op, change.op === 'add' ? change.index + 1 : change.index, item);
   }
   return data;

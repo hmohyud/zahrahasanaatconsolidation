@@ -170,17 +170,26 @@
    the bottom. --trunk is where the trunk stands, from the right edge of the page inwards; --tree is 0
    where there is none, and the lines take its room. */
 .themes { position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 1fr; align-content: end; column-gap: 1.25rem; margin-bottom: 1.25rem; }
-.theme { display: flex; align-items: baseline; gap: 0.5rem; height: 2.8rem; padding: 0.85rem 0 0; border: 0; border-bottom: 1px solid rgba(var(--gold-deep), 0.4); background: none; font: 600 1.2rem / 1.15 var(--font-display); color: var(--color-foreground); white-space: nowrap; cursor: pointer; }
+.theme { display: flex; align-items: baseline; gap: 0.5rem; min-height: 2.8rem; padding: 0.85rem 0 0; border: 0; border-bottom: 1px solid rgba(var(--gold-deep), 0.4); background: none; font: 600 1.2rem / 1.15 var(--font-display); color: var(--color-foreground); text-align: left; cursor: pointer; }
 .theme:hover { color: var(--color-accent-deep); }
 .theme-count { font: 500 0.72rem / 1 var(--font-primary); color: var(--color-accent-deep); }
 .theme[aria-pressed='true'] { color: var(--color-primary-dark); border-color: transparent; background: linear-gradient(to right, var(--color-accent-deep) 40%, rgba(var(--gold-deep), 0.6)) bottom / 100% 2px no-repeat border-box; }
 .themes::after { content: ''; position: absolute; z-index: -1; pointer-events: none; }
 @media (scripting: none) { .themes { display: none; } }
+@media (forced-colors: active) { .theme[aria-pressed='true'] { border-bottom: 4px solid Highlight; } }
 
 @media (max-width: 639px) {
+  .themes { column-gap: clamp(0.55rem, 10vw - 1.7rem, 1.25rem); }
+  .theme { gap: 0.4rem; font-size: clamp(1.08rem, 4.8vw, 1.2rem); }
   .theme:nth-child(even) { margin-right: calc((6rem - var(--gutter)) * var(--tree, 1)); } /* up to its branch */
   .themes::after { right: calc(-1 * var(--gutter)); bottom: -9.25rem; width: 7.125rem; height: 24.25rem; background: url('art/story-tree-small.svg') 0 0 / 100% 100% no-repeat; -webkit-mask-image: linear-gradient(#000 66%, transparent); mask-image: linear-gradient(#000 66%, transparent); }
 }
+/* with the letters of the phone set much larger the names need its room, and at last a line each */
+@media (max-width: 19.9em) {
+  .themes { --tree: 0; }
+  .themes::after { display: none; }
+}
+@media (max-width: 15em) { .themes { grid-template-columns: 1fr; } }
 @media (min-width: 640px) {
   .themes { --trunk: clamp(0rem, 50vw - 20rem, 5.5rem); padding-right: calc((11.9rem + var(--trunk)) * var(--tree, 1)); }
   .themes::after { left: calc(100% - 18.75rem - var(--trunk)); bottom: -2.6rem; width: 35.75rem; height: 20.6rem; background: url('art/story-tree.svg') 0 0 / 35.75rem auto no-repeat; }
