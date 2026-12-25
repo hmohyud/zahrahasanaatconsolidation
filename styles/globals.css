@@ -337,6 +337,14 @@ nav .subsubmenu a.active { font-weight: 600; }
   z-index: 0;
 }
 
+.hero-pattern {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M18.75 0 H45.25 L64 18.75 V45.25 L45.25 64 H18.75 L0 45.25 V18.75 Z'/%3E%3Cpath d='M32 0 L64 32 L32 64 L0 32 Z'/%3E%3C/g%3E%3C/svg%3E");
+}
+
 .hero-inner {
   max-width: 700px;
   position: relative;
@@ -382,6 +390,16 @@ nav .subsubmenu a.active { font-weight: 600; }
   background: var(--color-accent-light);
   color: var(--color-secondary);
   border-color: var(--color-accent-light);
+}
+
+/* gallery-style inset frame around the hero */
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: clamp(14px, 2.2vw, 30px);
+  border: 1px solid rgba(255,255,255,0.22);
+  z-index: 2;
+  pointer-events: none;
 }
 
 /* ========== BUTTONS ========== */
@@ -1399,7 +1417,7 @@ nav .subsubmenu a.active { font-weight: 600; }
 /* ========== HERO: PHOTO BACKGROUND ========== */
 .hero--photo .hero-bg {
   background:
-    linear-gradient(180deg, rgba(var(--wash), 0.55) 0%, rgba(var(--wash), 0.74) 55%, rgba(var(--wash), 0.86) 100%),
+    linear-gradient(180deg, rgba(10,22,40,0.55) 0%, rgba(13,27,42,0.74) 55%, rgba(10,22,40,0.86) 100%),
     var(--hero-img, none) center / cover no-repeat;
   transform: scale(1.04);
 }
@@ -1444,12 +1462,14 @@ nav .subsubmenu a.active { font-weight: 600; }
   margin-top: 7px;
   animation: scrollDot 1.6s ease-in-out infinite;
 }
-/* The film moves for as long as the page is open, so it can be stopped */
+/* The film moves for as long as the page is open. Whoever goes through the page with the keyboard finds
+   a button to stop it; nobody else sees one */
 .hero-pause {
   position: absolute;
   bottom: calc(clamp(14px, 2.2vw, 30px) + 14px);
-  /* beside the frame's corner fan, not on it */
-  right: calc(clamp(14px, 2.2vw, 30px) + clamp(58px, 8vw, 108px) + 12px);
+  right: calc(clamp(14px, 2.2vw, 30px) + 14px);
+  opacity: 0;
+  pointer-events: none;
   z-index: 3;
   width: 38px;
   height: 38px;
@@ -1464,7 +1484,7 @@ nav .subsubmenu a.active { font-weight: 600; }
   transition: color var(--transition), border-color var(--transition);
 }
 .hero-pause svg { width: 13px; height: 13px; }
-.hero-pause:hover, .hero-pause:focus-visible { color: #fff; border-color: var(--color-accent); }
+.hero-pause:focus-visible { opacity: 1; color: #fff; border-color: var(--color-accent); }
 @media (prefers-reduced-motion: reduce) { .hero-pause { display: none; } }
 @media print { .hero-pause { display: none; } }
 @keyframes scrollDot {
@@ -2198,7 +2218,7 @@ nav a:hover .ext-icon { opacity: 1; }
   .card--program:last-child:nth-child(3n + 1) > .card-link { grid-area: link; align-self: center; }
 }
 
-/* The programmes as an arcade: each photo seen through a keel arch, with a boss in its spandrels */
+/* The programmes as an arcade: each photo seen through a keel arch */
 .card-arch {
   position: relative;
   display: block;
@@ -2450,11 +2470,8 @@ nav a:hover .ext-icon { opacity: 1; }
   pointer-events: none;
 }
 
-/* Deepest behind the words, lighter towards the edges, so the film can be seen */
 .hero--video .hero-bg {
-  background:
-    radial-gradient(ellipse 46rem 30rem at 50% 48%, rgba(var(--wash), 0.62) 0%, rgba(var(--wash), 0.6) 48%, rgba(var(--wash), 0.24) 78%, transparent 100%),
-    linear-gradient(180deg, rgba(var(--wash), 0.46) 0%, rgba(var(--wash), 0.44) 55%, rgba(var(--wash), 0.72) 100%);
+  background: linear-gradient(180deg, rgba(10, 22, 40, 0.58) 0%, rgba(13, 27, 42, 0.76) 55%, rgba(10, 22, 40, 0.88) 100%);
   transform: none;
   z-index: 1;
 }
@@ -2464,7 +2481,7 @@ nav a:hover .ext-icon { opacity: 1; }
   .hero--video .hero-video { display: none; }
   .hero--video .hero-bg {
     background:
-      linear-gradient(180deg, rgba(var(--wash), 0.55) 0%, rgba(var(--wash), 0.74) 55%, rgba(var(--wash), 0.86) 100%),
+      linear-gradient(180deg, rgba(10, 22, 40, 0.55) 0%, rgba(13, 27, 42, 0.74) 55%, rgba(10, 22, 40, 0.86) 100%),
       var(--hero-img, none) center / cover no-repeat;
   }
 }
@@ -2521,7 +2538,6 @@ nav a:hover .ext-icon { opacity: 1; }
    scripts/ornaments.mjs (which says where each comes from). Each lies in the
    ground of its section, behind the text, and dissolves rather than ending in
    an edge. One to a section, each a different art, each in a different place:
-     hero       a gold frame, with a fan of the keel arch's shell in the corners
      welcome    illumination: a rosette, in the left margin
      film       woodwork: the star lattice, drawing in from both sides
      programs   architecture: stepped merlons along the top
@@ -2550,32 +2566,6 @@ nav a:hover .ext-icon { opacity: 1; }
   pointer-events: none;
   background: center / contain no-repeat;
 }
-
-/* Homepage: the frame */
-.hero-frame {
-  position: absolute;
-  inset: clamp(14px, 2.2vw, 30px);
-  z-index: 2;
-  pointer-events: none;
-  border: 1px solid rgba(207, 174, 88, 0.6);
-}
-.hero-frame::before {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  border: 1px solid rgba(207, 174, 88, 0.24);
-}
-.hero-frame i {
-  position: absolute;
-  width: clamp(58px, 8vw, 108px);
-  aspect-ratio: 1;
-  background: var(--orn-fan-dark) 0 0 / 100% 100% no-repeat;
-  opacity: 0.85;
-}
-.hero-frame i:nth-child(1) { left: 0; top: 0; }
-.hero-frame i:nth-child(2) { right: 0; top: 0; transform: scaleX(-1); }
-.hero-frame i:nth-child(3) { left: 0; bottom: 0; transform: scaleY(-1); }
-.hero-frame i:nth-child(4) { right: 0; bottom: 0; transform: scale(-1); }
 
 /* Welcome: half a rosette in the margin, gone before it reaches the text */
 .welcome::before {
@@ -2780,11 +2770,11 @@ nav a:hover .ext-icon { opacity: 1; }
 }
 
 @media print, (prefers-contrast: more) {
-  .hero-frame, .welcome::before, .film-section::before, .impact-section::before, .impact-section::after, .feature-body::before, .cta-section::before,
+  .welcome::before, .film-section::before, .impact-section::before, .impact-section::after, .feature-body::before, .cta-section::before,
   .page-hero--orn::before, .page-hero--orn::after, .site-footer::before, .card-arch::after, .medal > :first-child::before { display: none; }
 }
 @media (forced-colors: active) {
-  .hero-frame i, .welcome::before, .film-section::before, .impact-section::before, .impact-section::after, .feature-body::before, .cta-section::before,
+  .welcome::before, .film-section::before, .impact-section::before, .impact-section::after, .feature-body::before, .cta-section::before,
   .page-hero--orn::before, .page-hero--orn::after, .site-footer::before, .card-arch::after, .medal > :first-child::before,
   .section--merlons::before, .section--merlons::after { display: none; }
 }

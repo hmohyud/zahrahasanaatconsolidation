@@ -212,6 +212,10 @@ export const KINDS = {
           f('select', 'icon', 'Icon', {
             options: ['book', 'globe', 'heart', 'coin', 'shield', 'home', 'leaf', 'users', 'sun', 'hands'].map((v) => ({ value: v, label: v })),
           }),
+          f('focus', 'focus', 'Focal point of the photo (e.g. "50% 30%")'),
+          f('select', 'zoom', 'Photo', {
+            options: [['1.2', 'A little closer'], ['1.4', 'Closer'], ['1.7', 'Much closer']].map(([value, label]) => ({ value, label })),
+          }),
         ],
       }),
       f('list', 'impact', 'Impact numbers', {

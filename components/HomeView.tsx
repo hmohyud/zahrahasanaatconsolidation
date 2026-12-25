@@ -156,13 +156,7 @@ export default function HomeView({
             </video>
           )}
           <div className="hero-bg"></div>
-          {/* A gold frame with a fan of the keel arch's shell in each corner */}
-          <div className="hero-frame" aria-hidden="true">
-            <i></i>
-            <i></i>
-            <i></i>
-            <i></i>
-          </div>
+          <div className="hero-pattern"></div>
           <div className="hero-inner">
             <div className="eyebrow hero-anim">{home.hero.eyebrow}</div>
             <div className="hero-divider hero-anim"></div>
@@ -258,7 +252,7 @@ export default function HomeView({
                       {tiles[p.href]?.photo && (
                         <img
                           src={asset(tiles[p.href].photo!.src)}
-                          style={{ objectPosition: tiles[p.href].photo!.focus || undefined }}
+                          style={{ objectPosition: p.focus || tiles[p.href].photo!.focus || undefined, transformOrigin: p.focus || undefined, scale: Number(p.zoom) ? `${Number(p.zoom)}` : undefined }}
                           alt=""
                           loading="lazy"
                         />

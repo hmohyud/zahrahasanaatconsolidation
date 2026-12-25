@@ -20,8 +20,8 @@
  *   vine      a coiling stem with split leaves, as on carved wooden doors and beams
  *   fan       a corner of the keel arch's shell, for the corners of frames and boxes
  *   lozenge   a small lozenge between two beads, for dividers and under titles
- *   arch      a keel arch to look through: a mask for a photo, and the gilded line around it with a
- *             boss in each spandrel, as on the street front of al-Aqmar
+ *   arch      a keel arch to look through: a mask for a photo, and the gilded line around it, as on the
+ *             street front of al-Aqmar
  *   medal     five medallions for the margin beside a heading, as in illuminated Qur'an manuscripts:
  *             1 a lobed rosette, 2 an almond, 3 a palmette, 4 two squares interlaced, 5 a drop
  *
@@ -447,11 +447,9 @@ function opening(out = 0) {
 }
 const arch = () => svg([0, 0, 400, 300], `<path d='${opening()}Z'/>`).replace("<svg ", "<svg preserveAspectRatio='none' ");
 function archLine(ground) {
-  const boss = (x) =>
-    `<g transform='translate(${x} 27)'><circle r='19'/><circle r='15.5' stroke-width='.7'/>${beads(11.2, 18, 2)}<path d='${line(Array.from({ length: 16 }, (_, i) => at(i % 2 ? 3.2 : 7.6, i * 22.5)), true)}' stroke-width='.8'/></g>`;
   return svg(
     [-12, -18, 424, 318],
-    `<defs>${gold('g', ground, 120)}</defs><g fill='none' stroke='url(#g)' stroke-width='1.3'><path d='${opening(4)}'/><path d='${opening(8.5)}' stroke-width='.7'/>${boss(22)}${boss(378)}</g>`,
+    `<defs>${gold('g', ground, 120)}</defs><g fill='none' stroke='url(#g)' stroke-width='1.3'><path d='${opening(4)}'/><path d='${opening(8.5)}' stroke-width='.7'/></g>`,
   );
 }
 

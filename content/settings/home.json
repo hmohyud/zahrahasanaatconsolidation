@@ -56,7 +56,9 @@
       "title": "Wellness",
       "text": "Our wellness programmes help people build healthier habits through education, movement, nutrition and reflection. AMAN, our flagship cohort programme, is joined by art circles, Hapkido self-defence classes and a community art space.",
       "href": "wellness.html",
-      "icon": "sun"
+      "icon": "sun",
+      "focus": "64% 0%",
+      "zoom": "1.4"
     },
     {
       "title": "Community Outreach",
