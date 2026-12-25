@@ -4,6 +4,7 @@
  * the index is a ~100-entry JSON the browser filters instantly.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { link } from '../lib/url';
 
 type Doc = { t: string; u: string; k: string; s: string; x: string; b: string };
 
@@ -105,7 +106,7 @@ export default function SearchBox({
             <p className="search-empty">{noResultsText || 'Nothing found for that search.'}</p>
           ) : (
             results.map((d) => (
-              <a className="search-result" href={d.u} key={d.u}>
+              <a className="search-result" href={link(d.u)} key={d.u}>
                 <span className="search-result-kind">{d.k}</span>
                 <span className="search-result-title">{d.t}</span>
                 {d.s && <span className="search-result-sub">{d.s}</span>}

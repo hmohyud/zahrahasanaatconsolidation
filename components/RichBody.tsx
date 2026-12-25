@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { TinaMarkdown, TinaMarkdownContent } from 'tinacms/dist/rich-text';
-import { asset } from '../lib/url';
+import { asset, link } from '../lib/url';
 
 
 /** Slug ids for headings so in-page anchors like #food work. */
@@ -328,7 +328,7 @@ const components = {
         {props.children}
       </a>
     ) : (
-      <a href={props?.url}>{props.children}</a>
+      <a href={link(props?.url)}>{props.children}</a>
     ),
   // Raw HTML in content is never rendered. No page uses it, the editor cannot
   // produce it, and the publish check refuses it; this is the last line of defence.

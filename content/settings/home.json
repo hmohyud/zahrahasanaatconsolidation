@@ -17,6 +17,7 @@
       }
     ],
     "video": "/assets/video/zh-hero-loop.mp4",
+    "videoPhone": "/assets/video/zh-hero-loop-phone.mp4",
     "videoPoster": "/assets/video/zh-hero-poster.webp"
   },
   "film": {

@@ -40,7 +40,7 @@ export default function PageHero({
       <div className="page-hero-bg"></div>
       <div className="container">
         <div className="page-hero-inner">
-          {eyebrow && <h5>{eyebrow}</h5>}
+          {eyebrow && <div className="eyebrow">{eyebrow}</div>}
           <div className="hero-divider"></div>
           <h1>{unbroken(title)}</h1>
           {subtitle && <p>{subtitle}</p>}

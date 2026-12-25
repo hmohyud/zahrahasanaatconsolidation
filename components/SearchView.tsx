@@ -2,7 +2,7 @@
  * The search page as visitors see it. Its wording is editable under
  * "Menus & footer". The page file supplies the content.
  */
-import Head from 'next/head';
+import PageMeta from './PageMeta';
 import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
 import SearchBox from './SearchBox';
@@ -11,9 +11,7 @@ export default function SearchView({ site }: { site: SiteSettings }) {
   const sp = site.searchPage || {};
   return (
     <>
-      <Head>
-        <title>{`${sp.title || 'Search'} — ${site.siteTitle}`}</title>
-      </Head>
+      <PageMeta site={site} title={sp.title || 'Search'} />
       <Layout site={site}>
         <PageHero
           ornament="roundel"

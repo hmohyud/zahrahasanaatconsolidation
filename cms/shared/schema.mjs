@@ -168,6 +168,7 @@ export const KINDS = {
           f('text', 'text', 'Intro text'),
           f('image', 'image', 'Background photo'),
           f('video', 'video', 'Background video (mp4), optional'),
+          f('video', 'videoPhone', 'Background video for phones (mp4), optional'),
           f('image', 'videoPoster', 'Video poster frame'),
           f('list', 'buttons', 'Buttons', { itemLabel: 'label', fields: linkItem([f('boolean', 'outline', 'Outline style')]) }),
         ],

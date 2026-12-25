@@ -3,9 +3,10 @@
  * full story list, so it can never go stale when pages or stories are added.
  * The page file supplies the content.
  */
-import Head from 'next/head';
+import PageMeta from './PageMeta';
 import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
+import { link } from '../lib/url';
 
 export type SitemapColumn = { title: string; links: { label: string; href: string }[] };
 
@@ -39,9 +40,7 @@ export default function SitemapView({
   const mp = site.sitemapPage || {};
   return (
     <>
-      <Head>
-        <title>{`${mp.title} — ${site.siteTitle}`}</title>
-      </Head>
+      <PageMeta site={site} title={mp.title} description={mp.subtitle} file="sitemap.html" />
       <Layout site={site}>
         <PageHero ornament="lattice" eyebrow={mp.eyebrow} title={mp.title} subtitle={mp.subtitle} />
         <div className="page-main">
@@ -49,24 +48,24 @@ export default function SitemapView({
             <div className="sitemap-grid">
               {columns.map((col, i) => (
                 <div className="sitemap-col" key={i}>
-                  <h3>{col.title}</h3>
+                  <h2>{col.title}</h2>
                   <ul>
                     {col.links.map((l, j) => (
                       <li key={j}>
-                        <a href={l.href}>{l.label}</a>
+                        <a href={link(l.href)}>{l.label}</a>
                       </li>
                     ))}
                   </ul>
                 </div>
               ))}
               <div className="sitemap-col sitemap-col--wide">
-                <h3>
+                <h2>
                   {mp.storiesHeading} ({stories.length})
-                </h3>
+                </h2>
                 <ul>
                   {stories.map((s, i) => (
                     <li key={i}>
-                      <a href={s.href}>{s.label}</a>
+                      <a href={link(s.href)}>{s.label}</a>
                     </li>
                   ))}
                 </ul>

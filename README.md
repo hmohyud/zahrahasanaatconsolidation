@@ -23,7 +23,23 @@ on every push to `main`.
 | Deploy | GitHub Actions → static export (`out/`) → GitHub Pages |
 
 The site is a **Next.js static export** — no server anywhere. Every page keeps
-its original `page-name.html` URL. All pages carry a `noindex` robots meta.
+its original `page-name.html` URL. Search engines are kept out until the site
+goes live.
+
+## Going live on its own domain
+
+In GitHub, under Settings > Secrets and variables > Actions > Variables, set:
+
+| Variable | Value |
+| --- | --- |
+| `SITE_BASE_PATH` | `/` |
+| `SITE_URL` | the full address, such as `https://zahrahasanaat.org` |
+| `SITE_INDEXABLE` | `1` lets search engines list the site |
+
+Every page address of the old WordPress site leads to the page that replaced it.
+The list is `scripts/old-addresses.json`; `scripts/finish-build.mjs` turns it into
+pages after each build, along with `sitemap.xml`, `robots.txt` and the pictures
+that shared links show.
 
 ## Editing content
 

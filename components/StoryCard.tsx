@@ -1,11 +1,11 @@
 /** A story in a grid: its photo, or an ornament where there is none, then its date and title */
 import React from 'react';
-import { asset } from '../lib/url';
+import { asset, link } from '../lib/url';
 import type { StoryMeta } from '../lib/stories';
 
 export default function StoryCard({ story }: { story: StoryMeta }) {
   return (
-    <a className="story-card reveal" href={`${story.slug}.html`} data-cats={story.tags.join('|')}>
+    <a className="story-card reveal" href={link(`${story.slug}.html`)} data-cats={story.tags.join('|')}>
       {story.heroImage ? (
         <div className="story-img-wrapper">
           <img className="story-img" src={asset(story.heroImage)} alt="" loading="lazy" />

@@ -5,6 +5,7 @@
  * load — navigation uses plain <a> tags on purpose).
  */
 import React from 'react';
+import { link } from '../lib/url';
 
 type NavItem = { label: string; href: string; children?: NavItem[] };
 export type SiteSettings = {
@@ -104,7 +105,7 @@ function NavList({ items, depth = 0 }: { items: NavItem[]; depth?: number }) {
         return (
           <li key={i} className={cls}>
             <a
-              href={item.href}
+              href={link(item.href)}
               {...(ext ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
             >
               {item.label}
@@ -123,9 +124,9 @@ export function Header({ site }: { site: SiteSettings }) {
     <header className="site-header">
       <div className="container">
         <div className="site-title">
-          <a href="index.html">{site.siteTitle}</a>
+          <a href={link('index.html')}>{site.siteTitle}</a>
         </div>
-        <a className="header-search" href="search.html" aria-label="Search the site">
+        <a className="header-search" href={link('search.html')} aria-label="Search the site">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="M21 21l-4.5-4.5" />
@@ -152,23 +153,23 @@ export function Footer({ site }: { site: SiteSettings }) {
       <div className="container">
         <div className="footer-grid">
           <div className="footer-brand">
-            <h3>{site.siteTitle}</h3>
+            <h2>{site.siteTitle}</h2>
             <p>{f.brandText}</p>
           </div>
           {f.columns?.map((col, i) => (
             <div key={i}>
-              <h3>{col.title}</h3>
+              <h2>{col.title}</h2>
               <ul>
                 {col.links?.map((l, j) => (
                   <li key={j}>
-                    <a href={l.href}>{l.label}</a>
+                    <a href={link(l.href)}>{l.label}</a>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
           <div>
-            <h3>{site.labels?.footerContactTitle || 'Connect'}</h3>
+            <h2>{site.labels?.footerContactTitle || 'Connect'}</h2>
             <p>
               <a href={`mailto:${f.contactEmail}`}>{f.contactEmail}</a>
             </p>

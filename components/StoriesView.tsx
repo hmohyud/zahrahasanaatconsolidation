@@ -3,7 +3,7 @@
  * ids/classes match the original static page so public/site.js's filter logic
  * works unchanged. The page file supplies the content.
  */
-import Head from 'next/head';
+import PageMeta from './PageMeta';
 import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
 import StoryCardLink from './StoryCard';
@@ -15,9 +15,7 @@ export default function StoriesView({ site, stories, themes }: { site: SiteSetti
   const sp = site.storiesPage || {};
   return (
     <>
-      <Head>
-        <title>{`${sp.title} — ${site.siteTitle}`}</title>
-      </Head>
+      <PageMeta site={site} title={sp.title} description={sp.subtitle} file="stories.html" />
       <Layout site={site}>
         <PageHero ornament="vine" eyebrow={sp.eyebrow} title={sp.title} subtitle={sp.subtitle} />
         <div className="page-main">

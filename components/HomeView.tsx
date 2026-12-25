@@ -1,8 +1,8 @@
-import { Fragment } from 'react';
-import Head from 'next/head';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import Layout, { SiteSettings } from './Layout';
+import PageMeta from './PageMeta';
 import StoryCard from './StoryCard';
-import { asset, cssUrl } from '../lib/url';
+import { asset, cssUrl, link } from '../lib/url';
 import type { StoryMeta } from '../lib/stories';
 
 const ICONS: Record<string, JSX.Element> = {
@@ -79,12 +79,17 @@ export type { StoryMeta };
 /** The homepage as visitors see it. The page file supplies the content. */
 export default function HomeView({ site, home, featured }: { site: SiteSettings; home: any; featured: StoryMeta[] }) {
   const sec = home.sections || {};
+  const film = useRef<HTMLVideoElement>(null);
+  const [paused, setPaused] = useState(false);
+  // Some phones never start a film on their own (low battery, data saver) and say nothing about it
+  useEffect(() => {
+    const t = setTimeout(() => film.current && setPaused(film.current.paused), 2500);
+    return () => clearTimeout(t);
+  }, []);
 
   return (
     <>
-      <Head>
-        <title>{`${site.siteTitle} — Service. Education. Harmony.`}</title>
-      </Head>
+      <PageMeta site={site} description={home.hero.text} file="" picture={!!home.hero.image} />
       <Layout site={site}>
         {/* ---------- HERO ---------- */}
         <section
@@ -97,6 +102,7 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
               same when the video is blocked or never loads. */}
           {home.hero.video && (
             <video
+              ref={film}
               className="hero-video"
               autoPlay
               muted
@@ -106,8 +112,23 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
               poster={asset(home.hero.videoPoster || home.hero.image)}
               aria-hidden="true"
               tabIndex={-1}
+              onPlay={() => setPaused(false)}
+              onPause={() => setPaused(true)}
             >
-              <source src={asset(home.hero.video)} type="video/mp4" />
+              {/* Phones get a small upright cut. With no source to match, people
+                  who ask for less motion download no film at all. */}
+              {home.hero.videoPhone && (
+                <source
+                  media="(max-width: 767px) and (prefers-reduced-motion: no-preference)"
+                  src={asset(home.hero.videoPhone)}
+                  type="video/mp4"
+                />
+              )}
+              <source
+                media={`${home.hero.videoPhone ? '(min-width: 768px) and ' : ''}(prefers-reduced-motion: no-preference)`}
+                src={asset(home.hero.video)}
+                type="video/mp4"
+              />
             </video>
           )}
           <div className="hero-bg"></div>
@@ -119,7 +140,7 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
             <i></i>
           </div>
           <div className="hero-inner">
-            <h5 className="hero-anim">{home.hero.eyebrow}</h5>
+            <div className="eyebrow hero-anim">{home.hero.eyebrow}</div>
             <div className="hero-divider hero-anim"></div>
             {/* Each line of the headline is written as text, with a line break
                 between them. Never as HTML: what an editor types is only ever text. */}
@@ -136,7 +157,7 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
             <p className="hero-anim">{home.hero.text}</p>
             <div className="btn-group hero-anim">
               {home.hero.buttons?.map((b: any, i: number) => (
-                <a href={b.href} className={`btn ${b.outline ? 'btn-outline' : 'btn-primary'}`} key={i}>
+                <a href={link(b.href)} className={`btn ${b.outline ? 'btn-outline' : 'btn-primary'}`} key={i}>
                   {b.label}
                 </a>
               ))}
@@ -145,6 +166,18 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
           <a href="#welcome" className="hero-scroll" aria-label="Scroll to content">
             <span></span>
           </a>
+          {home.hero.video && (
+            <button
+              type="button"
+              className="hero-pause"
+              aria-label={paused ? 'Play the background film' : 'Pause the background film'}
+              onClick={() => (film.current?.paused ? film.current.play() : film.current?.pause())}
+            >
+              <svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                <path d={paused ? 'M3 1.2v9.6L10.6 6z' : 'M2.6 1.5h2.2v9H2.6zM7.2 1.5h2.2v9H7.2z'} />
+              </svg>
+            </button>
+          )}
         </section>
 
         {/* ---------- WHY WE EXIST ---------- */}
@@ -157,7 +190,7 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
             <div className="card-grid why-grid">
               {home.why?.differentiators?.map((d: any, i: number) => (
                 <div className="card card--static reveal" key={i}>
-                  <h4>{d.heading}</h4>
+                  <h3>{d.heading}</h3>
                   <p>{d.text}</p>
                 </div>
               ))}
@@ -193,9 +226,9 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
             </div>
             <div className="card-grid">
               {home.programs?.map((p: any, i: number) => (
-                <a className="card reveal" href={p.href} key={i}>
+                <a className="card reveal" href={link(p.href)} key={i}>
                   <div className="card-icon">{ICONS[p.icon] || ICONS.book}</div>
-                  <h4>{p.title}</h4>
+                  <h3>{p.title}</h3>
                   <p>{p.text}</p>
                   <span className="card-link">{sec.cardLinkLabel} &rarr;</span>
                 </a>
@@ -234,10 +267,10 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
             <img src={asset(home.feature.image)} alt={home.feature.title} loading="lazy" />
           </div>
           <div className="feature-body reveal">
-            <h5>{home.feature.eyebrow}</h5>
+            <div className="eyebrow">{home.feature.eyebrow}</div>
             <h2>{home.feature.title}</h2>
             <p>{home.feature.text}</p>
-            <a href={home.feature.buttonHref} className="btn btn-primary">
+            <a href={link(home.feature.buttonHref)} className="btn btn-primary">
               {home.feature.buttonLabel}
             </a>
           </div>
@@ -256,7 +289,7 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
               ))}
             </div>
             <div className="stories-cta reveal">
-              <a href="stories.html" className="btn btn-outline-primary">
+              <a href={link('stories.html')} className="btn btn-outline-primary">
                 {sec.storiesButtonLabel}
               </a>
             </div>
@@ -271,7 +304,7 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
               <p>{home.cta.text}</p>
               <div className="btn-group">
                 {home.cta.buttons?.map((b: any, i: number) => (
-                  <a href={b.href} className={`btn ${b.outline ? 'btn-outline' : 'btn-primary'}`} key={i}>
+                  <a href={link(b.href)} className={`btn ${b.outline ? 'btn-outline' : 'btn-primary'}`} key={i}>
                     {b.label}
                   </a>
                 ))}

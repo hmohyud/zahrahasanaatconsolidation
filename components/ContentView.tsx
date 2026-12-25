@@ -3,13 +3,15 @@
  * content; the editor's live preview renders this same component.
  */
 import React from 'react';
-import Head from 'next/head';
 import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
+import PageMeta from './PageMeta';
 import RichBody from './RichBody';
 import StoryCard from './StoryCard';
 import { ornamentFor } from '../lib/ornament';
 import { storiesOf, StoryMeta } from '../lib/stories';
+import { summary } from '../lib/summary';
+import { link } from '../lib/url';
 
 export default function ContentView({
   kind,
@@ -30,9 +32,14 @@ export default function ContentView({
 
   return (
     <>
-      <Head>
-        <title>{`${doc.title} — ${site.siteTitle}`}</title>
-      </Head>
+      <PageMeta
+        site={site}
+        title={doc.title}
+        description={summary(doc.subtitle, doc.body)}
+        file={doc._sys?.filename ? `${doc._sys.filename}.html` : undefined}
+        picture={!!doc.heroImage}
+        article={kind === 'story'}
+      />
       <Layout site={site}>
         <PageHero
           eyebrow={doc.eyebrow}
@@ -50,14 +57,14 @@ export default function ContentView({
             <article className="page-content reveal">
               {kind === 'story' && (
                 <p className="story-back">
-                  <a href="stories.html">&larr; {labels.backToStories}</a>
+                  <a href={link('stories.html')}>&larr; {labels.backToStories}</a>
                 </p>
               )}
               {body !== undefined ? body : <RichBody content={doc.body} />}
               {kind === 'story' && doc.tags?.length > 0 && (
                 <div className="story-tags">
                   {doc.tags.map((t: string) => (
-                    <a className="story-tag" href={storiesOf(t)} key={t}>
+                    <a className="story-tag" href={link(storiesOf(t))} key={t}>
                       {t}
                     </a>
                   ))}
@@ -69,10 +76,10 @@ export default function ContentView({
                 (section: any, si: number) =>
                   section?.links?.length > 0 && (
                     <div className="related" key={si}>
-                      <h3 className="related-title">{section.title || labels.relatedDefault}</h3>
+                      <h2 className="related-title">{section.title || labels.relatedDefault}</h2>
                       <div className="related-links">
                         {section.links.map((r: any, i: number) => (
-                          <a href={r.href} key={i}>
+                          <a href={link(r.href)} key={i}>
                             {r.label}
                           </a>
                         ))}

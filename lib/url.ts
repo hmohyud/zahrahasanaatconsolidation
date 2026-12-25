@@ -28,6 +28,22 @@ export function asset(src?: string | null): string | undefined {
 }
 
 /**
+ * A link as the content writes it ("about.html") as an address that works from anywhere on the site:
+ * also from the homepage opened without its last slash, and from the "Page not found" page, which can
+ * appear at any depth. Links to other websites, mail addresses and places on the same page stay as
+ * they are; an address that would run code leads nowhere.
+ */
+export function link(href?: string | null): string | undefined {
+  if (!href) return undefined;
+  // browsers ignore spaces and control characters inside a scheme, so they are left out of the test
+  const plain = Array.from(href).filter((ch) => ch.charCodeAt(0) > 32).join('');
+  if (/^(javascript|vbscript|data):/i.test(plain)) return undefined;
+  if (/^(#|\/\/|[a-z][a-z0-9+.-]*:)/i.test(plain)) return href;
+  const bp = process.env.NEXT_PUBLIC_BASE_PATH || '';
+  return `${bp}/${href.replace(/^\.?\//, '')}`;
+}
+
+/**
  * A picture's address as a CSS value, url("..."), for use in a style.
  *
  * Every component that puts an address into a style must use this. The address

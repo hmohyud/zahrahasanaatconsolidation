@@ -13,6 +13,9 @@ name: Build and deploy the site
 #                    artifact the same way, then upload it with that host's own tool.
 #   SITE_BASE_PATH   the folder the site is served from. Not set = /zahrahasanaatconsolidation
 #                    (its GitHub Pages address). Set to / once the site has a domain of its own.
+#   SITE_URL         the site's full public address, such as https://zahrahasanaat.org, for the
+#                    pictures and addresses that shared links and search engines use.
+#                    Not set = its GitHub Pages address.
 #   SITE_INDEXABLE   set to 1 to let search engines list the site. Leave unset for a private preview.
 #
 # Runs on every push to main, and when started by the editor's publish step.
@@ -56,12 +59,14 @@ jobs:
           # the build can approach Node's default ~2 GB heap; the runner has far more RAM than that
           NODE_OPTIONS: --max-old-space-size=6144
           SITE_BASE_PATH: ${{ vars.SITE_BASE_PATH }}
+          SITE_URL: ${{ vars.SITE_URL }}
           NEXT_PUBLIC_SITE_INDEXABLE: ${{ vars.SITE_INDEXABLE }}
         run: |
           BASE="${SITE_BASE_PATH:-/zahrahasanaatconsolidation}"
           if [ "$BASE" = "/" ]; then BASE=""; fi
           export NEXT_PUBLIC_BASE_PATH="$BASE"
-          echo "Building for base path: '${BASE}'"
+          export NEXT_PUBLIC_SITE_URL="${SITE_URL:-https://hmohyud.github.io${BASE}}"
+          echo "Building for ${NEXT_PUBLIC_SITE_URL}, base path '${BASE}'"
           npm run build
 
       # the finished site, as plain files: this is all any host needs

@@ -9,6 +9,7 @@
     "convert": "node scripts/convert.mjs",
     "start": "next start",
     "prebuild": "node cms/scripts/clean.mjs && node scripts/build-search-index.mjs",
+    "postbuild": "node scripts/finish-build.mjs",
     "cms:dev": "node cms/scripts/with-cms.mjs dev",
     "cms:demo": "node cms/scripts/with-cms.mjs dev --demo",
     "cms:build": "node cms/scripts/with-cms.mjs build",
