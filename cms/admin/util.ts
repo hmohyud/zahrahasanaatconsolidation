@@ -1,7 +1,7 @@
 /** Small helpers shared by the editor screens. */
-import { useEffect, useState } from 'react';
 import { asset } from '../../lib/url';
-import { Backend, DocMeta, Kind, SiteId, UPLOAD_PATH } from '../backend/types';
+import { Backend, DocMeta, Kind, Problem, SiteId, UPLOAD_PATH } from '../backend/types';
+import { LIMITS } from '../shared/schema.mjs';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
@@ -19,8 +19,11 @@ const unlessMissing =
     throw e;
   };
 
-/** The site as it stood when this editor was built: the starting point for anything not yet edited here. */
-export type BaselineEntry = { id: string; kind: Kind; title: string };
+/**
+ * The site as it stood when this editor was built: the starting point for anything not yet edited here, or changed since
+ * in the repository itself (`changed` is when). The publish step, too, leaves a file that was changed after it was published.
+ */
+export type BaselineEntry = { id: string; kind: Kind; title: string; changed?: number };
 // A list that cannot be fetched is an error, not an empty site: with an empty
 // list every page would look new, and a "new" page opens blank.
 export const loadBaselineIndex = (site: SiteId): Promise<BaselineEntry[]> => fetchJson(`/cms-data/${site}/index.json`).catch(unlessMissing<BaselineEntry[]>([]));
@@ -115,24 +118,16 @@ export async function resolveMedia(backend: Backend, site: SiteId, data: any): P
 }
 
 /**
- * The uploaded pictures a waiting change would bring with it, for the person
- * approving it: `fresh` are in this site's store and not yet on the website
- * (each comes with an address it can be shown from), `missing` are in neither,
- * so nobody can see them. A picture that cannot be looked up counts as missing.
+ * Before publishing: fails, in words for the person, if the document uses an
+ * uploaded picture that is neither in this site's store nor on the website,
+ * because the website could not show it either. A picture that cannot be
+ * looked up counts as one that is not there.
  */
-export async function checkUploads(backend: Backend, site: SiteId, data: any, onWebsite: MediaEntry[]): Promise<{ missing: string[]; fresh: { path: string; url: string }[] }> {
+export async function checkUploads(backend: Backend, site: SiteId, data: any, onWebsite: MediaEntry[]): Promise<void> {
   const published = new Set(onWebsite.map((m) => storePath(m.path)));
-  const missing: string[] = [];
-  const fresh: { path: string; url: string }[] = [];
-  await Promise.all(
-    uploadsIn(data, site).map(async (path) => {
-      if (published.has(path)) return;
-      const url = await backend.imageUrl(site, path).catch(() => null);
-      if (url) fresh.push({ path, url });
-      else missing.push(path);
-    }),
-  );
-  return { missing: missing.sort(), fresh: fresh.sort((a, b) => (a.path < b.path ? -1 : 1)) };
+  const found = await Promise.all(uploadsIn(data, site).map(async (path) => published.has(path) || !!(await backend.imageUrl(site, path).catch(() => null))));
+  const missing = found.filter((ok) => !ok).length;
+  if (missing) throw new Problem(`${missing === 1 ? 'A picture used here' : `${missing} pictures used here`} cannot be shown`, `Check your connection, or add ${missing === 1 ? 'it' : 'them'} again.`);
 }
 
 /** The address to show a picture from, inside the editor. */
@@ -141,7 +136,6 @@ export function imageSrc(path?: string | null): string | undefined {
   return asset(path);
 }
 
-const MAX_EDGE = 2400;
 const MAX_BYTES = 900_000;
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
 export const IMAGE_ACCEPT = ACCEPTED.join(',');
@@ -156,15 +150,15 @@ function canvasBlob(canvas: HTMLCanvasElement, type: string, quality: number): P
  * a file that is not really a picture simply fails here.
  */
 export async function prepareImage(file: File): Promise<{ bytes: Uint8Array; type: 'image/webp' | 'image/jpeg'; width: number; height: number; name: string }> {
-  if (!ACCEPTED.includes(file.type)) throw new Error('Choose a JPG, PNG, WebP, GIF or AVIF picture.');
-  if (file.size > 40_000_000) throw new Error('That picture is over 40 MB. Choose a smaller one.');
+  if (!ACCEPTED.includes(file.type)) throw new Problem('That file is no picture for the web', 'Use a JPG, PNG, WebP, GIF or AVIF file.');
+  if (file.size > 40_000_000) throw new Problem('That picture is too large', 'It is over 40 MB. Choose a smaller one.');
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    throw new Error('That file could not be read as a picture.');
+    throw new Problem('That file could not be read as a picture');
   }
-  let scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  let scale = Math.min(1, LIMITS.pictureEdge / Math.max(bitmap.width, bitmap.height));
   for (let attempt = 0; attempt < 8; attempt++) {
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
@@ -172,7 +166,7 @@ export async function prepareImage(file: File): Promise<{ bytes: Uint8Array; typ
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('This browser cannot prepare pictures.');
+    if (!ctx) throw new Problem('This browser cannot prepare pictures');
     ctx.drawImage(bitmap, 0, 0, width, height);
     const quality = attempt < 3 ? 0.86 - attempt * 0.08 : 0.7;
     let blob = await canvasBlob(canvas, 'image/webp', quality);
@@ -183,7 +177,7 @@ export async function prepareImage(file: File): Promise<{ bytes: Uint8Array; typ
       ctx.fillRect(0, 0, width, height);
       blob = await canvasBlob(canvas, 'image/jpeg', quality);
     }
-    if (!blob) throw new Error('This browser cannot prepare pictures.');
+    if (!blob) throw new Problem('This browser cannot prepare pictures');
     if (blob.size <= MAX_BYTES) {
       bitmap.close();
       return {
@@ -197,7 +191,7 @@ export async function prepareImage(file: File): Promise<{ bytes: Uint8Array; typ
     if (attempt >= 2) scale *= 0.8;
   }
   bitmap.close();
-  throw new Error('That picture is too detailed to shrink to a web size. Try a smaller one.');
+  throw new Problem('That picture could not be made small enough', 'Try a smaller one.');
 }
 
 /* ------------------------------------------------------------------- misc */
@@ -220,15 +214,14 @@ export function timeAgo(ms?: number): string {
   return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** Re-renders when the value settles, so the preview is not rebuilt on every keystroke. */
-export function useDebounced<T>(value: T, delay: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setSettled(value), delay);
-    return () => clearTimeout(t);
-  }, [value, delay]);
-  return settled;
+/** "Today", "Yesterday", or the date */
+export function dayOf(ms: number): string {
+  const at = new Date(ms);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86400000);
+  if (days < 2) return days === 1 ? 'Yesterday' : 'Today';
+  return at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(at.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 }
+export const timeOf = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 export const docIdFor = (kind: Kind, slug: string) => (kind === 'page' || kind === 'story' ? `${kind}.${slug}` : `settings.${slug}`);
 export const slugOf = (id: string) => id.slice(id.indexOf('.') + 1);
@@ -270,6 +263,12 @@ export function reportActivity(target: Pick<Window, 'addEventListener' | 'remove
   return () => events.forEach((name) => target.removeEventListener(name, seen, { capture: true }));
 }
 
+/** The site's own listing pages, which are parts of the settings of the site */
+export const LISTINGS: Record<string, string> = { stories: 'Stories page', sitemap: 'Site index', search: 'Search page', notfound: 'Page not found' };
+/** What a page is called */
+export const nameOf = ({ kind, title }: Pick<BaselineEntry, 'kind' | 'title'>, view = ''): string =>
+  kind === 'home' ? 'Homepage' : kind === 'site' ? (LISTINGS.hasOwnProperty(view) && LISTINGS[view]) || 'Menus and footer' : title;
+
 /**
  * Where a link takes the editor, from a page of either site: a page or story,
  * the homepage, one of the site's listing pages, or a Humrahe Khair page.
@@ -294,6 +293,9 @@ export function destination(href: string | null, from: SiteId = 'zh'): { site: S
   if (slug === '404') return { site, docId: 'settings.site', view: 'notfound' };
   return { site, docId: slug.startsWith('story-') ? `story.${slug}` : `page.${slug}` };
 }
+
+/** Ctrl+S. There is nothing to save here, but many press it all the same */
+export const isSaving = (e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }): boolean => (e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 's';
 
 /** Ctrl+Z (Cmd+Z on a Mac) is undo; Ctrl+Shift+Z and Ctrl+Y are redo. Anything else is not a history key. */
 export function historyKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): 'undo' | 'redo' | null {

@@ -1,0 +1,77 @@
+/* ========================================================================
+   LOOKS: LUSTRE — single pieces from the workshops of Fatimid Cairo, one to
+   a section (lib/looks.mjs: ART; drawn by scripts/ornaments/lustre.mjs)
+
+   Each is composed twice from one drawing. Where the words stand on one side
+   it fills the other, as far as the edge of the window. Elsewhere, and on
+   phones, it is `--wide` and rises from the foot of the section, or comes
+   down from its top, in room of its own.
+   ======================================================================== */
+:is(.art--lustre, .art--crystal, .art--glass, .art--brass, .art--ivory, .art--shards, .art--beads, .art--jars)::before {
+  background: var(--sheen, var(--gold-line));
+  /* the empty layer below keeps the gold away while the drawing is missing */
+  -webkit-mask: var(--fade), var(--drawing) var(--lay), linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--drawing) var(--lay), linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
+  margin: -1px;
+  clip-path: inset(1px); /* turned or mirrored, a mask leaves a hairline along its box */
+  opacity: var(--art);
+}
+.part.art--lustre { --drawing: url('../art/lustre.svg'); --art: 0.85; --wide: clamp(12rem, 24vw, 19rem); --room-below: calc(var(--wide) - 1rem); }
+.part.art--crystal { --drawing: url('../art/crystal.svg'); --art: 0.95; --wide: clamp(21rem, 46vw, 32rem); --room-below: calc(var(--wide) * 0.6); }
+.part.art--shards { --drawing: url('../art/shards.svg'); --art: 0.85; --wide: clamp(21rem, 46vw, 32rem); --room-below: calc(var(--wide) * 0.62); }
+.part.art--jars { --drawing: url('../art/jars.svg'); --art: 0.9; --wide: clamp(21rem, 46vw, 32rem); --room-below: calc(var(--wide) * 0.62); }
+.part.art--ivory { --drawing: url('../art/ivory.svg'); --art: 0.9; --wide: clamp(22rem, 48vw, 34rem); --room-below: calc(var(--wide) * 0.62); }
+.part.art--glass { --drawing: url('../art/glass.svg'); --art: 0.85; --wide: clamp(19rem, 44vw, 25rem); --room-above: calc(var(--wide) * 0.64); --fade: linear-gradient(#000 60%, transparent 71%); }
+.part.art--beads { --drawing: url('../art/beads.svg'); --art: 0.95; --wide: clamp(22rem, 48vw, 29rem); --room-above: calc(var(--wide) * 0.5); }
+.part.art--brass { --drawing: url('../art/brass.svg'); --art: 0.9; --wide: clamp(28rem, 80vw, 40rem); --room-above: calc(var(--wide) * 0.2); }
+
+/* the glaze of the bowl: golds that change with the angle they are seen from */
+.art--lustre { --sheen: conic-gradient(from 180deg at 100% 50%, #8a6a16, #c9a040 9deg, #a97d2c 20deg, #8a6a16 34deg, #b98a34 47deg, #d3b264 58deg, #a2761f 72deg, #7f6012 88deg, #b5863a 101deg, #cfa94e 113deg, #94701b 128deg, #b98a34 146deg, #8a6a16 180deg); }
+.art--lustre.on-dark { --sheen: conic-gradient(from 180deg at 100% 50%, #9d7c33, #f6e2b0 9deg, #cfae58 20deg, #9d7c33 34deg, #dcb866 47deg, #f8e8bf 58deg, #c69a48 72deg, #94732c 88deg, #cf9f55 101deg, #f3dca3 113deg, #a98538 128deg, #dcb866 146deg, #9d7c33 180deg); }
+
+/* ---------- from the foot ---------- */
+:is(.art--crystal, .art--shards, .art--jars, .art--ivory)::before { right: 0; bottom: 0; }
+:is(.art--crystal, .art--shards, .art--jars)::before { --lay: 0 0 / 100% auto no-repeat; width: var(--wide); height: calc(var(--wide) * 0.7); }
+/* the drawing is the left half of the bowl: turned by a quarter, its rim rises like the sun */
+.art--lustre::before { --r: calc(var(--wide) * 1.55); right: 36%; bottom: calc(var(--wide) - 2 * var(--r)); width: var(--r); height: calc(2 * var(--r)); transform-origin: 100% 50%; transform: rotate(90deg); }
+/* the panel laid down: its foot at the edge of the window, its vine rising */
+.art--ivory::before { width: calc(var(--wide) * 520 / 760); height: var(--wide); transform-origin: 100% 100%; transform: matrix(0, 1, 1, 0, 0, 0); }
+
+/* ---------- from the top ---------- */
+.art--glass::before { right: 0; top: 0; width: var(--wide); aspect-ratio: 560 / 640; }
+.art--beads::before { right: 0; top: calc(var(--wide) * -0.5); width: var(--wide); aspect-ratio: 600 / 640; }
+.art--brass::before { left: -4rem; top: calc(var(--wide) * 0.13); width: var(--wide); aspect-ratio: 700 / 160; transform: translateY(-50%); }
+
+@media (min-width: 960px) {
+  /* the brass ends `--tip` before the middle: at a heading of a word or two, or at the medallion; it passes over a longer heading */
+  .part.art--brass { --tip: 0rem; --room-above: 5.5rem; }
+  .part.art--brass:is(.part--brief, .medal) { --tip: 11.5rem; --room-above: 0rem; }
+  .part.art--brass.medal { --tip: 3.25rem; }
+  .art--brass::before { left: auto; right: calc(50% + var(--tip)); top: calc(var(--band) + 1.8rem); width: max(50% - var(--tip), 34rem); }
+
+  /* ---------- in the room beside the words ---------- */
+  .part:is(.part--left, .part--right):is(.art--lustre, .art--crystal, .art--glass, .art--ivory, .art--shards, .art--beads, .art--jars) { --room-above: 0rem; --room-below: 0rem; --fade: linear-gradient(#000 0 0); }
+  :is(.part--left, .part--right):is(.art--crystal, .art--glass, .art--ivory, .art--shards, .art--beads, .art--jars)::before { inset: 0; width: auto; height: auto; aspect-ratio: auto; transform: none; }
+  .part--right:is(.art--lustre, .art--ivory)::before { transform-origin: 50% 50%; }
+  .part--right:is(.art--crystal, .art--glass, .art--ivory, .art--shards, .art--beads, .art--jars)::before { transform: scaleX(-1); }
+  :is(.part--left, .part--right):is(.art--crystal, .art--ivory)::before { --lay: 72% 100% / contain no-repeat; bottom: -5rem; }
+  :is(.part--left, .part--right).art--jars::before { --lay: 88% max(1.25rem, 100%) / min(100%, 40rem) auto no-repeat; } /* on the ground, or from the top if the section is lower than the wheel */
+  :is(.part--left, .part--right).art--glass::before { --lay: 100% 0 / contain no-repeat; }
+  :is(.part--left, .part--right).art--beads::before { --lay: 100% 100% / contain no-repeat; top: -3rem; }
+  :is(.part--left, .part--right).art--shards::before { --lay: -8% 50% / 122% auto no-repeat; }
+  :is(.part--left, .part--right).art--lustre::before { inset: 74% auto auto 12%; width: 108%; height: auto; aspect-ratio: 1 / 2; transform: translateY(-50%); }
+  .part--right.art--lustre::before { inset-inline: auto 12%; transform: translateY(-50%) scaleX(-1); }
+  .part:is(.part--left, .part--right).art--brass { --room-above: 2rem; grid-template-rows: auto; }
+  :is(.part--left, .part--right).art--brass::before { inset: calc(var(--band) + 3.6rem) auto auto 0; width: 165%; transform: translateY(-50%) scaleX(-1); }
+  .part--right.art--brass::before { inset-inline: auto 0; transform: translateY(-50%); }
+}
+
+/* Where the next section, or the one before, is of the same paper, the piece melts into it */
+:is(.art--lustre, .art--crystal, .art--glass, .art--ivory, .art--beads, .art--jars)::after {
+  inset: 0;
+  background: linear-gradient(var(--above, transparent), transparent 6rem), linear-gradient(to top, var(--below, transparent), transparent 6rem);
+}
+.part--ivory + .part--ivory, .part--sand + .part--sand { --above: var(--ground); }
+.part--ivory:has(+ .part--ivory), .part--sand:has(+ .part--sand) { --below: var(--ground); }

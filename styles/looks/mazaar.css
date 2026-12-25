@@ -1,0 +1,46 @@
+/* ========================================================================
+   LOOKS: WHITE MARBLE, and the single pieces drawn for the pages about the
+   mausoleum and the two Syednas (lib/looks.mjs: GROUNDS and ART;
+   scripts/ornaments/mazaar.mjs draws them)
+   ======================================================================== */
+/* courses of slabs, with a moulding along both edges. No joint runs through words or photos: the wall is plain as far as
+   the page's edges, and round a few words in the middle */
+.part--marble {
+  --edge-of-page: calc(var(--page-width) / 2);
+  --plain: linear-gradient(90deg, transparent calc(50% - var(--edge-of-page) - 10rem), #fcf9f2 calc(50% - var(--edge-of-page) - 2rem) calc(50% + var(--edge-of-page) + 2rem), transparent calc(50% + var(--edge-of-page) + 10rem));
+  --cloth: var(--plain), var(--orn-marble) center top, #fcf9f2;
+  --tint: 252, 249, 242;
+  box-shadow: inset 0 1px var(--color-border), inset 0 4px #fff, inset 0 5px var(--color-border), inset 0 -1px var(--color-border), inset 0 -4px #fff, inset 0 -5px var(--color-border);
+}
+.part--marble:not(:has(> :not(.arabic-line, blockquote, .prose--centre, .prose--lead, .prose--page, .btn-row, hr))) { --plain: radial-gradient(48rem 140% at 50% 50%, #fcf9f2 58%, transparent); }
+.part--marble:is(.art, :has(> .opening-art)) { --cloth: #fcf9f2; }   /* a drawing has the wall to itself */
+
+/* Each piece is cut out of the gold: --drawing, where it stands and how large it is, how it dissolves, how strong
+   it is. Up to 959px it has a drawing of its own and room of its own over or under the words. The empty layer
+   under it is what is left if the drawing does not arrive. */
+.art:is(.art--ribbed-dome, .art--paving, .art--lighthouse, .art--night-sky)::before {
+  inset: 0;
+  background: var(--gold-line);
+  -webkit-mask: var(--fade, linear-gradient(#000 0 0)), var(--drawing) var(--place) no-repeat, linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade, linear-gradient(#000 0 0)), var(--drawing) var(--place) no-repeat, linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
+  opacity: var(--strong, 0.9);
+}
+/* a dome over its ring of windows, seen from below; on a phone only the windows, along the top */
+.art--ribbed-dome { --drawing: url('../art/ribbed-dome-phone.svg'); --place: calc(100% + 180px) 0 / 630px 160px; --strong: 0.7; --room-above: 7.6rem; }
+/* the courtyard's floor of inlaid marble, running away from the reader */
+.art--paving { --drawing: url('../art/paving-phone.svg'); --place: 100% 100% / 430px 190px; --fade: radial-gradient(430px 190px at 100% 100%, #000 35%, transparent 95%); --room-below: 8.5rem; }
+/* a lighthouse, its light over the sea */
+.art--lighthouse { --drawing: url('../art/lighthouse-phone.svg'); --place: 100% 100% / 430px 216px; --fade: linear-gradient(to left, #000 300px, transparent 430px); --room-below: 12rem; }
+/* the night sky turning round the one star that stands still */
+.art--night-sky { --drawing: url('../art/night-sky-phone.svg'); --place: 100% 0 / 430px 230px; --fade: radial-gradient(320px 200px at calc(100% - 138px) 96px, #000 40%, transparent); --room-above: 11rem; }
+
+@media (min-width: 960px) {
+  .art--ribbed-dome { --drawing: url('../art/ribbed-dome.svg'); --place: 100% 0 / clamp(32rem, 50vw, 60rem) auto; --fade: linear-gradient(to left, #000 72%, transparent); --room-above: 0rem; }
+  /* two of them dissolve before their own edge, wherever the section ends; the lighthouse is never higher than the section */
+  .art--paving { --drawing: url('../art/paving.svg'); --wide: min(51vw, 62rem); --place: 100% 100% / var(--wide) auto; --fade: radial-gradient(var(--wide) calc(0.84 * var(--wide)) at 100% 100%, #000 42%, transparent); --room-below: 0rem; }
+  .art--lighthouse { --drawing: url('../art/lighthouse.svg'); --place: 100% 100% / auto min(94%, 29rem); --fade: linear-gradient(to left, #000 50%, transparent); --room-below: 0rem; }
+  .art--night-sky { --drawing: url('../art/night-sky.svg'); --wide: clamp(50rem, 56vw, 88rem); --place: 100% 0 / var(--wide) auto; --fade: linear-gradient(to left, #000 min(55%, 0.5 * var(--wide)), transparent min(100%, 0.97 * var(--wide))); --room-above: 0rem; }
+  .art:is(.art--ribbed-dome, .art--paving, .art--lighthouse, .art--night-sky)::before { left: calc(-1 * clamp(3.5rem, 7vw, 6.5rem)); } /* into the gap beside the words */
+}

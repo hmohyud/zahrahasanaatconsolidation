@@ -1,0 +1,8 @@
+/* ========================================================================
+   LOOKS: THE SMALL SIGNS OF THE FACTS (components/blocks/signs.tsx), in the gold of facts.css
+   ======================================================================== */
+.stalk, .rope, .mill { fill: none; stroke: var(--gold-2); stroke-linecap: round; }
+.stalk { stroke-width: 2.4; }
+.mill { stroke-width: 5; stroke-linecap: butt; }
+.rope { stroke-width: 4.6; }
+.rope + .rope { stroke: var(--sheen); stroke-width: 3.2; }

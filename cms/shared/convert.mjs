@@ -11,8 +11,8 @@
  *
  * The editor can hold a few things the site's files cannot (bold that ends on
  * a space, an empty table cell, a line break at the end of a line, ...). Those
- * are stored in the nearest form that the files do hold, so that what is
- * approved is what the publish step can write out and read back unchanged.
+ * are stored in the nearest form that the files do hold, so that what someone
+ * publishes is what the publish step can write out and read back unchanged.
  */
 import { BLOCKS } from './schema.mjs';
 
@@ -493,8 +493,8 @@ function trimFormatting(list) {
         }
         if (lead || tail) break;
         // Where the two touch with no space between them, the files cannot keep them apart at all: the
-        // piece will be published with the stretch's formatting. It is stored that way, so that what is
-        // approved is what the website shows. The one exception is a piece this formatting has already
+        // piece will be published with the stretch's formatting. It is stored that way, so that what the
+        // editor shows is what the website shows. The one exception is a piece this formatting has already
         // been taken off because it could not end there: giving it back would only go round in a
         // circle, so that piece loses the rest of its formatting instead, which ends the stretch.
         if (list[here].lost && list[here].lost[name]) for (const kind of ['bold', 'italic']) cut(here, kind, 0, list[here].text.length);
@@ -596,7 +596,8 @@ function fromCustomBlock(n) {
   if (!def) return null;
   const attrs = n.attrs || {};
   const props = {};
-  for (const field of def.fields) {
+  // what is inside comes last, as it does when a file is read: a page that is changed back is the same again, to the letter
+  for (const field of [...def.fields].sort((a, b) => (a.type === 'richtext' ? 1 : 0) - (b.type === 'richtext' ? 1 : 0))) {
     if (field.type === 'richtext') {
       if (def.nest) props.children = { type: 'root', children: fromBlocks(n.content || []) };
       else if (def.images) {

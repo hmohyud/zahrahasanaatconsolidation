@@ -1,0 +1,43 @@
+/** What the screens of the editor's own window share */
+import { createContext, useContext } from 'react';
+import type { Backend, SiteId } from '../backend/types';
+import type { Ask } from './Dialog';
+import type { BaselineEntry, MediaEntry } from './util';
+
+/** The window that shows the site (Stage.tsx) */
+export type Stage = {
+  frame: React.RefCallback<HTMLIFrameElement>;
+  /** Goes up each time that window has loaded, and knows nothing yet. 0: it is not there */
+  started: number;
+  isCovered: boolean;
+  send: (message: any) => void;
+  /** Hears what it says, until what this returns is called */
+  listen: (ear: (message: any) => void) => () => void;
+  /** Hides it while something else has to be said in its place */
+  cover: (is: boolean) => void;
+};
+export type CmsContextValue = {
+  backend: Backend;
+  site: SiteId;
+  me: string; // the signed-in person's address
+  /** Before anything is published: asks the person to sign in again if their sign-in is too old for it. False if they did not. */
+  confirm: () => Promise<boolean>;
+  ask: Ask;
+  index: BaselineEntry[]; // every page and story
+  media: MediaEntry[]; // pictures already on the website
+  uploaded: string[]; // pictures uploaded during this session
+  addUploaded: (path: string) => void;
+  stage: Stage;
+  /** The page as on a phone, and not as on a computer */
+  phone: boolean;
+  setPhone: (phone: boolean) => void;
+  /** Where the open page puts what it has in the bar: how it stands, its tools, and on a phone those in the menu */
+  slots: { state: HTMLElement | null; bar: HTMLElement | null; menu: HTMLElement | null };
+  closeMenus: () => void;
+};
+export const CmsContext = createContext<CmsContextValue | null>(null);
+export const useCms = () => {
+  const ctx = useContext(CmsContext);
+  if (!ctx) throw new Error('Editor context is missing');
+  return ctx;
+};

@@ -1,0 +1,364 @@
+/**
+ * Editing on the page. Inside a line, the browser and ProseMirror do the typing. Everything that changes more
+ * than one line (Enter, Backspace at the start of a line, lists, headings, pasting, moving a section) happens in
+ * the plain document, where one block stands after the other as in the file, and comes back arranged. So it does
+ * what people know from any text editor, whatever the site puts around the blocks.
+ *
+ * What is typed can change how the site sets a page out. The page follows in the next pause.
+ */
+import { CommandManager, Editor, Extension, getExtensionField, sortExtensions } from '@tiptap/core';
+import { keydownHandler } from '@tiptap/pm/keymap';
+import { Slice, type Node as PMNode } from '@tiptap/pm/model';
+import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { dropPoint, ReplaceStep, Transform } from '@tiptap/pm/transform';
+import type { EditorView } from '@tiptap/pm/view';
+import { isInk } from '../../../lib/photo.mjs';
+import { arrange, flatten, fromFile, isPiece, moved, settle, toPage, toPlain, undress, type Dress, type Page } from './arrange';
+import { photoSizes, type PageInfo } from './drawing';
+import { add } from './blocks';
+import { blockOf, isUnfinished, placeOf } from './nodes';
+import { sectionAt, sectionsOf } from './sections';
+
+const PAUSE = 700; // milliseconds without a key before the page is set out again
+/** On a transaction: it is an action of its own, which one press of undo takes back */
+export const STEP = 'step';
+
+/** `fresh`: nothing was typed since the page was set out */
+type Arrangement = { article: Dress; fresh: boolean };
+const arrangement = new PluginKey<Arrangement>('arrangement');
+const LF = String.fromCharCode(10);
+
+/** Whether a picture is only black lines (scripts/photos.mjs asks the same). One from another address doesn't let itself be read */
+function inkOf(img: HTMLImageElement): boolean {
+  const scale = 300 / Math.max(img.naturalWidth, img.naturalHeight);
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [img.naturalWidth, img.naturalHeight].map((side) => Math.max(1, Math.round(side * scale)));
+  const brush = canvas.getContext('2d');
+  if (!brush) return false;
+  try {
+    brush.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return isInk(brush.getImageData(0, 0, canvas.width, canvas.height).data);
+  } catch {
+    return false;
+  }
+}
+
+/** Makes a document into another one and leaves alone whatever is the same in both */
+export function replaceDoc(tr: Transaction, next: PMNode): Transaction {
+  const now = tr.doc.content;
+  const start = now.findDiffStart(next.content);
+  if (start === null) return tr;
+  const end = now.findDiffEnd(next.content)!;
+  const overlap = Math.max(0, start - Math.min(end.a, end.b));
+  try {
+    return tr.step(new ReplaceStep(start, end.a + overlap, next.slice(start, end.b + overlap)));
+  } catch {
+    return tr.step(new ReplaceStep(0, now.size, new Slice(next.content, 0, 0)));
+  }
+}
+
+/** Did a change stay inside one line? */
+function withinLine(before: PMNode, after: PMNode): boolean {
+  const start = before.content.findDiffStart(after.content);
+  if (start === null) return true;
+  const end = before.content.findDiffEnd(after.content)!;
+  return [
+    [before, end.a],
+    [after, end.b],
+  ].every(([doc, to]: any) => {
+    const [$start, $end] = [doc.resolve(Math.min(start, to)), doc.resolve(Math.max(start, to))];
+    return $start.parent.isTextblock && $start.sameParent($end);
+  });
+}
+const isBlock = (selection: Selection) => selection instanceof NodeSelection && selection.node.isBlock;
+const isStill = (el: Element) => placeOf(el, () => true) === placeOf(el, (node) => node.type.name === 'still');
+const acrossLines = ({ $from, $to, empty }: Selection) => !empty && !($from.parent.isTextblock && $from.sameParent($to));
+
+export class PageEditing {
+  readonly editor: Editor;
+  /** A photo or a block without words was clicked, or the drawing beside the opening words */
+  onThing: (thing: 'block' | 'drawing') => void = () => undefined;
+  /** Someone at the keyboard leaves the text for its tools */
+  onTools: (key: string) => void = () => undefined;
+  private timer = 0;
+
+  constructor(el: HTMLElement, extensions: any[], private info: PageInfo) {
+    this.editor = new Editor({ element: { mount: el }, extensions: [...extensions, this.extension()], editorProps: { attributes: { spellcheck: 'true' } } });
+    this.replace(info);
+    // what the site's build notes about a photo is known here once it has loaded
+    el.addEventListener('load', this.onLoad, true);
+  }
+
+  private onLoad = ({ target }: Event) => {
+    const { naturalWidth: w, naturalHeight: h } = target as HTMLImageElement;
+    const src = (target as HTMLImageElement).getAttribute('src');
+    if (!w || !src || photoSizes.has(src)) return;
+    photoSizes.set(src, { w, h, ink: inkOf(target as HTMLImageElement) });
+    this.later();
+  };
+
+  /** The text as its file has it */
+  get text(): PMNode {
+    return flatten(this.editor.state.doc).doc;
+  }
+
+  destroy() {
+    window.clearTimeout(this.timer);
+    this.editor.destroy();
+  }
+
+  /* -------------------------------------------------------- showing */
+
+  /** Shows a state of the plain document on the page */
+  private show(now: EditorState, more?: (tr: Transaction) => void) {
+    const state = now.apply(settle(now.tr));
+    this.lay(arrange(state.doc, this.info), state, more);
+  }
+  private lay(page: Page, state: EditorState, more?: (tr: Transaction) => void) {
+    const flat = flatten(page.doc);
+    const tr = replaceDoc(this.editor.state.tr, page.doc);
+    tr.setSelection(moved(state.selection, tr.doc, (pos) => toPage(flat, pos)));
+    tr.setStoredMarks(state.storedMarks && [...tr.selection.$from.marks().filter(isPiece), ...state.storedMarks]);
+    tr.setMeta(arrangement, page.article).setMeta('preventClearDocument', true);
+    more?.(tr);
+    this.editor.view.dispatch(tr);
+  }
+
+  /** Sets the page out again, for words that were typed or a setting of the page that has changed. The caret keeps its place on the screen */
+  arrange(info = this.info) {
+    window.clearTimeout(this.timer);
+    this.info = info;
+    const { view } = this.editor;
+    if (view.composing) return this.later();
+    const caret = () => (view.hasFocus() ? view.coordsAtPos(view.state.selection.head).top : 0);
+    const before = caret();
+    this.show(this.plain());
+    if (caret() !== before) window.scrollBy(0, caret() - before);
+  }
+
+  private later() {
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => this.editor.isDestroyed || this.arrange(), PAUSE);
+  }
+
+  /** Shows another version of the text, from an undo or from the outside */
+  replace(info: PageInfo) {
+    const now = this.plain();
+    this.info = info;
+    this.show(now.apply(replaceDoc(now.tr, fromFile(info.doc.body, this.editor.schema))));
+  }
+
+  /* -------------------------------------------------------- changing the plain document */
+
+  /** The plain document, with the selection where it is on the page */
+  plain(): EditorState {
+    const { doc, selection, storedMarks } = this.editor.state;
+    const flat = flatten(doc);
+    return EditorState.create({ doc: flat.doc, storedMarks: storedMarks?.filter((mark) => !isPiece(mark)), selection: moved(selection, flat.doc, (pos) => toPlain(flat, pos)) });
+  }
+
+  /**
+   * Runs commands on the plain document and shows the result. They are given an editor that stands on it:
+   * `run((editor) => editor.commands.toggleBulletList())`. Returns what they return.
+   */
+  run(action: (editor: Editor) => boolean, more = (tr: Transaction): any => tr.scrollIntoView()): boolean {
+    const real = this.editor;
+    const start = this.plain();
+    let state = start;
+    const view = {
+      dom: real.view.dom,
+      composing: false,
+      editable: true,
+      get state() {
+        return state;
+      },
+      dispatch: (tr: Transaction) => void (state = state.apply(tr)),
+      hasFocus: () => true,
+      focus: () => undefined,
+    };
+    const stand: any = Object.create(real, {
+      state: { get: () => state },
+      view: { get: () => view },
+      commands: { get: () => new CommandManager({ editor: stand }).commands },
+      chain: { value: () => new CommandManager({ editor: stand }).chain() },
+      can: { value: () => new CommandManager({ editor: stand }).can() },
+    });
+    const done = action(stand);
+    if (state === start) return done;
+    if (state.doc.eq(start.doc)) this.lay({ doc: real.state.doc, article: arrangement.getState(real.state)!.article }, state, more);
+    else this.show(state, more);
+    return done;
+  }
+
+  /**
+   * What a button does. It is a step of its own for undo, unless `step` names what is being filled in; and the
+   * cursor is in the text again. With `stay` neither the keyboard nor the page moves: what is changed stays in
+   * its place on the screen.
+   */
+  act(action: (editor: Editor) => boolean, { step = '', stay = false } = {}): boolean {
+    const top = () => (stay ? this.elementHere().getBoundingClientRect().top : 0);
+    const before = top();
+    const done = this.run(action, (tr) => (stay ? tr : tr.scrollIntoView()).setMeta(STEP, step || true));
+    if (stay) window.scrollBy(0, top() - before);
+    else this.editor.view.focus();
+    return done;
+  }
+
+  /** The part of the page with the cursor in it */
+  elementHere(): Element {
+    const { view, state } = this.editor;
+    return view.nodeDOM(sectionAt(sectionsOf(state.doc), this.plain().selection.from).page) as Element;
+  }
+  /** The element of the block at a place in the plain document */
+  elementOf(at: number): Element | null {
+    const { view, state } = this.editor;
+    return view.nodeDOM(toPage(flatten(state.doc), at)) as Element | null;
+  }
+
+  /** Puts the cursor into the first words of what is at a place in the plain document */
+  goTo(at: number) {
+    this.run(({ state, view }) => (view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(at)))), true), (tr) => tr);
+  }
+  /** Selects a block of the page, unless the cursor is in its words */
+  pick(at: number) {
+    const { state, view } = this.editor;
+    const { from, to } = state.selection;
+    if (from > at && to < at + state.doc.nodeAt(at)!.nodeSize) return;
+    view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, at)));
+  }
+
+  /** The keys of every extension, on the plain document. (The same way TipTap collects them, for its own document) */
+  private keys(editor: Editor, view: EditorView, event: KeyboardEvent): boolean {
+    return sortExtensions([...editor.extensionManager.extensions].reverse()).some((extension) => {
+      const { name, options } = extension;
+      const keys = getExtensionField<any>(extension, 'addKeyboardShortcuts', { name, options, storage: (editor.extensionStorage as any)[name], editor, type: editor.schema.nodes[name] || editor.schema.marks[name] })?.();
+      return keys && keydownHandler(Object.fromEntries(Object.entries<any>(keys).map(([key, press]) => [key, () => press({ editor })])))(view, event);
+    });
+  }
+
+  private onKey(event: KeyboardEvent): boolean {
+    const { selection } = this.editor.state;
+    if (event.key.length === 1 && !(event.ctrlKey || event.metaKey || event.altKey)) return isBlock(selection); // a letter never takes the place of a block
+    if (event.key === 'Escape') return this.onTools(event.key), true;
+    // an input method is about to replace what is selected
+    if (event.keyCode === 229) return acrossLines(selection) && this.run((e) => e.commands.deleteSelection()) && false;
+    const back = event.key === 'Backspace';
+    if (event.key === 'Enter' && isBlock(selection)) return this.run((editor) => add(editor, editor.schema.nodes.paragraph.create()));
+    if (event.key === 'Tab') return this.run((editor) => this.keys(editor, editor.view, event)) || (!event.shiftKey && (this.onTools(event.key), true));
+    if (!back && event.key !== 'Delete') return this.run((editor) => this.keys(editor, editor.view, event));
+    const { $from, empty } = selection;
+    const atEdge = empty && $from.parent.isTextblock && (back ? $from.parentOffset === 0 : $from.parentOffset === $from.parent.content.size);
+    // at the edge of a line the browser would join two elements of the page: that is never its business
+    return this.run((editor) => (atEdge && this.joinBands(editor, back)) || this.keys(editor, editor.view, event)) || atEdge;
+  }
+
+  /** Between the last words of a band and the first of the next one stands a Section block, unseen: the key that joins them takes it away */
+  private joinBands({ state, view }: Editor, back: boolean): boolean {
+    const { $from } = state.selection;
+    if ($from.depth !== 1) return false;
+    const i = $from.index(0) + (back ? -1 : 1);
+    if (state.doc.maybeChild(i)?.type.name !== 'section') return false;
+    // what stands before the first words is the look of the page's opening
+    if (i > 0) view.dispatch(state.tr.delete($from.before(1) + (back ? -1 : $from.parent.nodeSize), $from.before(1) + (back ? 0 : $from.parent.nodeSize + 1)));
+    return true;
+  }
+
+  /** A click on a photo or on a block without words selects it, and opens its settings */
+  private onClick(event: MouseEvent): boolean {
+    const el = event.target as Element;
+    if (el.closest('.opening-art')) return this.onThing('drawing'), true;
+    const { doc } = this.editor.state;
+    const at = placeOf(el, (node) => !!blockOf(node) || node.type.name === 'image');
+    const node = at === undefined ? null : doc.nodeAt(at);
+    // in a photo row or a card, a click in the words is for the cursor
+    if (!node || (node.childCount && !isStill(el))) return false;
+    this.pick(at!);
+    this.onThing('block');
+    return true;
+  }
+
+  private onDrop(event: DragEvent, slice: Slice, moving: boolean): boolean {
+    const { view } = this.editor;
+    const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+    if (!at) return true;
+    const flat = flatten(view.state.doc);
+    const picture = (view.dragging as any)?.node; // one that was dragged without being selected first
+    this.run(({ state, view }) => {
+      const place = dropPoint(state.doc, toPlain(flat, at.pos), slice) ?? toPlain(flat, at.pos);
+      const { tr } = state;
+      if (moving && picture) tr.delete(toPlain(flat, picture.from), toPlain(flat, picture.from) + 1);
+      else if (moving) tr.deleteSelection();
+      const from = tr.mapping.map(place);
+      tr.replaceRange(from, from, slice);
+      view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(tr.mapping.map(place)), -1)));
+      return true;
+    });
+    view.focus();
+    return true;
+  }
+
+  private extension() {
+    const text = this;
+    return Extension.create({
+      name: 'pageEditing',
+      priority: 10000,
+      // Cut takes what is selected out of the page by itself: across lines, the plain document does it
+      dispatchTransaction({ transaction, next }: any) {
+        if (transaction.getMeta('uiEvent') === 'cut' && acrossLines(text.editor.state.selection)) text.run((editor) => editor.commands.deleteSelection());
+        else next(transaction);
+      },
+      addProseMirrorPlugins: () => [
+        new Plugin<Arrangement>({
+          key: arrangement,
+          state: {
+            init: () => ({ article: { tag: 'article', attrs: { class: 'page-content' } }, fresh: true }),
+            apply(tr, now) {
+              const article = tr.getMeta(arrangement);
+              return article ? { article, fresh: true } : tr.docChanged ? { ...now, fresh: false } : now;
+            },
+          },
+          props: {
+            attributes: (state) => ({ class: `${arrangement.getState(state)!.article.attrs.class} cms-text` }),
+            handleKeyDown: (_, event) => text.onKey(event),
+            handleClick: (_view, _at, event) => text.onClick(event),
+            handleTextInput: (view, _from, _to, typed) => acrossLines(view.state.selection) && text.run(({ state, view }) => (view.dispatch(state.tr.insertText(typed)), true)),
+            handlePaste: (_view, _event, slice) =>
+              text.run(
+                ({ state, view }) => {
+                  const only = slice.openStart === 0 && slice.openEnd === 0 && slice.content.childCount === 1 ? slice.content.firstChild! : null;
+                  view.dispatch(only ? state.tr.replaceSelectionWith(only) : state.tr.replaceSelection(slice));
+                  return true;
+                },
+                (tr) => tr.scrollIntoView().setMeta('paste', true).setMeta(STEP, true),
+              ),
+            handleDrop: (_, event, slice, moving) => text.onDrop(event as DragEvent, slice, moving),
+            // what is copied is the text itself, without what the site puts around it
+            transformCopied: (slice, view) => (slice.eq(view.state.selection.content()) ? text.plain().selection.content() : new Slice(undress(slice.content), slice.openStart, slice.openEnd)),
+            clipboardTextSerializer: (slice) => slice.content.textBetween(0, slice.content.size, LF + LF, (leaf) => (leaf.type.name === 'hardBreak' ? LF : '')),
+          },
+          appendTransaction(changes, before, after) {
+            if (!changes.some((tr) => tr.docChanged)) {
+              // whoever comes into a line that is still to be written writes in place of what it says
+              const { $from, empty } = after.selection;
+              if (!empty || !$from.parent.isTextblock || $from.sameParent(before.selection.$from) || !isUnfinished($from.parent)) return null;
+              return after.tr.setSelection(TextSelection.create(after.doc, $from.start(), $from.end()));
+            }
+            if (changes.some((tr) => tr.getMeta(arrangement)) || withinLine(before.doc, after.doc)) return null;
+            // something typed made another kind of block ("## " a heading, "- " a list)
+            const now = flatten(after.doc);
+            const { doc, mapping } = settle(new Transform(now.doc));
+            const page = arrange(doc, text.info);
+            const next = flatten(page.doc);
+            const tr = replaceDoc(after.tr, page.doc).setMeta(arrangement, page.article);
+            return tr.setSelection(moved(after.selection, tr.doc, (pos) => toPage(next, mapping.map(toPlain(now, pos))))).setStoredMarks(after.storedMarks);
+          },
+          view: () => ({
+            update: ({ state }, before) => {
+              if (state.doc !== before.doc && !arrangement.getState(state)!.fresh) text.later();
+            },
+          }),
+        }),
+      ],
+    });
+  }
+}

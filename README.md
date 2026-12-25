@@ -17,7 +17,9 @@ on every push to `main`.
 | Piece | Where |
 | --- | --- |
 | Content (what editors change) | `content/pages/*.mdx`, `content/stories/*.mdx`, `content/settings/*.json` |
-| Design & templates | `styles/globals.css`, `components/`, `pages/` (Next.js) |
+| Templates | `components/`, `pages/`, `lib/` (Next.js) |
+| Design | `styles/`, listed in `styles/index.css`; every look a page can be given is in `lib/looks.mjs` |
+| Gold drawings | `scripts/ornaments/`, written to `styles/art/`, `styles/ornaments.css` and `public/assets/emblems/` |
 | Site editor | `cms/` (see [CMS-SETUP.md](CMS-SETUP.md)) |
 | Media | `public/assets/uploads/` |
 | Deploy | GitHub Actions → static export (`out/`) → GitHub Pages |
@@ -48,6 +50,11 @@ that shared links show.
   secured: [CMS-SETUP.md](CMS-SETUP.md).
 - **As files:** the pages are plain files in `content/`.
 
+The look of a page is part of its content: a ground, a drawing or a way of setting a
+list is a word in the page's file, which the editor offers as pictures. What is left out
+is chosen by the site itself. [CMS-SETUP.md](CMS-SETUP.md) has a chapter on it,
+"Styling a page".
+
 ## Developing
 
 ```bash
@@ -59,9 +66,13 @@ npm run build      # static export to out/
 
 Useful scripts:
 
-- `node scripts/ornaments.mjs` — draws the gold ornaments into
-  `styles/ornaments.css`; run it after changing a drawing there. Where each one
-  sits is under ORNAMENTS in `styles/globals.css`.
+- `node scripts/ornaments.mjs` — draws every gold ornament anew; run it after changing
+  a drawing in `scripts/ornaments/` or a colour scheme. What each drawing is and where it
+  belongs stands at the top of its file.
+- `node scripts/check-colours.mjs` — the contrast of every pair of words and ground in
+  every colour scheme, and colours that are written out where a token belongs.
+- `npm run cms:test` — all tests: the looks, the styles, the content, the publishing
+  step and the editor.
 - `node scripts/parity.mjs` / `parity-assets.mjs` — verify the exported site
   still contains every word/image/link of the original static site (kept
   locally in `preview/`, not tracked in the repo).

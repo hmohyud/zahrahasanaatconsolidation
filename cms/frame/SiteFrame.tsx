@@ -5,517 +5,121 @@
  * site-index and "not found" pages. Nothing here knows about any page in
  * particular (see cms/shared/tagging.mjs for how words are traced to fields).
  *
+ * Words are typed where they stand (typing.ts), the text of a page in an
+ * editor of its own (cms/admin/text/PageText.tsx). Everything else that can be
+ * said about a thing is in the drawer, which opens with its cog or, for a
+ * photo, with a click on it.
+ *
  * This runs inside a frame at a different address from the editor, so the
  * browser keeps it away from the editor and its sign-in. It holds no
  * credentials and saves nothing: it tells the editor "this field should now
  * say that", and the editor decides, checks and stores. It takes instructions
  * only from the editor's own address.
  */
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import ContentView from '../../components/ContentView';
-import HomeView from '../../components/HomeView';
-import NotFoundView from '../../components/NotFoundView';
-import SearchView from '../../components/SearchView';
-import SitemapView, { sitemapColumns } from '../../components/SitemapView';
-import StoriesView, { StoryCard } from '../../components/StoriesView';
-import { asset } from '../../lib/url';
-import { CmsContext, CmsContextValue, FieldForm } from '../admin/FieldForm';
-import RichText from '../admin/RichText';
+import type { StoryCard } from '../../components/StoriesView';
+import type { Tile } from '../../lib/content';
+import { siteClasses } from '../../lib/looks.mjs';
+import { Forms, type FormContext } from '../admin/FieldForm';
 import { frameCss } from '../admin/styles';
-import { GearIcon } from '../admin/icons';
-import { destination, editorOrigin, historyKey, reportActivity } from '../admin/util';
-import { KINDS } from '../shared/schema.mjs';
-import { applyChange, fieldsAt, harmless, hasMarker, markDocument, markersIn, pathInWords, valueAt } from '../shared/tagging.mjs';
+import { is, WIDE } from '../admin/text/beside';
+import { newStep, type Change } from '../admin/text/Drawer';
+import type { Stand } from '../admin/text/PageDrawer';
+import PageText from '../admin/text/PageText';
+import Tips from '../admin/Tip';
+import { destination, editorOrigin, historyKey, isSaving, reportActivity, slugOf } from '../admin/util';
+import { applyChange, fieldsAt, harmless, markDocument, valueAt } from '../shared/tagging.mjs';
 import { urlProblem } from '../shared/urls.mjs';
+import Page, { type PageProps } from './Page';
+import SiteCogs, { type Part } from './SiteCogs';
+import SiteDrawer, { titleOf, VIEWS, type ListChange } from './SiteDrawer';
+import { around, BANDS, elementOf, holderOf, itemsOn, locate, pathOf, placeOfWords, type Field, type Places } from './things';
+import { elementWith, typeIn, type Start } from './typing';
 
-type Kind = 'page' | 'story' | 'home' | 'site';
-type Path = (string | number)[];
-type Field = { id: number; path: Path; type: string; label: string; owner: Path; marked: boolean };
+type Kind = PageProps['kind'];
 type DocMessage = {
+  turn: number; // which opening of a document this is; what is said about it carries the same number
   kind: Kind;
   docId: string;
   data: any;
   formKey: number;
   locked: boolean;
+  stand: Stand;
+  dirty: boolean;
   view: string;
-  menus: boolean; // opened with the cog: the menus and footer are what is being edited
-  focus: string; // with the menus: the item whose cog was clicked (e.g. 'nav.2'), opened at once
-  under: { kind: UnderKind; data: any } | null; // with the menus: the page they were opened from, drawn beneath them
+  menus: boolean; // the menus and footer are what is being edited: a click on one of their links goes nowhere
+  focus: string; // with the menus: what is to be edited at once, by its place in them (e.g. 'nav.2'), or LOOK
+  under: string; // with the menus: the page they were opened from, drawn beneath them
   site: any | null;
   home: any | null;
   index: { id: string; kind: any; title: string }[];
-  media: { path: string; bytes: number }[];
-  uploaded: string[];
 };
-type Selection = { fieldId: number; nth: number } | null;
-type UnderKind = 'page' | 'story' | 'home';
-
-/**
- * Where a menu item drawn on the page is in the menus: its place among the drawn
- * items, turned into its place in the stored list (an item without a label is not drawn).
- */
-function navPathOf(li: Element, nav: any[]): string | null {
-  const chain: number[] = [];
-  for (let cur: Element | null = li; cur && cur.tagName === 'LI'; ) {
-    const list: Element | null = cur.parentElement;
-    if (!list) return null;
-    chain.unshift(Array.prototype.indexOf.call(list.children, cur));
-    const up: Element | null = list.parentElement;
-    cur = up && up.tagName === 'LI' ? up : null;
-  }
-  const path: (string | number)[] = ['nav'];
-  let items: any[] = Array.isArray(nav) ? nav : [];
-  for (let d = 0; d < chain.length; d++) {
-    const index = d === 0 ? chain[d] : items.map((c, n) => (c && c.label ? n : -1)).filter((n) => n >= 0)[chain[d]];
-    if (index === undefined || !items[index]) return null;
-    path.push(index);
-    if (d < chain.length - 1) {
-      path.push('children');
-      items = Array.isArray(items[index].children) ? items[index].children : [];
-    }
-  }
-  return path.join('.');
-}
-
+/** The page that was edited last: it stays beneath the menus */
+type Beneath = { kind: Kind; docId: string; data: any };
+/** What the cog on the site's name opens: the looks of the whole site */
+const LOOK = 'look';
 
 const KINDS_HERE = ['page', 'story', 'home', 'site'];
 const PICTURE = /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
 const UPLOADED = /^assets\/uploads\/cms\/[a-f0-9]{40}\.(webp|jpg)$/;
-const SETTINGS = ['link', 'image', 'video', 'iframe', 'select', 'boolean', 'number', 'focus', 'slugs'];
-const same = (a: Path, b: Path) => a.length === b.length && a.every((k, i) => k === b[i]);
-const under = (path: Path, prefix: Path) => path.length > prefix.length && prefix.every((k, i) => k === path[i]);
-const absolute = (url: string) => {
-  try {
-    return new URL(url, window.location.href).href;
-  } catch {
-    return url;
-  }
-};
 
-/** If one page fails to draw, say so instead of leaving a blank frame. */
-class Guard extends React.Component<{ children: React.ReactNode; watch: unknown }, { failed: string }> {
-  state = { failed: '' };
-  static getDerivedStateFromError(e: any) {
-    return { failed: String((e && e.message) || e) };
+/** If a page cannot be drawn, the editor is told, and it says so in its own window. Another version of it is tried again */
+class Guard extends React.Component<{ children: React.ReactNode; watch: unknown; onBroken: (why: string) => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(e: any) {
+    this.props.onBroken(String((e && e.message) || e));
   }
   componentDidUpdate(prev: { watch: unknown }) {
-    if (prev.watch !== this.props.watch && this.state.failed) this.setState({ failed: '' });
+    if (prev.watch !== this.props.watch && this.state.failed) this.setState({ failed: false });
   }
   render() {
-    if (this.state.failed) {
-      return (
-        <p style={{ padding: 32, font: '16px/1.5 system-ui' }}>
-          This page cannot be shown with its current content. Open “All settings” in the editor to correct it. ({this.state.failed.slice(0, 160)})
-        </p>
-      );
-    }
-    return this.props.children;
+    return this.state.failed ? null : this.props.children;
   }
 }
 
-/* ---------------------------------------------------------------- the small editor that opens where you click */
-
-function Popover({
-  doc,
-  fields,
-  located,
-  sel,
-  place,
-  post,
-  onClose,
-}: {
-  doc: DocMessage;
-  fields: Field[];
-  located: Path[];
-  sel: NonNullable<Selection>;
-  place: { top: number; left: number; fixed: boolean };
-  post: (message: any) => void;
-  onClose: () => void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const field = fields[sel.fieldId];
-  const focusKey = field ? `${doc.docId}:${JSON.stringify(field.path)}` : '';
-  useEffect(() => {
-    const first = box.current && (box.current.querySelector('textarea, input, select') as HTMLElement | null);
-    if (first) {
-      first.focus({ preventScroll: true });
-      if ('select' in first && (first as HTMLInputElement).type !== 'checkbox') (first as HTMLInputElement).select();
-    }
-  }, [focusKey]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  if (!field) return null;
-
-  const name = field.path[field.path.length - 1];
-  const word = typeof name === 'number'; // one word in a list of words (a story's themes)
-  const owner = field.owner;
-  const defs: any[] = word ? [] : (owner.length ? fieldsAt(doc.kind, owner).fields : (KINDS as any)[doc.kind].fields) || [];
-  const object = word ? {} : valueAt(doc.data, owner) || {};
-  const onPage = (path: Path) => located.some((p) => same(p, path));
-  const anyUnder = (path: Path) => located.some((p) => under(p, path));
-  // the clicked thing first; then this item's own settings; then anything of
-  // its own that is not visible on the page and so cannot be clicked
-  const show = defs
-    .filter((f) => {
-      if (f.name === name) return true;
-      const here = [...owner, f.name];
-      if (f.type === 'richtext' || f.type === 'object') return false;
-      if (f.type === 'string' || f.type === 'text') return !onPage(here);
-      if (f.type === 'list' || f.type === 'tags') return !anyUnder(here);
-      return SETTINGS.includes(f.type);
-    })
-    .sort((a, b) => (a.name === name ? -1 : b.name === name ? 1 : 0))
-    .slice(0, 12);
-
-  // the nearest repeated item this belongs to (a card, a menu entry, a button…)
-  let at = -1;
-  for (let i = field.path.length - 1; i >= 0; i--) {
-    if (typeof field.path[i] === 'number') {
-      at = i;
-      break;
-    }
-  }
-  const listPath = at >= 0 ? field.path.slice(0, at) : null;
-  const index = at >= 0 ? (field.path[at] as number) : -1;
-  const count = listPath ? (valueAt(doc.data, listPath) || []).length : 0;
-  const list = (op: string) => {
-    post({ type: 'list', path: listPath, op, index });
-    onClose();
-  };
-  const pageFor = (href: unknown) => {
-    const m = typeof href === 'string' ? /^\/?([a-z0-9-]+)\.html(#.*)?$/.exec(href) : null;
-    return m ? doc.index.find((d) => d.id === `page.${m[1]}` || d.id === `story.${m[1]}`) || null : null;
-  };
-
-  return createPortal(
-    <div ref={box} data-cms-ui="" className="cms-pop" style={{ position: place.fixed ? 'fixed' : 'absolute', top: place.top, left: place.left }} role="dialog" aria-label="Edit">
-      <div className="cms-pop-head">
-        <span title={pathInWords(doc.kind, field.path)}>{pathInWords(doc.kind, field.path)}</span>
-        <button type="button" className="cms-btn cms-btn--small" onClick={onClose}>
-          Done
-        </button>
-      </div>
-      <div className="cms-pop-body">
-        {word ? (
-          <input
-            className="cms-input"
-            value={String(valueAt(doc.data, field.path) ?? '')}
-            onChange={(e) => post({ type: 'patch', path: field.path, value: e.target.value })}
-            onKeyDown={(e) => e.key === 'Enter' && onClose()}
-          />
-        ) : (
-          <FieldForm
-            fields={show}
-            value={object}
-            onChange={(next) => {
-              for (const f of show) {
-                if (JSON.stringify(object[f.name]) === JSON.stringify(next[f.name])) continue;
-                if (next[f.name] === undefined) post({ type: 'patch', path: [...owner, f.name], remove: true });
-                else post({ type: 'patch', path: [...owner, f.name], value: next[f.name] });
-              }
-            }}
-          />
-        )}
-        {!word &&
-          show
-            .filter((f) => f.type === 'link' && pageFor(object[f.name]))
-            .map((f) => (
-              <button key={f.name} type="button" className="cms-btn cms-btn--small" onClick={() => post({ type: 'open', docId: pageFor(object[f.name])!.id })}>
-                Open “{pageFor(object[f.name])!.title}” to edit it
-              </button>
-            ))}
-      </div>
-      {listPath && (
-        <div className="cms-pop-foot">
-          <span className="cms-hint">
-            {index + 1} of {count} in “{pathInWords(doc.kind, listPath).split(' › ').pop()}”
-          </span>
-          <div className="cms-row">
-            <button type="button" className="cms-btn cms-btn--small" disabled={index === 0} onClick={() => list('up')} title="Move earlier">
-              ↑
-            </button>
-            <button type="button" className="cms-btn cms-btn--small" disabled={index >= count - 1} onClick={() => list('down')} title="Move later">
-              ↓
-            </button>
-            <button type="button" className="cms-btn cms-btn--small" onClick={() => list('add')}>
-              + Add another
-            </button>
-            <button type="button" className="cms-btn cms-btn--small cms-btn--danger" onClick={() => list('remove')}>
-              Remove
-            </button>
-          </div>
-        </div>
-      )}
-    </div>,
-    document.body,
-  );
+/** Pictures the website does not have yet, from the editor: their addresses that work now */
+function takeMedia(pending: any) {
+  const media: Record<string, string> = {};
+  for (const [path, url] of Object.entries(pending || {})) if (UPLOADED.test(path) && typeof url === 'string' && PICTURE.test(url)) media[path] = url;
+  (window as any).__cmsMedia = media;
 }
+const object = (value: any) => (value && typeof value === 'object' ? value : null);
+/** An undo can take away what the drawer is about */
+const isThere = (data: any, thing: string) => !/\d$/.test(thing) || valueAt(data, pathOf(thing)) !== undefined;
 
-/* ---------------------------------------------------------------- the page */
-
-const NO_BACKEND: any = new Proxy(
-  {},
-  {
-    get() {
-      return () => Promise.reject(new Error('Not available here.'));
-    },
-  },
-);
-
-export default function SiteFrame({ site: builtSite, home: builtHome, stories }: { site: any; home: any; stories: StoryCard[] }) {
+export default function SiteFrame({ site: builtSite, home: builtHome, stories, tiles }: { site: any; home: any; stories: StoryCard[]; tiles: Record<string, Tile> }) {
   const editor = useMemo(() => editorOrigin(), []);
   const [doc, setDoc] = useState<DocMessage | null>(null);
-  const [sel, setSel] = useState<Selection>(null);
-  const [place, setPlace] = useState<{ top: number; left: number; fixed: boolean } | null>(null);
-  const page = useRef<HTMLDivElement>(null);
-  const located = useRef<Path[]>([]);
-  const picks = useRef(new Map<number, (path: string | null) => void>());
-  const pickCount = useRef(0);
   const docNow = useRef<DocMessage | null>(null);
   docNow.current = doc;
+  const page = useRef<HTMLDivElement>(null);
+  const places = useRef<Places>(new Map());
+  const picks = useRef(new Map<number, (paths: string[]) => void>());
+  const pickCount = useRef(0);
+  const beneath = useRef<Beneath | null>(null);
+  // the thing whose drawer is open, by its place in the document, and the part of its face that is seen at first
+  const [opened, setOpen] = useState<{ turn: number; at: string; first: string } | null>(null);
+  const show = useCallback((at: string, first = '') => setOpen({ turn: docNow.current!.turn, at, first }), []);
+  const open = doc && !doc.locked && opened?.turn === doc.turn && isThere(doc.data, opened.at) ? opened : null;
+  // the same for a page with a text, which has a drawer of its own: a new number asks for it
+  const [asked, setAsked] = useState({ n: 0, first: '' });
   // Changes are shown here at once and sent to the editor, which applies them
   // and sends the document back. Older copies still on their way are ignored.
   const localSeq = useRef(0);
 
-  const post = useCallback(
+  const tell = useCallback(
     (message: any) => {
       if (editor) window.parent.postMessage({ source: 'zh-cms-frame', ...message }, editor);
     },
     [editor],
   );
-
-  // instructions come only from the editor's own address
-  useEffect(() => {
-    if (!editor || window.parent === window) return;
-    document.documentElement.classList.add('cms-frame');
-    const onMessage = (e: MessageEvent) => {
-      if (e.origin !== editor || e.source !== window.parent) return;
-      const m = e.data;
-      if (!m || m.source !== 'zh-cms') return;
-      if (m.type === 'doc' && KINDS_HERE.includes(m.kind) && m.data && typeof m.data === 'object') {
-        if (typeof m.ack === 'number' && m.ack < localSeq.current && docNow.current && docNow.current.docId === String(m.docId)) return;
-        const media: Record<string, string> = {};
-        for (const [path, url] of Object.entries(m.pending || {})) {
-          if (UPLOADED.test(path) && typeof url === 'string' && PICTURE.test(url)) media[path] = url;
-        }
-        (window as any).__cmsMedia = media;
-        setDoc({
-          kind: m.kind,
-          docId: String(m.docId),
-          data: m.data,
-          formKey: Number(m.formKey) || 0,
-          locked: !!m.locked,
-          view: String(m.view || ''),
-          menus: !!m.menus,
-          focus: typeof m.focus === 'string' ? m.focus : '',
-          under: m.under && typeof m.under === 'object' && ['page', 'story', 'home'].includes(m.under.kind) && m.under.data && typeof m.under.data === 'object' ? { kind: m.under.kind, data: m.under.data } : null,
-          site: m.site && typeof m.site === 'object' ? m.site : null,
-          home: m.home && typeof m.home === 'object' ? m.home : null,
-          index: Array.isArray(m.index) ? m.index : [],
-          media: Array.isArray(m.media) ? m.media : [],
-          uploaded: Array.isArray(m.uploaded) ? m.uploaded : [],
-        });
-      } else if (m.type === 'picked') {
-        const done = picks.current.get(m.id);
-        if (!done) return;
-        picks.current.delete(m.id);
-        const path = typeof m.path === 'string' ? m.path : null;
-        const key = path ? path.replace(/^\//, '') : '';
-        if (path && UPLOADED.test(key) && typeof m.url === 'string' && PICTURE.test(m.url)) {
-          (window as any).__cmsMedia = { ...((window as any).__cmsMedia || {}), [key]: m.url };
-        }
-        done(path);
-      }
-    };
-    window.addEventListener('message', onMessage);
-    post({ type: 'ready' });
-    return () => window.removeEventListener('message', onMessage);
-  }, [editor, post]);
-
-  // The editor signs people out after a spell without any clicks or key
-  // presses, and it cannot see the ones made here: input in this frame never
-  // reaches the editor's window. So the editor is told, at most every few
-  // seconds, that someone is working on the page. It carries nothing else.
-  useEffect(() => {
-    if (!editor || window.parent === window) return;
-    return reportActivity(window, () => post({ type: 'active' }));
-  }, [editor, post]);
-
-  // Undo and redo belong to the editor, which keeps the page's history in useful steps; a key pressed here
-  // (in the text or in a box on the page) is passed on to it instead of undoing one letter at a time.
-  useEffect(() => {
-    if (!editor || window.parent === window) return;
-    const onKey = (e: KeyboardEvent) => {
-      const which = e.isTrusted ? historyKey(e) : null;
-      if (!which) return;
-      e.preventDefault();
-      e.stopPropagation();
-      post({ type: which });
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [editor, post]);
-
-  // while editing, nothing on the page does what it normally does: a click selects
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      const t = e.target as Element | null;
-      if (!t || !t.closest) return;
-      if (t.closest('[data-cms-ui], .cms-overlay')) return;
-      if (t.closest('.cms-rich')) {
-        if (t.closest('a')) e.preventDefault();
-        setSel(null);
-        return;
-      }
-      // A link that is not itself being edited takes the editor to that page, as on the website. The menus and
-      // footer always do, unless they are what is being edited (opened with the cog).
-      const link = t.closest('a');
-      const shownDoc = docNow.current;
-      if (link && shownDoc) {
-        const editable = !!link.closest('[data-cms-f], [data-cms-img]') || !!link.querySelector('[data-cms-f], [data-cms-img]');
-        const chrome = !!link.closest('.site-header, .site-footer, footer');
-        if (!editable || (chrome && !shownDoc.menus)) {
-          e.preventDefault();
-          const to = destination(link.getAttribute('href'), 'zh');
-          if (to) {
-            setSel(null);
-            post({ type: 'open', ...to });
-          }
-          return;
-        }
-      }
-      if (t.closest('a, button, summary, label, form, video, audio')) e.preventDefault();
-      const d = docNow.current;
-      if (!d || d.locked || !page.current) return;
-      const hit = t.closest('[data-cms-f], [data-cms-img]');
-      if (!hit) return setSel(null);
-      const words = hit.getAttribute('data-cms-f');
-      const id = Number(words ? words.split(' ')[0] : hit.getAttribute('data-cms-img'));
-      const all = words ? Array.from(page.current.querySelectorAll(`[data-cms-f~="${id}"]`)) : [];
-      setSel({ fieldId: id, nth: Math.max(0, all.indexOf(hit)) });
-    };
-    const onSubmit = (e: Event) => e.preventDefault();
-    document.addEventListener('click', onClick, true);
-    document.addEventListener('submit', onSubmit, true);
-    return () => {
-      document.removeEventListener('click', onClick, true);
-      document.removeEventListener('submit', onSubmit, true);
-    };
-  }, [post]);
-
-  // a different document: nothing is selected
-  const docId = doc ? doc.docId : '';
-  const view = doc ? doc.view : '';
-  useEffect(() => {
-    setSel(null);
-  }, [docId, view]);
-
-  const safe = useMemo(() => (doc ? harmless(doc.kind, doc.data, urlProblem) : null), [doc]);
-  const marked = useMemo(() => (doc && safe && !doc.locked ? markDocument(doc.kind, safe) : null), [doc, safe]);
-  const fields: Field[] = marked ? (marked.fields as Field[]) : [];
-  const shown = marked ? marked.data : safe;
-  const underShown = useMemo(() => (doc && doc.under ? harmless(doc.under.kind, doc.under.data, urlProblem) : null), [doc]);
-
-  // the menu item whose cog was clicked is opened for editing at once
-  const focused = useRef('');
-  useEffect(() => {
-    if (!doc || !doc.menus || !doc.focus) return;
-    const key = `${doc.docId}:${doc.formKey}:${doc.focus}`;
-    if (focused.current === key) return;
-    const field = fields.find((x) => x.marked && x.path.join('.') === `${doc.focus}.label`);
-    if (!field) return;
-    focused.current = key;
-    setSel({ fieldId: field.id, nth: 0 });
-  }, [doc, fields]);
-
-  // A cog on each menu item, shown when the pointer is on it: it opens that item for editing, while a click on
-  // the item itself goes to its page. Not while the menus themselves are open for editing.
-  const [cogs, setCogs] = useState<{ el: Element; path: string }[]>([]);
-  useLayoutEffect(() => {
-    const nav = doc && !doc.menus ? (doc.kind === 'site' ? shown : doc.site || builtSite) : null;
-    const found = nav ? Array.from(document.querySelectorAll('#mainNav li')).map((el) => ({ el, path: navPathOf(el, (nav && nav.nav) || []) || '' })).filter((c) => c.path) : [];
-    setCogs((now) => (now.length === found.length && now.every((c, i) => c.el === found[i].el && c.path === found[i].path) ? now : found));
-  });
-
-  // find, in what was just drawn, where every field ended up
-  useLayoutEffect(() => {
-    const root = page.current;
-    if (!root) return;
-    for (const name of ['data-cms-f', 'data-cms-img', 'data-cms-sel', 'data-cms-open']) {
-      root.querySelectorAll(`[${name}]`).forEach((el) => el.removeAttribute(name));
-    }
-    located.current = [];
-    const header = document.querySelector('.site-header') as HTMLElement | null;
-    document.documentElement.style.setProperty('--cms-top', `${header ? header.offsetHeight : 0}px`);
-    if (!doc || doc.locked || !fields.length) return;
-
-    const found = new Set<number>();
-    const note = (el: Element, ids: number[]) => {
-      const known = ids.filter((id) => fields[id] && fields[id].marked);
-      if (!known.length) return;
-      const before = el.getAttribute('data-cms-f');
-      el.setAttribute('data-cms-f', (before ? `${before} ` : '') + known.join(' '));
-      known.forEach((id) => found.add(id));
-    };
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const text = n.nodeValue || '';
-      if (!hasMarker(text)) continue;
-      const el = n.parentElement;
-      if (!el || el.closest('.cms-rich, [data-cms-ui], script, style')) continue;
-      note(el, markersIn(text));
-    }
-    root.querySelectorAll('input[placeholder], textarea[placeholder]').forEach((el) => {
-      if (!el.closest('.cms-rich, [data-cms-ui]')) note(el, markersIn(el.getAttribute('placeholder') || ''));
-    });
-
-    // pictures and videos: matched by the address they were drawn from
-    const byUrl = new Map<string, number>();
-    for (const f of fields) {
-      const v = f.type === 'image' || f.type === 'video' ? valueAt(doc.data, f.path) : null;
-      if (typeof v === 'string' && v) byUrl.set(absolute(asset(v) || ''), f.id);
-    }
-    const noteMedia = (el: Element | null, url: string | null) => {
-      const id = url ? byUrl.get(absolute(url)) : undefined;
-      if (el && id !== undefined && !el.closest('.cms-rich, [data-cms-ui]')) {
-        el.setAttribute('data-cms-img', String(id));
-        found.add(id);
-      }
-    };
-    root.querySelectorAll('img, video').forEach((el) => {
-      noteMedia(el, el.getAttribute('src'));
-      noteMedia(el, el.getAttribute('poster'));
-    });
-    root.querySelectorAll('source').forEach((el) => noteMedia(el.parentElement, el.getAttribute('src')));
-    root.querySelectorAll('[style*="url("]').forEach((el) => {
-      const m = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(el.getAttribute('style') || '');
-      if (m && !el.hasAttribute('data-cms-f')) noteMedia(el, m[1]);
-    });
-    located.current = Array.from(found).map((id) => fields[id].path);
-
-    // show what is selected, keep its menu open, and work out where its editor goes
-    if (!sel) return;
-    const all = root.querySelectorAll(`[data-cms-f~="${sel.fieldId}"]`);
-    const el = (all[sel.nth] || all[0] || root.querySelector(`[data-cms-img="${sel.fieldId}"]`)) as HTMLElement | null;
-    if (!el) return;
-    el.setAttribute('data-cms-sel', '');
-    for (let li = el.closest('li.has-submenu'); li; li = li.parentElement ? li.parentElement.closest('li.has-submenu') : null) li.setAttribute('data-cms-open', '');
-    const r = el.getBoundingClientRect();
-    const fixed = !!el.closest('.site-header');
-    const tall = r.height > window.innerHeight * 0.6; // a whole banner: put the editor near its top, not below it
-    const next = {
-      top: Math.round((tall ? r.top + 24 : r.bottom + 8) + (fixed ? 0 : window.scrollY)),
-      left: Math.round(Math.max(8, Math.min(r.left, window.innerWidth - 372)) + (fixed ? 0 : window.scrollX)),
-      fixed,
-    };
-    setPlace((now) => (now && now.top === next.top && now.left === next.left && now.fixed === next.fixed ? now : next));
-  });
-
-  /** Sends a change to the editor, and shows it here straight away. */
+  /** Something about the document that is shown */
+  const post = useCallback((message: any) => tell({ ...message, turn: docNow.current?.turn }), [tell]);
+  /** Sends a change to the editor, and shows it here straight away */
   const send = useCallback(
     (message: any) => {
       if (message.type !== 'patch' && message.type !== 'list') return post(message);
@@ -526,82 +130,305 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories }:
     [post],
   );
 
-  const pickImage = useCallback(
-    () =>
-      new Promise<string | null>((resolve) => {
-        const id = ++pickCount.current;
-        picks.current.set(id, resolve);
-        post({ type: 'pick', id });
-      }),
-    [post],
+  // Words that are typed where they stand. Until that ends the page stays as it is drawn, for the site must not
+  // touch them (`drawing` below); after an undo the typing goes on.
+  const typing = useRef<{ at: string; end: () => void } | null>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const drawing = useRef<React.ReactNode>(null);
+  const again = useRef('');
+  /** Whoever is in a list of the menu keeps it open */
+  const holdMenu = (el: Element | null) => {
+    for (let li = el?.closest('li.has-submenu'); li; li = li.parentElement!.closest('li.has-submenu')) li.setAttribute('data-cms-open', '');
+  };
+  const type = useCallback(
+    (el: Element | undefined, at: string, start: Start): boolean => {
+      const { kind, data } = docNow.current!;
+      const [path, value] = [pathOf(at), valueAt(data, pathOf(at))];
+      const words = typeof value === 'string' && el ? elementWith(el, value) : null;
+      if (!words) return false;
+      typing.current?.end();
+      holdMenu(words);
+      const end = typeIn(words, value, {
+        at: start,
+        lines: fieldsAt(kind, path).field.type === 'text' && value.includes('\n'),
+        onType: (now) => send({ type: 'patch', path, ...(now ? { value: now } : { remove: true }) }),
+        onEnd() {
+          typing.current = null;
+          redraw();
+        },
+      });
+      typing.current = { at, end };
+      return true;
+    },
+    [send],
   );
+
+  // instructions come only from the editor's own address
+  useEffect(() => {
+    if (!editor || window.parent === window) return;
+    document.documentElement.classList.add('cms-frame');
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== editor || e.source !== window.parent) return;
+      const m = e.data;
+      if (!m || m.source !== 'zh-cms') return;
+      if (m.type === 'doc' && KINDS_HERE.includes(m.kind) && object(m.data)) {
+        const before = docNow.current;
+        const isSame = before?.turn === m.turn;
+        if (!isSame) localSeq.current = 0;
+        else if (m.ack < localSeq.current) return;
+        if (typing.current && !(isSame && before!.formKey === m.formKey && !m.locked)) {
+          again.current = isSame && !m.locked ? typing.current.at : '';
+          typing.current.end();
+        }
+        if (before && before.kind !== 'site') beneath.current = { kind: before.kind, docId: before.docId, data: before.data };
+        takeMedia(m.pending);
+        setDoc({
+          turn: Number(m.turn) || 0,
+          kind: m.kind,
+          docId: String(m.docId),
+          data: m.data,
+          formKey: Number(m.formKey) || 0,
+          locked: !!m.locked,
+          stand: m.stand === 'on' || m.stand === 'off' ? m.stand : 'new',
+          dirty: !!m.dirty,
+          view: String(m.view || ''),
+          menus: !!m.menus,
+          focus: typeof m.focus === 'string' ? m.focus : '',
+          under: String(m.under || ''),
+          site: object(m.site),
+          home: object(m.home),
+          index: Array.isArray(m.index) ? m.index : [],
+        });
+      } else if (m.type === 'opening') {
+        // another page is on its way: nothing is written into this one any more
+        typing.current?.end();
+        setDoc((now) => now && { ...now, locked: true });
+      } else if (m.type === 'settings') {
+        const { kind, view, turn } = docNow.current || ({} as Partial<DocMessage>);
+        const at = view ? VIEWS[view] : '';
+        if (kind === 'page' || kind === 'story') setAsked(({ n }) => ({ n: n + 1, first: '' }));
+        else setOpen((now) => (now?.at === at && now.turn === turn ? null : { turn: turn!, at, first: '' }));
+      } else if (m.type === 'picked') {
+        const done = picks.current.get(m.id);
+        if (!done) return;
+        picks.current.delete(m.id);
+        takeMedia(m.pending);
+        done(Array.isArray(m.paths) ? m.paths.filter((path: any) => typeof path === 'string') : []);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    tell({ type: 'ready' });
+    return () => window.removeEventListener('message', onMessage);
+  }, [editor, tell]);
+
+  // The editor signs people out after a spell without any clicks or key
+  // presses, and it cannot see the ones made here: input in this frame never
+  // reaches the editor's window. So the editor is told, at most every few
+  // seconds, that someone is working on the page. It carries nothing else.
+  useEffect(() => {
+    if (!editor || window.parent === window) return;
+    return reportActivity(window, () => tell({ type: 'active' }));
+  }, [editor, tell]);
+
+  // Undo, redo and "save" belong to the editor, which keeps the page and its history in useful steps; a key pressed
+  // here (in the text or in a box on the page) is passed on to it.
+  useEffect(() => {
+    if (!editor || window.parent === window) return;
+    const onKey = (e: KeyboardEvent) => {
+      const which = e.isTrusted ? historyKey(e) || (isSaving(e) && 'save') : null;
+      if (!which) return;
+      e.preventDefault();
+      e.stopPropagation();
+      post({ type: which });
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [editor, post]);
+
+  /** The menus, the footer and the looks of the whole site are changed in the settings of the site, wherever they are seen */
+  const openSite = useCallback((at: string) => post({ type: 'open', docId: 'settings.site', menus: true, focus: at || LOOK }), [post]);
+
+  // While editing, nothing on the page does what it normally does. A click on words puts the cursor into them, and a
+  // click on a photo or on a thing without words opens its drawer
+  const siteNow = useRef<any>(null);
+  const parts = useRef<Part[]>([]);
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      const d = docNow.current;
+      if (!t?.closest || !d || t.closest('[data-cms-ui]')) return;
+      const link = t.closest('a');
+      if (t.closest('.cms-text, .cms-typing')) return link ? e.preventDefault() : undefined;
+      const hit = t.closest('[data-cms-f], [data-cms-img]');
+      const bar = t.closest('.site-header, .site-footer');
+      // A link that is not itself being edited takes the editor to that page, as on the website. So do the menus and
+      // the footer; their other words are changed in the settings of the site.
+      if (bar ? !d.menus : link && !hit && !link.querySelector('[data-cms-f], [data-cms-img]')) {
+        if (e.defaultPrevented) return; // the site's own script has opened a list of the menu with it
+        if (t.closest('a, button')) e.preventDefault();
+        const to = link && destination(link.getAttribute('href'), 'zh');
+        const words = !to && bar?.matches('.site-footer') && placeOfWords(siteNow.current, t.closest('a, p, h2')?.textContent || '');
+        if (to) post({ type: 'open', ...to });
+        else if (words) openSite(words);
+        return;
+      }
+      const button = t.closest('button');
+      if (button && !button.contains(hit)) return; // it stops the film, or shows some of the stories
+      if (t.closest('a, button, summary, label, form, video, audio')) e.preventDefault();
+      if (d.locked) return;
+      const [at] = (hit?.getAttribute('data-cms-f') || hit?.getAttribute('data-cms-img') || '').split(' ');
+      const isText = d.kind === 'page' || d.kind === 'story';
+      const typed = !!at && type(hit!, at, { x: e.clientX, y: e.clientY });
+      if (isText && at && !typed) setAsked(({ n }) => ({ n: n + 1, first: at.startsWith('related.') ? `links${pathOf(at)[1]}` : 'words' }));
+      if (isText) return;
+      // the drawer goes along with whoever types; from below it would cover too much
+      if (typed) return setOpen((now) => now && (is(WIDE) ? { ...now, at: around(at), first: '' } : null));
+      const items = itemsOn(places.current);
+      let thing: Element | null = t;
+      while (thing && !items.has(thing)) thing = thing.parentElement;
+      const part = parts.current.find(([, holder]) => t.closest(holder));
+      if (at) show(around(at), 'photo');
+      else if (thing) show(items.get(thing)!);
+      else if (part) setOpen((now) => now && (is(WIDE) ? { ...now, at: part[0], first: '' } : now));
+    };
+    const onSubmit = (e: Event) => e.preventDefault();
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('submit', onSubmit, true);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('submit', onSubmit, true);
+    };
+  }, [post, type, openSite, show]);
+
+  /** The page the menus were opened from: it stands beneath them, as it was last seen here */
+  const below = doc?.kind === 'site' && doc.under && beneath.current?.docId === doc.under ? beneath.current : null;
+  /** Which page is to be seen */
+  const seen = !doc ? '' : below ? below.docId : `${doc.docId} ${doc.view}`.trim();
+  // another one is seen from its top
+  useLayoutEffect(() => {
+    if (seen) window.scrollTo(0, 0);
+  }, [seen]);
+
+  const safe = useMemo(() => (doc ? harmless(doc.kind, doc.data, urlProblem) : null), [doc]);
+  const marked = useMemo(() => (doc && safe && !doc.locked ? markDocument(doc.kind, safe) : null), [doc, safe]);
+  const shown = marked ? marked.data : safe;
+  const belowShown = useMemo(() => below && harmless(below.kind, below.data, urlProblem), [below]);
+  const photoAt = useCallback((href?: string) => tiles[href || '']?.photo || null, [tiles]);
+
+  // find, in what was just drawn, where every field ended up
+  useLayoutEffect(() => {
+    const root = page.current;
+    if (!root || typing.current) return;
+    const header = document.querySelector<HTMLElement>('.site-header');
+    document.documentElement.style.setProperty('--cms-top', `${header ? header.offsetHeight : 0}px`);
+    const fields: Field[] = doc && marked ? marked.fields : [];
+    // (a programme of the homepage shows the photo of its page, and has a focal point of its own for it)
+    places.current = locate(root, fields, ({ type, path, owner }) => (type === 'image' || type === 'video' ? valueAt(doc!.data, path) : type === 'focus' ? photoAt(valueAt(doc!.data, [...owner, 'href']))?.src : null));
+    root.querySelectorAll('[data-cms-open], [data-cms-sel]').forEach((el) => ['data-cms-open', 'data-cms-sel'].forEach((name) => el.removeAttribute(name)));
+    const thing = open && /\d$/.test(open.at) ? elementOf(places.current, open.at) : null;
+    (thing?.matches('li') ? thing.firstElementChild : thing)?.setAttribute('data-cms-sel', '');
+    holdMenu(thing);
+    const at = again.current;
+    again.current = '';
+    if (at) type(places.current.get(at)?.[0], at, 'end');
+  });
+
+  const turn = doc?.turn;
+  useEffect(() => {
+    if (turn !== undefined) post({ type: 'drawn' });
+  }, [turn, post]);
+  // what the settings of the site were opened for: an entry of the menu, some words of the footer, or the looks of the whole site
+  const focused = useRef('');
+  useEffect(() => {
+    if (!doc?.focus || doc.locked || focused.current === `${doc.turn} ${doc.focus}`) return;
+    focused.current = `${doc.turn} ${doc.focus}`;
+    const at = doc.focus === LOOK ? '' : doc.focus;
+    const isThing = !at || !!fieldsAt(doc.kind, pathOf(at)).fields;
+    if (isThing || !type(places.current.get(at)?.[0], at, 'all')) show(isThing ? at : around(at));
+  }, [doc, type, show]);
+
   const index = doc ? doc.index : null;
-  const media = doc ? doc.media : null;
-  const uploaded = doc ? doc.uploaded : null;
-  const context: CmsContextValue = useMemo(
-    () => ({ backend: NO_BACKEND, site: 'zh', me: '', role: 'editor', index: (index || []) as any, media: media || [], uploaded: uploaded || [], addUploaded: () => undefined, pickImage }),
-    [index, media, uploaded, pickImage],
+  const forms: FormContext = useMemo(
+    () => ({
+      index: index || [],
+      photoAt,
+      pick: (many) =>
+        new Promise((done) => {
+          const id = ++pickCount.current;
+          picks.current.set(id, done);
+          post({ type: 'pick', id, many: !!many });
+        }),
+      way(href) {
+        const to = destination(href, 'zh');
+        return to ? () => post({ type: 'open', ...to }) : undefined;
+      },
+    }),
+    [index, photoAt, post],
   );
 
   if (!doc || !shown) return <style dangerouslySetInnerHTML={{ __html: frameCss }} />;
 
   const site = doc.kind === 'site' ? shown : harmless('site', doc.site || builtSite, urlProblem);
-  const home = doc.kind === 'home' ? shown : harmless('home', doc.home || builtHome, urlProblem);
-  const featured = ((home && home.featuredStories) || []).map((slug: string) => stories.find((s) => s.slug === slug)).filter(Boolean).slice(0, 3);
-  let drawn: React.ReactNode;
-  if (doc.kind === 'page' || doc.kind === 'story') {
-    drawn = (
-      <ContentView
-        kind={doc.kind}
-        doc={shown}
-        site={site}
-        body={<RichText key={`${doc.docId}:${doc.formKey}`} variant="page" value={doc.data.body} readOnly={doc.locked} onChange={(body) => send({ type: 'patch', path: ['body'], value: body })} />}
-      />
+  const home = doc.kind === 'home' ? shown : below?.kind === 'home' ? belowShown : harmless('home', doc.home || builtHome, urlProblem);
+  siteNow.current = doc.kind === 'site' ? safe : site;
+  const patch: Change = (path, value, step) => send({ type: 'patch', path, step, ...(value === undefined ? { remove: true } : { value }) });
+  const about = { site, home, stories, tiles };
+
+  if (!typing.current)
+    drawing.current = (
+      <Guard key={seen} watch={doc.data} onBroken={(why) => post({ type: 'broken', why })}>
+        {below ? (
+          <Page {...about} kind={below.kind} docId={below.docId} view="" doc={belowShown} />
+        ) : (
+          <Page
+            {...about}
+            kind={doc.kind}
+            docId={doc.docId}
+            view={doc.view}
+            doc={shown}
+            text={(doc.kind === 'page' || doc.kind === 'story') && <PageText key={doc.turn} info={{ kind: doc.kind, doc: safe, file: slugOf(doc.docId), site, tiles }} stamp={doc.formKey} readOnly={doc.locked} asked={asked} stand={doc.stand} dirty={doc.dirty} onStand={post} onChange={patch} />}
+          />
+        )}
+      </Guard>
     );
-  } else if (doc.kind === 'site' && underShown && doc.under && (doc.under.kind === 'page' || doc.under.kind === 'story')) {
-    drawn = <ContentView kind={doc.under.kind} doc={underShown} site={site} />;
-  } else if (doc.kind === 'site' && underShown && doc.under && doc.under.kind === 'home') {
-    const under = ((underShown.featuredStories || []) as string[]).map((slug) => stories.find((x) => x.slug === slug)).filter(Boolean).slice(0, 3) as StoryCard[];
-    drawn = <HomeView site={site} home={underShown} featured={under} />;
-  } else if (doc.kind === 'site' && doc.view === 'stories') {
-    drawn = <StoriesView site={site} stories={stories} themes={Array.from(new Set(stories.flatMap((s) => s.tags))).sort()} />;
-  } else if (doc.kind === 'site' && doc.view === 'sitemap') {
-    drawn = <SitemapView site={site} columns={sitemapColumns(site.nav)} stories={stories.map((s) => ({ label: s.title, href: `${s.slug}.html` }))} />;
-  } else if (doc.kind === 'site' && doc.view === 'search') {
-    drawn = <SearchView site={site} />;
-  } else if (doc.kind === 'site' && doc.view === 'notfound') {
-    drawn = <NotFoundView site={site} />;
-  } else {
-    drawn = <HomeView site={site} home={home} featured={featured} />;
-  }
+
+  /** Is a thing in the settings of the site, and not on the page that is open? */
+  const isOfSite = (at: string) => (doc.kind === 'site' ? at.split('.')[0] !== VIEWS[doc.view] : /^(footer|nav[.].*)?$/.test(at));
+  const nameOf = (at: string) => (doc.kind === 'home' && !isOfSite(at) ? titleOf('home', safe, at) : titleOf('site', siteNow.current, at));
+  const openThing = (at: string) => {
+    typing.current?.end();
+    if (isOfSite(at) && !doc.menus) openSite(at);
+    else show(at);
+  };
+  parts.current = [
+    ['footer', '.site-footer', '.footer-brand h2'],
+    ...(doc.kind === 'home' ? Object.keys(BANDS).map((at): Part => [at, holderOf(at), at === 'hero' ? undefined : `${holderOf(at)} h2`]) : []),
+    ...(doc.view ? [[VIEWS[doc.view], 'main', '.page-hero h1'] as Part] : []),
+  ];
 
   return (
-    <CmsContext.Provider value={context}>
+    <Forms.Provider value={forms}>
       <style dangerouslySetInnerHTML={{ __html: frameCss }} />
-      <div ref={page}>
-        <Guard watch={doc.data}>{drawn}</Guard>
+      {/* the looks of the whole site stand on the page alone, so that a picture of another one is not in them (pages/_document.tsx has them on the root) */}
+      <div ref={page} className={`cms-page ${siteClasses(site.look)}`.trim()}>
+        {drawing.current}
       </div>
-      {cogs.map((c) =>
+      {!doc.locked && <SiteCogs nav={site.nav} parts={parts.current} places={places} titleOf={nameOf} onOpen={openThing} />}
+      {open &&
         createPortal(
-          <button
-            type="button"
-            data-cms-ui=""
-            className="cms-gear"
-            title="Change this menu item"
-            aria-label="Change this menu item"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              post({ type: 'open', docId: 'settings.site', menus: true, focus: c.path });
-            }}
-          >
-            <GearIcon />
-          </button>,
-          c.el,
-          c.path,
-        ),
-      )}
-      {sel && place && !doc.locked && fields[sel.fieldId] && <Popover doc={doc} fields={fields} located={located.current} sel={sel} place={place} post={send} onClose={() => setSel(null)} />}
-    </CmsContext.Provider>
+          <SiteDrawer
+            page={{ kind: doc.kind, docId: doc.docId, view: doc.view, doc: safe, stories, tiles, site: siteNow.current, home: doc.kind === 'home' ? safe : home }}
+            at={open.at}
+            first={open.first}
+            elementOf={(at) => elementOf(places.current, at)}
+            onOpen={show}
+            onChange={(path, value, step) => patch(path, value, step || newStep())}
+            onList={({ list, ...change }) => send({ type: 'list', path: pathOf(list), step: newStep(), ...change })}
+            onClose={() => setOpen(null)}
+          />,
+          document.body,
+        )}
+      {createPortal(<Tips />, document.body)}
+    </Forms.Provider>
   );
 }

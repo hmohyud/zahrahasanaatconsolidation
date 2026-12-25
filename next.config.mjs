@@ -27,6 +27,9 @@ const nextConfig = {
       }
     : {}),
   trailingSlash: false,
+  // Seconds. After a minute, as it is by default, Next gives up on a page and with it on the whole site; and a
+  // page that shows the stories reads them all, which can take longer if someone publishes very large ones.
+  staticPageGenerationTimeout: 900,
   basePath,
   images: { unoptimized: true },
   env: {

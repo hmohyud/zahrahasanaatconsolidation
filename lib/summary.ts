@@ -20,6 +20,19 @@ function paragraphs(n: Node | undefined, out: string[]): string[] {
   return out;
 }
 
+/** The points of its lists, for a page without a paragraph */
+function points(n: Node | undefined, out: string[]): string[] {
+  if (!n) return out;
+  if (n.type === 'li') {
+    const text = (n.children || []).filter((c) => !/^[uo]l$/.test(c.type || '')).map(textOf).join(' ');
+    out.push(text.replace(/\s+/g, ' ').trim().replace(/[.;,]$/, ''));
+    return out; // what stands under a point is detail
+  }
+  (n.children || []).forEach((c) => points(c, out));
+  points(n.props?.children, out);
+  return out;
+}
+
 /** Cut at the end of a sentence if one ends late enough, otherwise after a whole word */
 function shorten(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -33,5 +46,5 @@ export function summary(subtitle: string | null | undefined, body?: Node, max = 
   const own = (subtitle || '').replace(/\s+/g, ' ').trim();
   if (own.length >= 60) return shorten(own, max);
   const first = paragraphs(body, []);
-  return shorten(first.length ? first.join(' ') : own, max);
+  return shorten(first.join(' ') || own || points(body, []).filter(Boolean).join(' · '), max);
 }

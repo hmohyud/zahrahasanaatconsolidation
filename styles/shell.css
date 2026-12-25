@@ -1,0 +1,439 @@
+/* ========================================================================
+   THE SHELL: what surrounds every page. The bar with its menu, the search,
+   the footer; then the site's own three pages: search, site index, page not
+   found. Below 60em (960px, more for people who read with larger letters) the
+   menu covers the page; from there on it is a row in the bar, with panels.
+   public/site.js opens and closes it.
+   ======================================================================== */
+
+/* scroll bars of paper and stone: beside the page, the menu and the search, and on any ground within a page */
+html { --stone: color-mix(in srgb, var(--color-muted) 70%, var(--color-background)); scrollbar-color: var(--stone) var(--color-background); }
+body { scrollbar-color: var(--stone) transparent; }
+
+/* ========== THE BAR ========== */
+.site-header {
+  --icon: min(1.375rem, 7vw); /* the lens, the menu's three lines and the crosses grow with the letters */
+  --hit: max(44px, 2 * var(--icon)); /* and the place around them that a finger may touch */
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  height: var(--header-height);
+  background: var(--color-background);
+  border-bottom: 1px solid var(--color-border);
+}
+.site-header > .container { display: flex; align-items: center; height: 100%; }
+.site-title { margin-right: auto; font: 600 min(1.5rem, 7.5vw)/1.05 var(--font-display); letter-spacing: 0.01em; white-space: nowrap; }
+.site-title a { color: inherit; }
+
+.nav-toggle, .header-search, .search-close { display: grid; place-items: center; width: var(--hit); height: var(--hit); }
+/* their lines are borders, not grounds: those would vanish where Windows sets the colours (forced-colors) */
+.nav-toggle, .header-search { color: inherit; }
+.nav-toggle:hover, .header-search:hover { color: var(--color-primary-dark); }
+.header-search svg { width: var(--icon); }
+.nav-toggle { order: 1; margin-right: calc((var(--icon) - var(--hit)) / 2); }
+.nav-toggle span { grid-area: 1 / 1; width: var(--icon); border-top: 1.5px solid; transition: transform var(--transition); }
+.nav-toggle span:first-child { transform: translateY(calc(-0.32 * var(--icon))); }
+.nav-toggle span:last-child { transform: translateY(calc(0.32 * var(--icon))); }
+.nav-open .nav-toggle span:first-child { transform: rotate(45deg); }
+.nav-open .nav-toggle span:nth-child(2) { transform: scaleX(0); }
+.nav-open .nav-toggle span:last-child { transform: rotate(-45deg); }
+
+/* How far the page has been read, along the bar's lower edge */
+.reading-line { display: none; }
+@supports (animation-timeline: scroll()) {
+  .reading-line {
+    display: block;
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 1px;
+    background: var(--color-accent);
+    transform-origin: 0 0;
+    animation: read linear;
+    animation-timeline: scroll(root);
+  }
+  @keyframes read { from { transform: scaleX(0); } }
+}
+@media (prefers-reduced-motion: reduce) { .reading-line { display: none; } }
+
+/* The page under an open menu, search or photo stands still: what covers it reaches over the place of the scroll bar,
+   as wide as that was a moment ago (--bar, public/site.js) */
+html.covered, html:has(.search-sheet[open]) { overflow: hidden; padding-right: var(--bar, 0); }
+
+/* ========== THE MENU ========== */
+.site-nav ul { list-style: none; }
+.site-nav a { display: flex; align-items: center; color: inherit; }
+.site-nav a:hover { color: var(--color-primary-dark); }
+/* a name with a list */
+.site-nav .has-submenu > a::after {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid var(--color-accent-deep);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-25%) rotate(45deg);
+}
+.site-nav .expanded > a::after { transform: translateY(25%) rotate(225deg); }
+/* the page being looked at, and what it belongs to */
+.site-nav [aria-current] { position: relative; }
+.site-nav [aria-current]::before { content: ''; position: absolute; border: 0.2rem solid var(--color-accent); transform: rotate(45deg); }
+.outward { flex: none; width: 0.85em; margin-left: 0.3em; }
+
+@media not all and (min-width: 60em) {
+  .site-nav {
+    display: none;
+    position: fixed;
+    inset: var(--header-height) 0 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    background: var(--color-background);
+    outline: 0;
+  }
+  .nav-open .site-nav { display: flex; flex-flow: column wrap; }
+  /* without JavaScript, or before it has come: the menu's own address shows it, with every list open */
+  html:not(.js) .site-nav:target, html:not(.js) .site-nav:target ul { display: block; }
+  .menu, .site-nav::after { width: 100%; }
+  .menu { padding: 0.5rem var(--gutter) 0; }
+  /* In the room that the names leave stands a fountain for whoever passes by, and its water runs out under them.
+     Where less than 10rem is left, it wraps into a second column, out of the window */
+  .site-nav::after {
+    --fountain: url('./art/water.svg') right bottom / auto min(100%, 40rem) no-repeat;
+    content: '';
+    flex: 1 0 10rem;
+    background: linear-gradient(100deg, var(--color-accent), rgb(var(--gold-deep)) 60%, var(--color-accent-deep));
+    -webkit-mask: var(--fountain);
+    mask: var(--fountain);
+  }
+
+  .site-nav .has-submenu > a { justify-content: space-between; }
+  .site-nav [aria-current]::before { left: calc(-0.5 * var(--gutter) - 0.2rem); }
+  .subsubmenu [aria-current]::before { left: calc(-1.2rem - 0.5px); } /* on its line, like a bead on a thread */
+  .menu > li + li { border-top: 1px solid var(--color-border); }
+  .menu > li > a { min-height: 4rem; font: 600 1.75rem/1.1 var(--font-display); }
+  .submenu, .subsubmenu { display: none; padding-bottom: 1rem; }
+  .expanded > ul { display: block; }
+  .submenu a { min-height: 2.9rem; font-size: 1.05rem; }
+  .subsubmenu { margin-bottom: 0.5rem; padding: 0 0 0 1rem; border-left: 1px solid var(--color-accent); }
+  .subsubmenu a { color: var(--color-muted); font-size: 1rem; }
+}
+@media (min-width: 37.5em) and (min-height: 40em) and (not (min-width: 60em)) {
+  .menu > li > a { min-height: 5.25rem; font-size: 2.25rem; }
+  .submenu a { min-height: 3.1rem; font-size: 1.15rem; }
+  .subsubmenu a { font-size: 1.05rem; }
+}
+
+@media (min-width: 60em) {
+  :root { --header-height: 4.75rem; }
+  /* the menu stands in the middle of the page, whatever is beside it */
+  .site-header > .container { position: relative; display: grid; grid-template-columns: minmax(auto, 1fr) auto minmax(auto, 1fr); }
+  .site-title { font-size: 1.75rem; }
+  .nav-toggle, .site-nav > noscript { display: none; }
+  .header-search { justify-self: end; margin-right: calc((var(--icon) - var(--hit)) / 2); }
+
+  .menu { display: flex; }
+  .menu > li { position: relative; }
+  .menu > li > a {
+    height: calc(var(--header-height) - 1px);
+    padding-inline: clamp(0.7rem, 1.3vw, 1.15rem);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    outline-offset: -5px; /* the names are as high as the bar: a frame around them would be cut off */
+  }
+  .menu > .has-submenu > a::after { width: 0.3rem; height: 0.3rem; margin-left: 0.5rem; border-width: 0 1px 1px 0; }
+  .menu > li > [aria-current]::before { bottom: 1.2rem; left: calc(50% - 0.2rem); }
+  /* over an open panel its upper line rises to the name in a small keel arch */
+  .menu > .expanded > a { position: relative; }
+  .menu > .expanded > a::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    bottom: -1px;
+    left: calc(50% - 22px);
+    width: 44px;
+    height: 15px;
+    border: 0;
+    background: linear-gradient(var(--color-background) 0 0) 50% 100% / 25px 3px no-repeat var(--color-accent);
+    -webkit-mask: var(--orn-name-arch);
+    mask: var(--orn-name-arch);
+    transform: none;
+  }
+
+  .submenu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    min-width: 15rem;
+    max-width: 22rem;
+    padding: 1.25rem 0;
+    background: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-top-color: var(--color-accent);
+  }
+  .menu > .expanded > .submenu,
+  html:not(.js) .menu > li:is(:hover, :focus-within) > .submenu { display: block; }
+  .submenu a { min-height: 2.4rem; padding: 0.3rem 1.75rem; font-size: 0.95rem; line-height: 1.3; }
+  .submenu [aria-current]::before { left: 0.8rem; }
+
+  /* The wide panel hangs in the middle of the window and shows everything at once: large names, their lists under them */
+  .has-wide > .submenu { position: fixed; top: calc(var(--header-height) - 1px); columns: 2; column-gap: 0; width: min(100% - 2 * var(--gutter), 56rem); max-width: none; padding: 1.75rem 1rem 2rem; }
+  .has-wide > .submenu > li { break-inside: avoid; }
+  .has-wide > .submenu > .has-submenu { padding-bottom: 0.75rem; } /* a margin would go on into the next column in Safari */
+  .has-wide > .submenu > li > a { padding-block: 0.4rem; font: 600 1.4rem/1.2 var(--font-display); }
+  .has-wide .has-submenu > a::after { content: none; }
+  .subsubmenu { margin-inline: 1.75rem; border-left: 1px solid var(--color-border); }
+  .subsubmenu:has(> :nth-child(6)) { display: grid; grid-template-rows: repeat(var(--half), auto); grid-auto-flow: column; justify-content: start; column-gap: 1rem; }
+  .subsubmenu a { min-height: 2rem; padding: 0.2rem 0 0.2rem 1rem; font-size: 0.9rem; }
+  .subsubmenu [aria-current]::before { left: -0.2rem; }
+}
+
+/* ========== SEARCH ========== */
+.search-field { display: flex; align-items: center; gap: 0.9rem; border-bottom: 1.5px solid var(--color-accent); }
+/* what is typed goes here: the line is twice as thick */
+.search-field:focus-within { border-color: var(--color-primary); box-shadow: 0 1.5px var(--color-primary); }
+.search-field svg { flex: none; width: 1.5rem; color: var(--color-accent-deep); }
+.search-field input { flex: 1; min-width: 0; height: 4rem; border: 0; outline: 0; appearance: none; background: none; color: inherit; font: 500 clamp(1.4rem, 1.1rem + 1.2vw, 2rem) var(--font-display); text-overflow: ellipsis; }
+.search-field input::placeholder { color: var(--color-muted); opacity: 1; }
+/* the cross that empties the field; it takes no room while there is nothing to empty */
+.search-field input:placeholder-shown::-webkit-search-cancel-button { display: none; }
+.search-field input::-webkit-search-cancel-button {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  background: linear-gradient(45deg, transparent 46%, currentColor 46% 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, currentColor 46% 54%, transparent 54%);
+  cursor: pointer;
+}
+.search-summary { min-height: 1.7em; margin: 1rem 0; color: var(--color-muted); font-size: 0.95rem; }
+
+.search-results { list-style: none; }
+.search-results > * { position: relative; padding: 1.1rem 0 1.35rem; border-top: 1px solid var(--color-border); font-size: 0.95rem; line-height: 1.6; }
+.search-results h2 { margin-block: 0.2rem 0.3rem; font-size: 1.5rem; line-height: 1.2; }
+.search-results a { color: inherit; }
+.search-results a::after { content: ''; position: absolute; inset: 0; } /* the whole row leads to the page */
+.search-results > :hover a { color: var(--color-primary-dark); }
+.search-results .outward { width: 0.7em; }
+.search-over { color: var(--color-accent-deep); font-size: 0.8rem; }
+.search-section { font-weight: 600; }
+/* a list of the menu, whose pages stand beside each other */
+.search-group ul { display: flex; flex-wrap: wrap; gap: 0 1.6rem; list-style: none; }
+.search-group li { position: relative; font: 600 1.5rem/1.2 var(--font-display); }
+.search-group a { display: flex; align-items: center; min-height: 2.75rem; }
+.search mark { background: linear-gradient(transparent 62%, color-mix(in srgb, var(--color-accent) 45%, transparent) 0); color: inherit; }
+@media (forced-colors: active) { .search mark { background: Mark; color: MarkText; } }
+.search > button { min-height: 2.75rem; border: 0; border-bottom: 1px solid var(--color-accent); background: none; color: var(--color-primary-dark); font: 600 0.95rem var(--font-primary); cursor: pointer; }
+
+/* The sheet that the lens in the bar opens: the field stands where the bar was, the results run on under it */
+.search-sheet {
+  position: fixed;
+  inset: 0 0 auto;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  border: 0;
+  background: var(--color-background);
+  color: inherit;
+}
+.search-sheet::backdrop { background: rgba(var(--wash), 0.5); }
+.search-sheet > .container { display: flex; align-items: flex-start; padding-bottom: 2rem; }
+.search-sheet .search { flex: 1; min-width: 0; }
+.search-sheet .search-field { position: sticky; z-index: 1; top: 0; height: calc(var(--header-height) + 8px); padding-right: var(--hit); background: var(--color-background); }
+.search-sheet input { height: 100%; }
+.search-sheet input::-webkit-search-cancel-button { display: none; }
+.search-close { --top: calc((var(--header-height) + 8px - var(--hit)) / 2); position: sticky; z-index: 2; top: var(--top); flex: none; margin: var(--top) calc((var(--icon) - var(--hit)) / 2) 0 calc((var(--icon) + var(--hit)) / -2); border: 0; background: none; color: inherit; cursor: pointer; }
+.search-close::before, .search-close::after { content: ''; grid-area: 1 / 1; width: var(--icon); border-top: 1.5px solid; transform: rotate(45deg); }
+.search-close::after { transform: rotate(-45deg); }
+
+@media (min-width: 60em) {
+  .search-sheet { height: auto; max-height: 100dvh; border-bottom: 1px solid var(--color-accent); }
+  .search-sheet .search-results:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(2rem, 5vw, 5rem); }
+}
+
+/* The search page: a net is thrown from the upper right corner, and its hem comes down to the field */
+.search-page { min-height: 80vh; padding-bottom: clamp(3rem, 6vw, 6rem); }
+.search-page .page-hero { padding-bottom: 7.5rem; }
+.search-page .page-hero-bg::after { content: ''; position: absolute; inset: 0; background: url('./art/search-net.svg') right top / auto 100% no-repeat; opacity: 0.3; }
+.search-page .search-field { --color-primary: white; position: relative; margin-top: -6rem; margin-bottom: 3.5rem; color: white; }
+.search-page .search-field svg { color: var(--color-accent); }
+.search-page .search-field input::placeholder { color: rgba(255, 255, 255, 0.75); }
+
+@media (min-width: 37.5em) {
+  .search-page .page-hero { padding: 4.5rem 0 8.5rem; text-align: left; }
+  .search-page .page-hero .container { width: 100%; }
+  .search-page .page-hero :is(.page-hero-inner, p) { margin-inline: 0; }
+  .search-page .hero-divider { display: none; }
+  /* beside the words: where there is no room for the whole net, the window's edge cuts it */
+  .search-page .page-hero-bg::after { background-position: max(10.5rem, 100%) 0; background-size: auto calc(100% - 4rem); opacity: 1; }
+}
+@media (min-width: 60em) {
+  .search-page .page-hero { padding: 5.5rem 0 12rem; }
+  .search-page .search-field { margin-top: -8.5rem; margin-bottom: 5.5rem; }
+  .search-page .search-field input { height: 5rem; font-size: 2.5rem; }
+  /* each result a row of a catalogue: where it belongs, its name, the words around what was found */
+  .search-page .search-results > * { display: grid; grid-template: auto auto 1fr / 12.5rem minmax(0, 1fr) minmax(0, 1.2fr); gap: 0 2.5rem; align-items: baseline; padding-block: 1.6rem; }
+  .search-page .search-over { grid-area: 1 / 1 / span 3; }
+  .search-page .search-results > * > :is(h2, .search-section) { grid-column: 2; }
+  .search-page .search-results > * > :last-child { grid-area: 1 / 3 / span 3; }
+  .search-page .search-results > .search-group > ul { grid-column: 2 / -1; gap: 0.5rem 2.75rem; }
+  .search-group a { min-height: 2.25rem; }
+}
+
+/* ========== SITE INDEX ==========
+   On paper, like the index at the back of a book. From one great roundel at the window's edge a band of lines
+   runs towards the title, and each goes its own way. */
+.index-page { --band: 94vw; position: relative; }
+.index-page::before { content: ''; position: absolute; z-index: -1; top: 0; right: 0; width: var(--band); aspect-ratio: 960 / 380; background: url('./art/index-branches.svg') center / 100% 100% no-repeat; }
+.index-head { padding: max(3rem, var(--band) * 0.396 + 0.25rem) 0 2.25rem; } /* under the drawing, or without it */
+.index-head .eyebrow { margin-bottom: 0.9rem; }
+.index-head p { margin-top: 1rem; color: var(--color-muted); font-size: 1.1rem; text-wrap: balance; }
+.index-page ul { list-style: none; }
+.index-page a { display: block; padding-block: 0.7rem; color: inherit; line-height: 1.35; text-wrap: balance; }
+.index-page a:hover { color: var(--color-primary-dark); }
+
+.index-menu { padding-bottom: 3rem; }
+.index-menu > div { padding-block: 0.5rem; border-top: 1px solid var(--color-border); }
+.index-menu h2 { font-size: 1.75rem; line-height: 3rem; }
+.index-menu h2 a { padding: 0; line-height: inherit; }
+.index-menu ul ul { padding-left: 1rem; border-left: 1px solid var(--color-accent); color: var(--color-muted); }
+
+.index-stories { padding-block: clamp(3rem, 6vw, 5.5rem); background: var(--color-light-gray); }
+.index-stories h2 { margin-bottom: 1.5rem; font-size: clamp(2rem, 1.4rem + 2vw, 2.75rem); }
+/* the letter stands beside the names it leads */
+.index-stories section { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); padding-block: 0.25rem; border-top: 1px solid color-mix(in srgb, var(--color-accent-deep) 25%, transparent); }
+.index-stories h3 { color: var(--color-accent-deep); font-size: 1.9rem; line-height: 2.75rem; }
+
+@media (min-width: 37.5em) {
+  .index-page { --band: 58vw; }
+  .index-head { padding: 4rem 0 3.5rem; }
+}
+@media (min-width: 40em) {
+  .index-menu, .index-stories .container > div { columns: 17rem 4; column-gap: clamp(2rem, 4vw, 4rem); }
+  .index-menu li, .index-menu > div, .index-stories section { break-inside: avoid; }
+  /* one list that holds other lists is as long as all the rest: it stands beside them */
+  .index-menu.has-tall { display: grid; grid-template: repeat(12, auto) 1fr / 1fr 1fr; align-items: start; }
+  .has-tall > * { grid-column: 1; }
+  .has-tall > .tall { grid-area: 1 / 2 / -1; }
+}
+@media (min-width: 60em) {
+  .index-page { --band: min(66vw, 60rem); }
+  .index-head { padding-block: clamp(4.5rem, 7.8vw, 7rem) clamp(4.5rem, 8vw, 7.5rem); }
+  .index-page a { padding-block: 0.38rem; }
+  .index-stories .container > div { column-count: 3; }
+  .index-stories h3 { line-height: 2.2rem; }
+  .index-menu.has-tall { grid-template-columns: 1fr 2fr; }
+  .tall > ul { columns: 2; column-gap: inherit; }
+}
+
+/* ========== PAGE NOT FOUND ==========
+   Beside the words begins the way into a labyrinth. It has no forks and no dead ends: it always arrives. */
+.lost-page {
+  position: relative;
+  min-height: calc(100svh - var(--header-height));
+  padding: 3rem 0 1.5rem;
+  background: linear-gradient(160deg, var(--color-secondary), var(--color-dark));
+  color: rgba(255, 255, 255, 0.86);
+  text-align: center;
+}
+.lost-page h1 { margin: 0.9rem 0 1rem; color: white; }
+.lost-page .eyebrow { color: var(--color-accent-pale); }
+.lost-page p { text-wrap: balance; }
+.lost-page h2 { margin-top: 2.5rem; }
+.lost-page ul { list-style: none; margin-top: 0.5rem; }
+.lost-page a { display: inline-flex; align-items: center; min-height: 2.9rem; color: inherit; font: 500 1.4rem/1.2 var(--font-display); }
+.lost-page a:hover { color: var(--color-accent-pale); }
+.lost-page .closest a { color: white; font-size: 1.75rem; font-weight: 600; }
+/* its rings lie round a point 0.886 of its height from its left edge: on a phone that is the middle of the window */
+.lost-page::after {
+  --height: min(92vw, 34rem);
+  content: '';
+  display: block;
+  height: var(--height);
+  margin-top: 1.5rem;
+  background: url('./art/labyrinth.svg') calc(50vw - 0.886 * var(--height)) 0 / auto var(--height) no-repeat;
+  pointer-events: none;
+}
+
+@media (min-width: 60em) {
+  /* in the middle, but not centred: the title must not move when the closest pages join the list */
+  .lost-page { --side: max(var(--gutter), (100vw - var(--page-width)) / 2); padding: max(3.5rem, 50vh - 18rem) 0 3.5rem; text-align: left; }
+  .lost-page :is(p, ul) { max-width: 25rem; }
+  .lost-page a { min-height: 2.5rem; padding-block: 0.3rem; }
+  /* whole in every window, and beside the longest name; the way in comes out of the ground where the words end */
+  .lost-page::after {
+    --height: min(46rem, 100svh - var(--header-height) - 3rem, 100vw - 2 * var(--side) - 26.5rem);
+    --way-in: linear-gradient(90deg, transparent calc(var(--side) + 25.5rem), black calc(100% - var(--height)));
+    position: absolute;
+    inset: 0 var(--side) 0 0;
+    height: auto;
+    margin: 0;
+    background-position: right calc((100svh - var(--header-height) - var(--height)) / 2);
+    -webkit-mask: var(--way-in);
+    mask: var(--way-in);
+  }
+}
+
+/* ========== FOOTER ========== */
+.site-footer { position: relative; padding: clamp(3.5rem, 2.5rem + 2vw, 4.5rem) 0 1.5rem; background: var(--color-dark); color: rgba(255, 255, 255, 0.72); font-size: 0.9rem; }
+.site-footer::before { content: ''; position: absolute; inset: 0 0 auto; height: 2.125rem; background: var(--gold-line); }
+/* a woven hem, like that of a tiraz cloth */
+.site-footer::before { opacity: 0.6; -webkit-mask: var(--orn-hem) center / auto 100% repeat-x; mask: var(--orn-hem) center / auto 100% repeat-x; }
+.site-footer a { display: inline-flex; align-items: center; color: inherit; }
+.site-footer a:hover { color: var(--color-accent-pale); }
+.site-footer ul { list-style: none; }
+.site-footer h2 { margin-bottom: 0.75rem; color: var(--color-accent); font: 600 0.72rem var(--font-primary); letter-spacing: 0.16em; text-transform: uppercase; }
+.footer-brand h2 { color: #fff; font: 600 1.6rem var(--font-display); letter-spacing: 0.01em; text-transform: none; }
+.footer-brand p { max-width: 26rem; text-wrap: balance; }
+/* as many columns as the settings have, beside each other where they fit */
+.footer-grid { display: flex; flex-wrap: wrap; gap: 1.75rem 1.5rem; }
+.footer-grid > * { flex: 1 1 7.5rem; }
+.footer-grid > .footer-brand, .footer-grid > .footer-contact { flex-basis: 100%; }
+.footer-contact { overflow-wrap: anywhere; }
+.footer-contact svg { flex: none; width: 1.2rem; margin-right: 0.5rem; }
+.footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid rgba(255, 255, 255, 0.12); font-size: 0.8rem; }
+.footer-bottom > *, .site-footer li a { display: flex; align-items: center; min-height: 2.75rem; }
+
+@media (min-width: 37.5em) {
+  .footer-grid { gap: 2.5rem clamp(1.5rem, 5vw, 5rem); }
+  .footer-grid > :not(.footer-brand) { flex-basis: 9.25rem; } /* the longest name in one line */
+  .footer-grid > .footer-contact { min-width: max-content; }
+}
+@media (min-width: 60em) {
+  .site-footer { padding-top: 5.25rem; }
+  .footer-grid > .footer-brand { flex: 2 1 15rem; }
+  .site-footer li a { min-height: 2.1rem; }
+}
+
+/* ========== BACK TO TOP ==========
+   On pages longer than a screenful and a half. On a phone it would cover the words, so it waits at their end,
+   a niche in the footer's hem. On a wide screen it keeps to the lower edge of the window, in the page's margin. */
+#main { position: relative; }
+.to-top { container-type: size; position: absolute; z-index: 1; inset: 150vh 0 -2.125rem; display: flex; align-items: flex-end; justify-content: center; overflow: clip; pointer-events: none; }
+@container (height < 3.25rem) { .to-top a { display: none; } } /* a shorter page: the keyboard passes it by, too */
+.to-top a { color: var(--color-accent); pointer-events: auto; }
+.to-top a:hover { color: var(--color-accent-pale); }
+.to-top svg { display: block; width: 2.75rem; }
+.to-top path:first-child { fill: var(--color-dark); }
+/* it may stand over a light ground or a dark one, so a frame alone would not always be seen */
+.to-top a:focus-visible { color: var(--color-dark); }
+.to-top a:focus-visible path:first-child { fill: var(--color-accent-pale); }
+@media (min-width: 60em) {
+  .to-top { bottom: 1rem; justify-content: flex-end; }
+  .to-top a { position: sticky; bottom: 1rem; margin-right: max(0.25rem, (var(--gutter) - 2.75rem) / 2); }
+}
+
+/* on a dark ground the frame around what has the focus is pale */
+.site-footer, .lost-page { --color-primary: var(--color-accent-pale); }
+
+/* ========== WITHOUT ORNAMENT ========== */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .site-footer::before, .site-nav::after, .menu > .expanded > a::before, .search-page .page-hero-bg::after, .index-page::before, .lost-page::after { display: none; }
+  .index-page { --band: 0px; }
+}

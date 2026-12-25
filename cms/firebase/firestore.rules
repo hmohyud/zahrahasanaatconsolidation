@@ -5,33 +5,49 @@ rules_version = '2';
 // The short version:
 //   * Nobody can read or write anything unless they are signed in with a
 //     Google account whose address is in the `editors` list AND that session
-//     was signed in with the second step, a code from an authenticator app.
-//     There is no public access of any kind; the websites never read this
-//     database.
+//     was signed in with the second step, a code from an authenticator app,
+//     within the last 30 days. There is no public access of any kind; the
+//     websites never read this database.
 //   * An editor can only touch the sites they have been given.
-//   * NOTHING REACHES A WEBSITE ON ONE PERSON'S SAY-SO. A change is first
-//     requested by one person, then approved by a different person who is an
-//     owner. The approver can only publish exactly what was requested.
-//   * The same goes for the list of people: one owner asks to add or remove
-//     someone, a different owner approves. (The first two owners are created
-//     in the Firebase console, by whoever owns the project.) Nobody can ask
-//     for, decline or approve a change to their own access, so nobody can
-//     stand in the way of their own removal.
-//   * A request stops counting once the person who made it has lost the
-//     access it was made with. It can then only be declined or sent back.
-//   * What waits for approval cannot be wiped by anyone else: only the person
-//     who asked can put another request in its place, and sending it back
-//     turns it into the draft again.
+//   * ONE PERSON PUBLISHES, IN THEIR OWN NAME. Anyone on the list can put a
+//     change of theirs on a site they may edit; no second person approves it.
+//     Three things stand in for that second person:
+//       - the sign-in must be recent (publishHours() below), so a session that
+//         was left open, or stolen, cannot publish on its own;
+//       - nothing is published quietly: the change is refused unless its line
+//         in the activity log, its line in the history, a kept copy of what
+//         was published and one step of the publish counter are written with
+//         it, all in the name of the person signed in, at this moment;
+//       - that counter is what starts the publish step and the email that
+//         tells everyone on the list (cms/functions).
+//     And one person can do it only so often (publishesAnHour() below), so an
+//     account that was taken over cannot drown the others in changes.
+//   * NO DRAFTS ARE STORED HERE any more: what someone has not published stays
+//     on their own computer. A session too old to publish could otherwise
+//     leave words behind for somebody else to publish in their own name. A
+//     draft from an earlier version of the editor can be read and thrown away.
+//   * THE LIST OF PEOPLE STILL TAKES TWO, each with a recent sign-in: one
+//     owner asks to add or remove someone, a different owner approves. (The
+//     first two owners are created in the Firebase console, by whoever owns
+//     the project.) Nobody can ask for, decline or approve a change to their
+//     own access, so nobody can stand in the way of their own removal. A
+//     request stops counting once the person who made it is no longer an
+//     owner; it can then only be declined.
 //   * Every change records who made it and when, and neither can be faked.
 //   * Every change to a document, and every change to the list of people,
 //     must arrive together with a line in the activity log. A change without
 //     its log line is refused.
-//   * Every approval must arrive together with its line in the history, and
-//     every publish with a kept copy of what was published.
 //   * The activity log, the published versions and the history are
 //     write-once: they can be added to, never altered or erased.
 //   * Uploaded pictures are write-once, stored under their own fingerprint
 //     (worked out here from the bytes) and marked with the moment they arrived.
+//   * The emails waiting to be sent (`mail`) are closed to everyone: only the
+//     Cloud Function writes them.
+//
+// Changes used to wait for a second person's approval. One that was still
+// waiting when that ended is simply its author's unpublished change: they can
+// publish it, or anything else in its place, or throw it away. Nobody else can
+// wipe it, and no new request can be made.
 //
 // What these rules cannot do is read inside a document. That check is made by
 // the publish step (cms/pipeline), which refuses anything that is not plain,
@@ -39,12 +55,14 @@ rules_version = '2';
 //
 // A LIMIT TO KEEP IN MIND WHEN CHANGING THIS FILE. Google lets the rules for
 // one commit look up only so many other documents (get, getAfter, exists,
-// existsAfter): 10 for any one write, 20 for the commit. Approving a publish
-// is the largest commit: seven writes. Counted the strictest way (every
-// lookup of every write, the same document counted again in each write) it
-// uses exactly 20:
-//     content/published 3, versions 2, history 2, content/pending (deleted) 2,
-//     state/publish 2, the document's record 7, its activity line 2.
+// existsAfter): 10 for any one write, 20 for the commit. Publishing is the
+// largest commit: six writes, or eight when it also clears away a stored draft
+// and a request left from before. Counted the strictest way (every document
+// looked up by every write, the same document counted again in each write)
+// that uses exactly 20:
+//     the document's record 6, content/published 3, versions 1, history 2,
+//     state/publish 2, its activity line 2, content/draft (deleted) 2,
+//     content/pending (deleted) 2.
 // So a new lookup on that path has to be paid for by removing another. The
 // emulator counts more generously than this and will not notice.
 
@@ -53,20 +71,39 @@ service cloud.firestore {
 
     // step one: a Google account, or an account of an organisation whose own
     // sign-in (SAML) has been connected to this project as saml.<name>. Only
-    // the owner of the Google project can connect one, and the organisation
-    // vouches for the address it signs in.
+    // the owner of the Google project can connect one. The organisation vouches
+    // for the address it signs in, so it is believed only about its own.
     function googleUser() {
       return request.auth != null
         && request.auth.token.email is string
         && ((request.auth.token.firebase.sign_in_provider == 'google.com'
               && request.auth.token.email_verified == true)
-            || request.auth.token.firebase.sign_in_provider.matches('saml[.][a-z0-9-]+'));
+            || (request.auth.token.firebase.sign_in_provider.matches('saml[.][a-z0-9-]+')
+              && request.auth.token.email.matches('[^@]+@fatemidawat[.]com')));
     }
 
-    // step two: this session was signed in with an authenticator-app code
+    // step two: this session was signed in with an authenticator-app code, and
+    // not too long ago
     function verified() {
       return googleUser()
-        && request.auth.token.firebase.sign_in_second_factor == 'totp';
+        && request.auth.token.firebase.sign_in_second_factor == 'totp'
+        && signedInWithin(rememberDays() * 24);
+    }
+
+    // A SIGN-IN IS REMEMBERED for this many days, then nothing can be read or
+    // written with it. (The editor signs people out then: REMEMBER_DAYS in
+    // cms/backend/types.ts. The tests hold the numbers in these functions to
+    // the editor's own.)
+    function rememberDays() {
+      return 30;
+    }
+    // auth_time is when this person last went through the whole sign-in, both
+    // steps, in seconds. Google sets it; renewing a remembered session does
+    // not move it. If it is missing, this fails and everything is refused.
+    // (Plain arithmetic on purpose: it works whether or not the number arrives
+    // as a whole one, which timestamp.value() would insist on.)
+    function signedInWithin(hours) {
+      return request.time.toMillis() < (request.auth.token.auth_time + hours * 3600) * 1000;
     }
 
     function me() {
@@ -77,9 +114,26 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/editors/$(me())).data;
     }
 
+    // PUBLISHING, AND CHANGING THE LIST OF PEOPLE, NEED A RECENT SIGN-IN:
+    // within this many hours. (The editor asks people to confirm it's them
+    // shortly before it runs out: PUBLISH_HOURS in cms/backend/types.ts.)
+    function publishHours() {
+      return 12;
+    }
+    function signedInRecently() {
+      return signedInWithin(publishHours());
+    }
+
+    // HOW OFTEN ONE PERSON CAN PUBLISH on one website within an hour. (An
+    // owner can put a page back even after that.) PUBLISHES_AN_HOUR in
+    // cms/backend/types.ts is the editor's copy.
+    function publishesAnHour() {
+      return 30;
+    }
+
     // Written as get(...) != null, not exists(...), on purpose: it then shares
     // one lookup with myRecord(). Google allows only so many lookups per
-    // commit, and approving a publish is seven writes that each ask this.
+    // commit, and publishing is six writes or more that each ask this.
     function listed() {
       return verified()
         && get(/databases/$(database)/documents/editors/$(me())) != null;
@@ -102,7 +156,7 @@ service cloud.firestore {
     // ---- who may use the editor: one owner asks, a different owner approves
     match /peopleRequests/{email} {
       allow read: if isOwner();
-      allow create, update: if isOwner()
+      allow create, update: if isOwner() && signedInRecently()
         && email == email.lower()
         && email.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$')
         // (short enough that the log line written on approval always fits)
@@ -124,7 +178,7 @@ service cloud.firestore {
       // declined by any other owner, or cleared as part of an approval; never
       // by the person it is about, so nobody can block their own removal (it
       // follows that nobody can approve a change to their own access either)
-      allow delete: if isOwner() && email != me();
+      allow delete: if isOwner() && signedInRecently() && email != me();
     }
 
     match /editors/{email} {
@@ -164,8 +218,8 @@ service cloud.firestore {
       allow get: if googleUser() && me() == email;
       allow get, list: if isOwner();
 
-      allow create, update: if isOwner() && asked('add') && asAsked() && personLogged();
-      allow delete: if isOwner() && email != me() && asked('remove') && personLogged();
+      allow create, update: if isOwner() && signedInRecently() && asked('add') && asAsked() && personLogged();
+      allow delete: if isOwner() && signedInRecently() && email != me() && asked('remove') && personLogged();
     }
 
     // ---- the activity log: who did what, when, and from which device
@@ -183,7 +237,7 @@ service cloud.firestore {
       // change to the document, under the one name reserved for it
       function documentLine() {
         let d = request.resource.data;
-        return d.action in ['save', 'discard', 'request', 'approve', 'send-back']
+        return d.action in ['discard', 'publish', 'remove', 'restore']
           && !('person' in d)
           && canEdit(d.site)
           && d.rev is int
@@ -254,12 +308,8 @@ service cloud.firestore {
           && d.get('publishedBy', null) == resource.data.get('publishedBy', null)
           && d.get('publishedAt', null) == resource.data.get('publishedAt', null);
       }
-      function neverPublished() {
-        let d = request.resource.data;
-        return d.publishedRev == 0 && d.deleted == false && !('publishedBy' in d) && !('publishedAt' in d);
-      }
 
-      // -- a request waiting for approval
+      // -- a request left waiting from when a second person had to approve
       function noRequest() {
         let d = request.resource.data;
         return d.pendingRev == 0 && !('pendingBy' in d) && !('pendingAt' in d) && !('pendingAction' in d);
@@ -275,74 +325,68 @@ service cloud.firestore {
       function removedNow() {
         return resource != null && resource.data.deleted == true;
       }
-      // asking: the request is made now, in the asker's own name. Only pages
-      // and stories can be taken off the website, only while they are on it,
-      // and only a removed one can be put back.
-      function asking() {
-        let d = request.resource.data;
-        return d.pendingRev == d.rev
-          && d.pendingBy == me()
-          && d.pendingAt == request.time
-          && d.pendingAction in ['publish', 'remove', 'restore']
-          // while a request is waiting, only the person who made it can put
-          // another in its place; anyone else would be wiping what waits (an
-          // owner can send it back first, which keeps it as the draft)
-          && (resource == null || resource.data.pendingRev == 0 || resource.data.pendingBy == me())
-          && (d.pendingAction == 'publish'
-              ? getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/pending).data.rev == d.rev
-              : d.kind in ['page', 'story'] && (d.pendingAction == 'remove') != removedNow());
+      // whether a draft from an earlier version of the editor is still stored
+      function hadDraft() {
+        return resource != null && resource.data.hasDraft == true;
       }
-      // approving: by an owner who is NOT the person who asked, publishing
-      // exactly what was asked for and nothing else
-      function approving() {
+      // whether whoever publishes now may clear what waits: only their own.
+      // Someone else's stays exactly as it is. Taking a page off the website,
+      // or putting it back, changes no words, so then one's own may stay too.
+      function waitingIsMine() {
+        return resource == null || resource.data.pendingRev == 0 || resource.data.pendingBy == me();
+      }
+
+      // -- publishing: by one person, in their own name, after a recent
+      //    sign-in. What is done (publish, remove or put back) is what this
+      //    revision's line in the history says; the line in the activity log
+      //    must say the same.
+      function publishing() {
         let d = request.resource.data;
-        let was = resource.data;
-        return isOwner()
-          && was.pendingRev > 0
-          && was.pendingBy != me()
-          // a request stops counting once the person who made it can no longer
-          // edit this site (removed, or moved off it); it can then only be sent back
-          && site in get(/databases/$(database)/documents/editors/$(was.pendingBy)).data.sites
-          && noRequest()
+        let entry = getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/history/$(string(d.rev))).data;
+        let count = getAfter(/databases/$(database)/documents/sites/$(site)/state/publish).data;
+        return signedInRecently()
           && d.publishedRev == d.rev
           && d.publishedBy == me()
           && d.publishedAt == request.time
-          // the approval's line in the history is written in this same step,
-          // and names who really asked and what they really asked for
-          && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/history/$(string(d.rev))).data.author == was.pendingBy
-          && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/history/$(string(d.rev))).data.action == was.pendingAction
-          && (
-            (was.pendingAction == 'publish'
-              && d.deleted == false
-              && get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/pending).data.rev == was.pendingRev
-              && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/published).data.json
-                 == get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/pending).data.json
-              // and a copy of exactly that is kept for good, under this revision
-              && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/versions/$(string(d.rev))).data.json
-                 == get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/pending).data.json)
-            || (was.pendingAction == 'remove' && d.deleted == true && was.kind in ['page', 'story'])
-            || (was.pendingAction == 'restore' && d.deleted == false)
-          );
+          && ((waitingIsMine() && (entry.action == 'publish' || d.pendingRev == 0)) ? noRequest() : requestUnchanged())
+          && entry.author == me()
+          && entry.at == request.time
+          && logged([entry.action])
+          // the publish counter moves in this same step, for this document. It
+          // starts the publish step and the email to everyone, so nothing can
+          // be published without either. It also keeps the tally of how often
+          // this person has published within the hour (see state/publish).
+          && count.doc == docId
+          && count.at == request.time
+          && (count.recent[me()].count <= publishesAnHour()
+              || (entry.action == 'restore' && isOwner()))
+          && (entry.action == 'publish'
+              // a copy of what is published is kept for good, under this
+              // revision. That copy is refused unless it is, word for word,
+              // what the website is given in this step (see versions below).
+              // A draft from before is gone after it.
+              ? d.deleted == false
+                && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/versions/$(string(d.rev))).data.at == request.time
+                && d.hasDraft == false
+                && (!hadDraft() || getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/draft) == null)
+              // only pages and stories can be taken off the website, only while
+              // they are on it, and only a removed one can be put back. That
+              // changes no words, so a draft from before stays as it was.
+              : d.kind in ['page', 'story']
+                && d.deleted == (entry.action == 'remove')
+                && removedNow() == (entry.action == 'restore')
+                && d.hasDraft == hadDraft());
       }
-      // sending back: by the person who asked, or by an owner declining it.
-      // What was waiting is never lost: it goes back to being the draft.
-      function sendingBack() {
-        return resource.data.pendingRev > 0
-          && noRequest()
-          && publishUnchanged()
-          && (resource.data.pendingBy == me() || isOwner())
-          && waitingKept();
-      }
-      // A request to publish has content set aside for it (content/pending).
-      // The draft written in this same step must be that content, word for
-      // word. (A request to remove a page or put it back has no content.)
-      function waitingKept() {
-        let d = request.resource.data;
-        return resource.data.get('pendingAction', 'publish') != 'publish'
-          || get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/pending) == null
-          || (getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/draft).data.rev == d.rev
-              && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/draft).data.json
-                 == get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/pending).data.json);
+
+      // -- throwing away what was left from before: a stored draft, the
+      //    person's own request, or both. The website keeps what it has, and
+      //    the list of pages the name it shows.
+      function discarding() {
+        return publishUnchanged()
+          && request.resource.data.title == resource.data.title
+          && request.resource.data.hasDraft == false
+          && (requestUnchanged() ? hadDraft() : (resource.data.pendingBy == me() && noRequest()))
+          && logged(['discard']);
       }
 
       // the change is refused unless a matching line in the activity log is written with it
@@ -369,29 +413,22 @@ service cloud.firestore {
 
       allow read: if canEdit(site);
 
-      // a new document starts as a draft or as a request; never as published
+      // a document starts by being published
       allow create: if canEdit(site)
         && docId.matches('^(page|story|settings)[.][a-z0-9]+(-[a-z0-9]+)*$')
         && docId.size() <= 180
         && validMeta()
         && kindFits(request.resource.data.kind)
         && request.resource.data.rev == 1
-        && neverPublished()
-        && ((noRequest() && logged(['save'])) || (asking() && logged(['request'])));
+        && publishing();
 
       // a change must be exactly one step on from what is there now, so two
-      // people cannot silently overwrite each other, and it must be one of
-      // exactly four things
+      // people cannot silently overwrite each other
       allow update: if canEdit(site)
         && validMeta()
         && request.resource.data.kind == resource.data.kind
         && request.resource.data.rev == resource.data.rev + 1
-        && (
-          (publishUnchanged() && requestUnchanged() && logged(['save', 'discard']))
-          || (publishUnchanged() && asking() && logged(['request']))
-          || (sendingBack() && logged(['send-back']))
-          || (approving() && logged(['approve']))
-        );
+        && (publishing() || discarding());
 
       allow delete: if false;
 
@@ -408,56 +445,36 @@ service cloud.firestore {
         }
         allow read: if canEdit(site);
 
-        function metaBefore() {
-          return get(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data;
-        }
+        // a draft, or the words of a request, left from before: never written
+        // any more, and removed only when the record says that they are gone
+        allow delete: if canEdit(site)
+          && (which == 'draft' ? metaAfter().hasDraft == false : (which == 'pending' && metaAfter().pendingRev == 0));
 
-        // the working copy: written or removed only together with the
-        // document's record, so always with a new revision and a log line
-        allow create, update: if which == 'draft' && canEdit(site) && validContent()
-          && metaAfter().rev == request.resource.data.rev
-          && metaAfter().by == me()
-          && metaAfter().at == request.time
-          && metaAfter().hasDraft == true;
-        allow delete: if which == 'draft' && canEdit(site)
-          && metaAfter().at == request.time;
-
-        // what someone has asked to publish: written only as part of asking,
-        // in the asker's name, and removed only when the request is settled
-        allow create, update: if which == 'pending' && canEdit(site) && validContent()
-          && metaAfter().pendingRev == request.resource.data.rev
-          && metaAfter().pendingBy == me()
-          && metaAfter().at == request.time;
-        allow delete: if which == 'pending' && canEdit(site)
-          && (metaAfter().pendingRev == 0 || metaAfter().pendingAction != 'publish')
-          && metaAfter().at == request.time;
-
-        // what the website shows: written only as part of approving a request
-        // to publish (approving a removal or a put-back changes no content)
+        // what the website shows: written only as part of publishing (taking a
+        // page off the website, or putting it back, changes no content)
         allow create, update: if which == 'published' && canEdit(site) && validContent()
-          && metaBefore().pendingAction == 'publish'
+          && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/history/$(string(request.resource.data.rev))).data.action == 'publish'
           && metaAfter().publishedRev == request.resource.data.rev
           && metaAfter().publishedBy == me()
           && metaAfter().publishedAt == request.time;
       }
 
-      // Every published version, kept for good. An approval to publish is
-      // refused without one (see approving()), and one cannot be written at
-      // any other time.
+      // Every published version, kept for good. Publishing is refused without
+      // one (see publishing()), and one cannot be written at any other time.
       match /versions/{rev} {
         allow read: if canEdit(site);
-        allow create: if canEdit(site)
+        allow create: if verified()
           && rev.matches('^[0-9]{1,9}$')
           && request.resource.data.keys().hasOnly(['json', 'by', 'at'])
           && request.resource.data.json is string
           && request.resource.data.json.size() <= 800000
           && stamped()
-          // It is a copy of what the website now shows, written by this very
-          // approval: the same words, revision, person and moment. The
-          // published copy can only be written as part of approving a request
-          // to publish (see content/published above, which checks the record
-          // before and after), so that is the one lookup needed here; the
-          // number of lookups per commit is limited.
+          // It is a copy of what the website is given in this very step: the
+          // same words, revision, person and moment. The published copy can
+          // only be written as part of publishing, by someone who may edit this
+          // site (see content/published above, which checks both), so that is
+          // the one lookup needed here; the number of lookups per commit is
+          // limited.
           && request.resource.data.json == getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/published).data.json
           && string(getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/published).data.rev) == rev
           && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)/content/published).data.by == me()
@@ -465,9 +482,9 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // The record of who asked for and who approved each published change,
-      // kept for good. An approval is refused without its line (see
-      // approving()), and a line cannot be written at any other time.
+      // The record of who published each change, kept for good. Publishing is
+      // refused without its line (see publishing()), and a line cannot be
+      // written at any other time.
       match /history/{rev} {
         allow read: if canEdit(site);
         allow create: if canEdit(site)
@@ -478,10 +495,9 @@ service cloud.firestore {
           && request.resource.data.action in ['publish', 'remove', 'restore']
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 400
-          // "by" is whoever approves, now. "author" is whoever asked and
-          // "action" what they asked for: approving() checks both against the
-          // document as it stood before, where they can be read without
-          // another lookup.
+          // "by" and "author" are the same person now: whoever publishes. (In
+          // older lines "author" asked and "by" approved.)
+          && request.resource.data.author == me()
           && stamped()
           && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data.publishedRev == request.resource.data.rev
           && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(docId)).data.publishedAt == request.time;
@@ -492,7 +508,7 @@ service cloud.firestore {
     // ---- uploaded pictures (re-checked and re-encoded by the publish step)
     // `at` is the moment the picture was stored and can never change (no
     // update, no delete). The publish step compares it with the moment the
-    // page was approved, and refuses a picture that was not there to be seen.
+    // page was published, and refuses a picture that was added after it.
     match /sites/{site}/media/{hash} {
       allow read: if canEdit(site);
       allow create: if canEdit(site)
@@ -512,21 +528,49 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // ---- "something was published" counter that the publish step watches;
-    //      it only moves as part of an approval
+    // ---- "something was published" counter that the publish step watches. It
+    //      only moves as part of publishing, and publishing is refused unless
+    //      it moves (see publishing())
     match /sites/{site}/state/publish {
       function validState() {
-        return request.resource.data.keys().hasOnly(['seq', 'doc', 'by', 'at'])
+        return request.resource.data.keys().hasOnly(['seq', 'doc', 'by', 'at', 'recent'])
           && request.resource.data.seq is int
           && request.resource.data.doc is string
           && request.resource.data.doc.size() <= 180
           && stamped()
           && getAfter(/databases/$(database)/documents/sites/$(site)/docs/$(request.resource.data.doc)).data.publishedAt == request.time;
       }
+      // How often each person has published here within the hour: `since` is
+      // their first time, `count` how many times in all. An hour after the
+      // first it starts again. Everybody's own is kept truthful here, and
+      // nobody can touch anyone else's; publishing() holds it to the limit.
+      function counted(was) {
+        let now = request.resource.data.recent;
+        let mine = now[me()];
+        return now.diff(was).affectedKeys().hasOnly([me()])
+          && mine.keys().hasOnly(['since', 'count'])
+          && (me() in was && request.time < was[me()].since + duration.value(1, 'h')
+              ? (mine.since == was[me()].since && mine.count == was[me()].count + 1)
+              : (mine.since == request.time && mine.count == 1));
+      }
       allow read: if canEdit(site);
-      allow create: if canEdit(site) && validState() && request.resource.data.seq == 1;
-      allow update: if canEdit(site) && validState() && request.resource.data.seq == resource.data.seq + 1;
+      allow create: if canEdit(site) && validState() && counted({}) && request.resource.data.seq == 1;
+      allow update: if canEdit(site) && validState() && counted(resource.data.get('recent', {})) && request.resource.data.seq == resource.data.seq + 1;
       allow delete: if false;
+    }
+
+    // ---- what became of the last notice by email (cms/functions writes it;
+    //      it holds nobody's address). The editor tells every owner when a
+    //      notice has not gone out.
+    match /sites/{site}/state/notice {
+      allow read: if site in ['zh', 'hek'] && isOwner();
+    }
+
+    // ---- emails waiting to be sent: they hold everyone's address, so nobody
+    //      can read them, and nobody but the Cloud Function (which these rules
+    //      do not apply to) can write one
+    match /mail/{id} {
+      allow read, write: if false;
     }
   }
 }

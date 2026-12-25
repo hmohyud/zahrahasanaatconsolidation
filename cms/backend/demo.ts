@@ -4,10 +4,12 @@
  * It is only ever used by `npm run cms:dev` when no Firebase project is set;
  * a built editor without a Firebase project refuses to start instead.
  *
- * It follows the same rules as the real thing, so the approval steps can be
- * rehearsed: there are two pretend owners, and "Switch person" in the yellow
- * bar changes which one you are. To rehearse the two-step sign-in screens too,
- * open the editor with ?twostep=1 once; any six digits are accepted.
+ * It follows the same rules as the real thing: one person publishes, and a
+ * change to the list of people takes two owners, each with a recent sign-in.
+ * There are two pretend owners, and "Switch person" in the yellow bar changes
+ * which one you are. To rehearse the two-step sign-in screens too, open the editor
+ * with ?twostep=1 once; to rehearse publishing with a sign-in that has become
+ * too old, with ?oldsignin=1. Any six digits are accepted as a code.
  */
 import {
   Access,
@@ -19,13 +21,17 @@ import {
   DocRef,
   EditorRecord,
   HistoryEntry,
+  PROBLEMS,
+  PUBLISH_HOURS,
   PersonRequest,
+  Problem,
   SiteId,
   TwoStep,
   UPLOAD_PATH,
   deviceInfo,
   fingerprint,
   personChange,
+  storedChange,
   uploadPath,
 } from './types';
 
@@ -44,6 +50,7 @@ type Stored = {
 };
 type Db = {
   signedIn: boolean;
+  signedInAt?: number;
   who: number;
   twoStep?: { on: boolean; enrolled: boolean; verified: boolean };
   docs: Record<string, Stored>;
@@ -82,13 +89,16 @@ function save(db: Db) {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(db));
   } catch {
-    throw new Error('This browser has run out of room for the demo. Clear the demo data and try again.');
+    throw new Problem('This browser has no room left', 'Clear the data of the demo and try again.');
   }
 }
 
 const key = (site: SiteId, id: string) => `${site}/${id}`;
 const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 const me = (db: Db) => DEMO_PEOPLE[db.who] || DEMO_PEOPLE[0];
+const HOUR = 60 * 60_000;
+/** As the real database counts it: publishing, and changing the list of people, need a sign-in from within this long. */
+const signedInRecently = (db: Db) => Date.now() - (db.signedInAt || 0) < PUBLISH_HOURS * HOUR;
 
 function note(db: Db, entry: Omit<ActivityEntry, 'id' | 'by' | 'at' | 'device' | 'zone'>) {
   db.activity.push({ ...entry, id: `${Date.now()}-${db.activity.length}`, by: me(db).email, at: Date.now(), ...deviceInfo() });
@@ -110,11 +120,17 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
       save(db);
     }
   }
+  if (typeof window !== 'undefined' && /[?&]oldsignin=1/.test(window.location.search)) {
+    const db = load();
+    db.signedInAt = Date.now() - (PUBLISH_HOURS + 1) * HOUR;
+    save(db);
+  }
+  let confirming = false; // the code asked for next only confirms who is there; nobody is signing in
   const sixDigits = (code: string) => {
-    if (!/^[0-9]{6}$/.test(code.trim())) throw new Error('Enter the six-digit code from your authenticator app.');
+    if (!/^[0-9]{6}$/.test(code.trim())) throw new Problem('Enter the six digits from your app');
   };
 
-  function change(site: SiteId, doc: DocRef, expectRev: number, action: ActivityEntry['action'], apply: (s: Stored, rev: number, db: Db) => string | void): DocMeta {
+  function change(site: SiteId, doc: DocRef, expectRev: number, action: ActivityEntry['action'], apply: (s: Stored, rev: number, db: Db) => void): DocMeta {
     const db = load();
     const k = key(site, doc.id);
     const cur: Stored =
@@ -129,10 +145,10 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
     if (cur.meta.rev !== expectRev) throw new ConflictError();
     const rev = cur.meta.rev + 1;
     cur.meta = { ...cur.meta, title: doc.title, rev, by: me(db).email, at: Date.now() };
-    const detail = apply(cur, rev, db);
+    apply(cur, rev, db);
     cur.history = cur.history.slice(-10);
     db.docs[k] = cur;
-    note(db, { action, site, doc: doc.id, rev, title: doc.title, ...(detail ? { detail } : {}) });
+    note(db, { action, site, doc: doc.id, rev, title: doc.title });
     save(db);
     return copy(cur.meta);
   }
@@ -143,12 +159,19 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
     delete s.meta.pendingAt;
     delete s.meta.pendingAction;
   };
+  /** As in the real database: changing the list of people needs a sign-in as recent as publishing does. */
+  const forPeople = (): Db => {
+    const db = load();
+    if (!signedInRecently(db)) throw PROBLEMS.refused();
+    return db;
+  };
 
   return {
     mode: 'demo',
     switchPerson() {
       const db = load();
       db.who = (db.who + 1) % DEMO_PEOPLE.length;
+      db.signedInAt = Date.now();
       save(db);
       tell();
     },
@@ -158,10 +181,15 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
       cb(db.signedIn ? me(db) : null);
       return () => listeners.delete(cb);
     },
+    async signedInAt() {
+      return load().signedInAt || null;
+    },
     async signIn() {
       const db = load();
+      confirming = false;
       if (db.twoStep && db.twoStep.on && db.twoStep.enrolled) return 'code';
       db.signedIn = true;
+      db.signedInAt = Date.now();
       save(db);
       tell();
       return 'ok';
@@ -169,10 +197,23 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
     async finishSignIn(code) {
       sixDigits(code);
       const db = load();
+      db.signedInAt = Date.now();
+      if (confirming) {
+        // the same person, still here: nobody is told of a sign-in, so the page stays exactly as it is
+        confirming = false;
+        save(db);
+        return;
+      }
       db.signedIn = true;
       if (db.twoStep) db.twoStep.verified = true;
       save(db);
       tell();
+    },
+    async mustConfirm() {
+      return signedInRecently(load()) ? null : 'google';
+    },
+    async confirmSignIn() {
+      confirming = true;
     },
     async signOut() {
       const db = load();
@@ -209,63 +250,41 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
         .filter(([k]) => k.startsWith(`${site}/`))
         .map(([, s]) => copy(s.meta));
     },
-    async loadContent(site, id, which) {
+    async loadContent(site, id, which, since = 0) {
       const s = load().docs[key(site, id)];
-      return s ? copy(s[which]) : null;
+      // (taking a page off and putting it back moves the time on its record, but its words are as old as they were)
+      const last = s && s.history.filter((h) => h.action === 'publish').pop();
+      return s && !(which === 'published' && last && last.at < since) ? copy(s[which]) : null;
     },
-    async saveDraft(site, doc, data, expectRev) {
-      return change(site, doc, expectRev, 'save', (s) => {
-        s.draft = copy(data);
-        s.meta.hasDraft = true;
-      });
+    async draftBy(site, id) {
+      const s = load().docs[key(site, id)];
+      return s && s.draft ? { by: s.meta.by || '', at: s.meta.at || 0 } : null;
     },
     async discardDraft(site, doc, expectRev) {
-      return change(site, doc, expectRev, 'discard', (s) => {
+      const stored = load().docs[key(site, doc.id)];
+      return change(site, { ...doc, title: stored ? stored.meta.title : doc.title }, expectRev, 'discard', (s, _rev, db) => {
         s.draft = null;
         s.meta.hasDraft = false;
+        if (s.meta.pendingRev && s.meta.pendingBy === me(db).email) clearPending(s);
       });
     },
-    async request(site, doc, action, data, expectRev) {
-      return change(site, doc, expectRev, 'request', (s, rev, db) => {
-        // as in the real database: while a request waits, only the person who made it can put another in its place
-        if (s.meta.pendingRev && s.meta.pendingBy !== me(db).email) throw new Error('A change by someone else is already waiting for approval here. It has to be approved or sent back first.');
-        s.pending = action === 'publish' ? copy(data) : null;
-        if (action === 'publish') s.draft = null; // asking to remove or put back leaves any draft alone
-        s.meta = { ...s.meta, hasDraft: action === 'publish' ? false : s.meta.hasDraft, pendingRev: rev, pendingBy: me(db).email, pendingAt: Date.now(), pendingAction: action };
-        return action === 'publish' ? 'to publish' : action === 'remove' ? 'to remove it from the website' : 'to put it back on the website';
-      });
-    },
-    async approve(site, doc, expectRev) {
-      return change(site, doc, expectRev, 'approve', (s, rev, db) => {
+    // the real database refuses the same things: someone who may not edit this site (any more), a sign-in that is
+    // not recent, and taking off (or putting back) what is not a page, or is off (or on) already
+    async publish(site, doc, action, data, expectRev) {
+      return change(site, doc, expectRev, action, (s, rev, db) => {
         const who = me(db).email;
         const record = db.editors.find((e) => e.email === who);
-        if (!s.meta.pendingRev) throw new Error('There is nothing waiting for approval here.');
-        if (s.meta.pendingBy === who) throw new Error('A change cannot be approved by the person who asked for it.');
-        if (!record || record.role !== 'owner') throw new Error('Only an owner can approve changes.');
-        const action = s.meta.pendingAction || 'publish';
-        const author = s.meta.pendingBy || '';
-        // as in the real database: a request stops counting once the person who made it can no longer edit this site
-        const asker = db.editors.find((e) => e.email === author);
-        if (!asker || !asker.sites.includes(site)) throw new Error(`${author} asked for this but can no longer edit this site, so it cannot be approved. Send it back instead.`);
-        if (action === 'publish') s.published = copy(s.pending);
-        s.meta = { ...s.meta, deleted: action === 'remove', publishedRev: rev, publishedBy: who, publishedAt: Date.now() };
-        s.history.push({ rev, action, title: doc.title, by: who, author, at: Date.now(), data: copy(s.published) });
-        clearPending(s);
-        return `asked for by ${author}`;
-      });
-    },
-    async sendBack(site, doc, expectRev) {
-      return change(site, doc, expectRev, 'send-back', (s, _rev, db) => {
-        const who = me(db).email;
-        const record = db.editors.find((e) => e.email === who);
-        if (!s.meta.pendingRev) throw new Error('There is nothing waiting for approval here.');
-        if (s.meta.pendingBy !== who && !(record && record.role === 'owner')) throw new Error('Only an owner, or the person who asked, can do this.');
-        // what was waiting is never lost: it becomes the draft again
-        if (s.pending) {
-          s.draft = copy(s.pending);
-          s.meta.hasDraft = true;
+        const possible = action === 'publish' || ((s.meta.kind === 'page' || s.meta.kind === 'story') && s.meta.deleted === (action === 'restore'));
+        if (!db.signedIn || !record || !record.sites.includes(site) || !signedInRecently(db) || !possible) throw PROBLEMS.notPublished();
+        if (action === 'publish') {
+          s.published = copy(data);
+          s.draft = null;
+          s.meta.hasDraft = false;
         }
-        clearPending(s);
+        // only this person's own waiting change is cleared (its words only by publishing); someone else's stays theirs
+        if (s.meta.pendingRev && s.meta.pendingBy === who && (action === 'publish' || storedChange(s.meta, who) !== 'pending')) clearPending(s);
+        s.meta = { ...s.meta, deleted: action === 'remove', publishedRev: rev, publishedBy: who, publishedAt: Date.now() };
+        s.history.push({ rev, action, title: doc.title, by: who, author: who, at: Date.now(), data: copy(s.published) });
       });
     },
 
@@ -300,6 +319,9 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
     async activity(max) {
       return copy(load().activity).reverse().slice(0, max);
     },
+    async lastEmail() {
+      return null; // nobody is emailed about the demo
+    },
     async noteSignIn() {
       const db = load();
       note(db, { action: 'sign-in' });
@@ -316,25 +338,23 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
     // a change to their own access, and a request stops counting once the person
     // who made it is no longer an owner.
     async requestPerson(request) {
-      const db = load();
+      const db = forPeople();
       const email = request.email.trim().toLowerCase();
-      if (email === me(db).email) throw new Error('You cannot ask for a change to your own access. Another owner has to ask for it.');
+      if (email === me(db).email) throw PROBLEMS.ownAccess('change');
       db.requests = [...db.requests.filter((r) => r.email !== email), { ...request, email, by: me(db).email, at: Date.now() }];
       note(db, { action: 'person-requested', detail: `${request.action === 'add' ? 'add' : 'remove'} ${email}` });
       save(db);
     },
     async approvePerson(shown) {
-      const db = load();
+      const db = forPeople();
       const email = shown.email;
       const req = db.requests.find((r) => r.email === email);
-      if (!req) throw new Error('That request is no longer there.');
-      if (req.by === me(db).email) throw new Error('A change of access cannot be approved by the person who asked for it.');
-      if (email === me(db).email) throw new Error('A change to your own access has to be approved by another owner.');
-      if (req.action !== shown.action || req.role !== shown.role || JSON.stringify(req.sites) !== JSON.stringify(shown.sites) || req.name !== shown.name) {
-        throw new Error('The request has changed or gone since you opened this list. Close it and look again.');
-      }
+      if (!req) throw PROBLEMS.requestChanged();
+      if (req.by === me(db).email) throw PROBLEMS.ownRequest();
+      if (email === me(db).email) throw PROBLEMS.ownAccess('approve');
+      if (req.action !== shown.action || req.role !== shown.role || JSON.stringify(req.sites) !== JSON.stringify(shown.sites) || req.name !== shown.name) throw PROBLEMS.requestChanged();
       const asker = db.editors.find((e) => e.email === req.by);
-      if (!asker || asker.role !== 'owner') throw new Error(`${req.by} asked for this but is no longer an owner, so it cannot be approved. Decline it, and ask again if it is still wanted.`);
+      if (!asker || asker.role !== 'owner') throw PROBLEMS.askedByFormerOwner(req.by);
       db.editors = db.editors.filter((e) => e.email !== email);
       if (req.action === 'add') db.editors.push({ email, name: req.name, role: req.role, sites: req.sites });
       db.requests = db.requests.filter((r) => r.email !== email);
@@ -343,8 +363,8 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
       save(db);
     },
     async declinePerson(email) {
-      const db = load();
-      if (email === me(db).email) throw new Error('A request about your own access can only be declined by another owner.');
+      const db = forPeople();
+      if (email === me(db).email) throw PROBLEMS.ownAccess('decline');
       db.requests = db.requests.filter((r) => r.email !== email);
       note(db, { action: 'person-declined', detail: email });
       save(db);

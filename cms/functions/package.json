@@ -1,6 +1,6 @@
 {
   "name": "site-editor-publish-trigger",
-  "description": "Starts the site's publish workflow on GitHub when an edit is approved in the site editor.",
+  "description": "When something is published in the site editor: starts the site's publish workflow on GitHub, and writes the email that tells everyone.",
   "private": true,
   "type": "module",
   "main": "index.js",

@@ -7,20 +7,81 @@ import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
 import PageMeta from './PageMeta';
 import Arrow from './Arrow';
+import Related from './Related';
 import RichBody from './RichBody';
-import { areas } from './areas';
 import StoryCard from './StoryCard';
-import { areaOf } from '../lib/area';
-import { ornamentFor } from '../lib/ornament';
+import { drawsGold } from '../lib/looks.mjs';
+import { endingFor, ornamentFor, turnOf } from '../lib/ornament';
+import { relatedOf } from '../lib/related';
 import { storiesOf, StoryMeta } from '../lib/stories';
 import { summary } from '../lib/summary';
-import { asset, link } from '../lib/url';
+import { link } from '../lib/url';
 import type { Tile } from '../lib/content';
+
+/** The top of a page or a story */
+export function Header({ kind, doc, site }: { kind: 'page' | 'story'; doc: any; site: SiteSettings }) {
+  const look = doc.look || {};
+  return (
+    <PageHero
+      eyebrow={doc.eyebrow}
+      title={doc.title}
+      subtitle={kind === 'story' ? doc.date : doc.subtitle}
+      heroImage={doc.heroImage}
+      heroPicture={doc.heroPicture}
+      heroFocus={doc.heroFocus}
+      heroFocusPhone={doc.heroFocusPhone}
+      // unless chosen, programme pages show their banner photo; stories, and old
+      // 1024px WordPress derivatives (name-1024x683.jpg), keep the dark wash
+      photo={look.photo || (kind === 'page' && !/-\d+x\d+\.(jpe?g|png)$/i.test(doc.heroImage || '') ? 'clear' : 'dark')}
+      ornament={drawsGold(site.look) || look.header === 'joined' ? ornamentFor(kind, doc) : 'plain'}
+    />
+  );
+}
+
+/** The text of a page or a story, in its bands */
+export function Article({ kind, doc, site }: { kind: 'page' | 'story'; doc: any; site: SiteSettings }) {
+  const ending = kind === 'story' && drawsGold(site.look) ? endingFor(doc) : 'none';
+  return (
+    <article className={`page-content page-content--${kind} ${kind === 'page' ? 'reveal ' : ''}rule-${(turnOf(doc.title) % 3) + 1}${ending === 'none' ? '' : ` ending ending--${ending}`}`}>
+      {kind === 'story' && (
+        <div className="story-bar">
+          <p className="story-back">
+            <a href={link('stories.html')}>
+              <Arrow back /> {site.labels?.backToStories}
+            </a>
+          </p>
+          {doc.tags?.length > 0 && (
+            <div className="story-tags">
+              {doc.tags.map((t: string) => (
+                <a className="story-tag" href={link(storiesOf(t))} key={t}>
+                  {t}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <RichBody content={doc.body} kind={kind} doc={doc} site={site} />
+    </article>
+  );
+}
+
+/** The links that close a page. `file`: the name of its file, without which nothing is taken from the menu */
+export function PageLinks({ doc, file, site, tiles }: { doc: any; file?: string; site: SiteSettings; tiles: Record<string, Tile> }) {
+  return (
+    <>
+      {relatedOf({ doc, file, site }).map((group, i) => (
+        <Related {...group} tiles={tiles} drawn={drawsGold(site.look)} key={i} />
+      ))}
+    </>
+  );
+}
 
 export default function ContentView({
   kind,
   doc,
   site,
+  file = doc._sys?.filename,
   body,
   more,
   tiles = {},
@@ -28,7 +89,9 @@ export default function ContentView({
   kind: 'page' | 'story';
   doc: any;
   site: SiteSettings;
-  /** Only the site editor passes this: the text being edited, shown in place of the finished text. */
+  /** The name of its file, where the document does not say it */
+  file?: string;
+  /** Only the site editor passes this: the article being edited, in place of the finished one */
   body?: React.ReactNode;
   /** Other stories to go on to, under a story */
   more?: StoryMeta[];
@@ -36,8 +99,6 @@ export default function ContentView({
   tiles?: Record<string, Tile>;
 }) {
   const labels = site.labels || {};
-  const area = areaOf(kind, doc);
-  const { above, below } = areas[area];
 
   return (
     <>
@@ -45,81 +106,15 @@ export default function ContentView({
         site={site}
         title={doc.title}
         description={summary(doc.subtitle, doc.body)}
-        file={doc._sys?.filename ? `${doc._sys.filename}.html` : undefined}
+        file={file && `${file}.html`}
         picture={!!doc.heroImage}
         article={kind === 'story'}
       />
       <Layout site={site}>
-        <PageHero
-          eyebrow={doc.eyebrow}
-          title={doc.title}
-          subtitle={kind === 'story' ? doc.date : doc.subtitle}
-          heroImage={doc.heroImage}
-          heroPicture={doc.heroPicture}
-          heroFocus={kind === 'page' ? doc.heroFocus : null}
-          // programme pages show their banner photo; stories, and old 1024px
-          // WordPress derivatives (name-1024x683.jpg), keep the dark wash
-          vivid={kind === 'page' && !/-\d+x\d+\.(jpe?g|png)$/i.test(doc.heroImage || '')}
-          ornament={ornamentFor(kind, doc)}
-        />
-        <div className={`page-main page--${area}`}>
-          {above?.({ doc, site })}
-          {body !== undefined ? (
-            <div className="container">
-              <article className="page-content">{body}</article>
-            </div>
-          ) : (
-            <article className="page-content reveal">
-              {kind === 'story' && (
-                <div className="story-bar">
-                  <p className="story-back">
-                    <a href={link('stories.html')}>
-                      <Arrow back /> {labels.backToStories}
-                    </a>
-                  </p>
-                  {doc.tags?.length > 0 && (
-                    <div className="story-tags">
-                      {doc.tags.map((t: string) => (
-                        <a className="story-tag" href={link(storiesOf(t))} key={t}>
-                          {t}
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-              <RichBody content={doc.body} area={area} kind={kind} doc={doc} />
-            </article>
-          )}
-          {below?.({ doc, site })}
-          {kind === 'page' &&
-            doc.related?.map(
-              (section: any, si: number) =>
-                section?.links?.length > 0 && (
-                  <div className="related" key={si}>
-                    <h2 className="related-title">{section.title || labels.relatedDefault}</h2>
-                    <div className="related-links">
-                      {section.links.map((r: any, i: number) => (
-                        <a href={link(r.href)} key={i}>
-                          {tiles[r.href] && (
-                            <span className={`tile tile--${tiles[r.href].photo ? 'photo' : tiles[r.href].ornament}`}>
-                              {tiles[r.href].photo && (
-                                <img
-                                  src={asset(tiles[r.href].photo!.src)}
-                                  style={{ objectPosition: tiles[r.href].photo!.focus || undefined }}
-                                  alt=""
-                                  loading="lazy"
-                                />
-                              )}
-                            </span>
-                          )}
-                          {r.label}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                ),
-            )}
+        <Header kind={kind} doc={doc} site={site} />
+        <div className="page-main">
+          {body ?? <Article kind={kind} doc={doc} site={site} />}
+          {kind === 'page' && <PageLinks doc={doc} file={file} site={site} tiles={tiles} />}
         </div>
         {more && more.length > 0 && (
           <section className="section section-alt more-stories">
@@ -127,7 +122,7 @@ export default function ContentView({
               <div className="section-header">
                 <h2 className="section-title">{labels.relatedDefault}</h2>
               </div>
-              <div className="story-grid story-grid--index">
+              <div className="story-grid">
                 {more.map((s) => (
                   <StoryCard story={s} key={s.slug} />
                 ))}

@@ -1,6 +1,6 @@
 /**
  * Turns a document into plain lines a person can read, and compares two sets
- * of lines. This is what "What changed" in the editor's History shows: the
+ * of lines. This is what "What changed" among the editor's "Earlier versions" shows: the
  * words, links and pictures that were added or taken away between versions.
  */
 import { BLOCKS, KINDS } from './schema.mjs';
@@ -147,7 +147,7 @@ function hekLines(data, page, out) {
     return;
   }
   // changes are only ever applied to the copy of the page they were made on
-  if (data.base !== page.base) out.push('Not made on the page as it is now. The website leaves all of these changes out until they are checked on this page and approved again.');
+  if (data.base !== page.base) out.push('Not made on the page as it is now. The website leaves all of these changes out until they are checked on this page and published again.');
   const names = hekNames(page);
   for (const p of page.pieces) {
     if (!p || !own(sets, p.kind) || !names.has(`${p.kind} ${p.key}`) || !own(sets[p.kind], p.key)) continue;

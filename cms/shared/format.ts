@@ -3,21 +3,21 @@
  * it reads back as the same thing.
  *
  * The check after writing matters: the site does not build from the document
- * that was approved, it builds from the file, read back by lib/content.ts. If
+ * someone published, it builds from the file, read back by lib/content.ts. If
  * some text could change meaning on the way (MDX gives a few characters
- * special meanings), the file is refused rather than published as something
- * nobody approved.
+ * special meanings), the file is refused rather than put on the website as
+ * something nobody wrote.
  *
  * Two things use this file: the publish step (through cms/pipeline/format.ts)
- * and the editor, which runs the very same check in the browser before a
- * request is sent, so the person who wrote the page hears about a problem
+ * and the editor, which runs the very same check in the browser before
+ * anything is published, so the person who wrote the page hears about a problem
  * while they can still fix it. Everything here must therefore work in a
  * browser: nothing from Node may be loaded.
  */
 import * as tmdx from '@tinacms/mdx';
 import frontStringify from 'gray-matter/lib/stringify.js';
 import frontParse from 'gray-matter/lib/parse.js';
-import { bodyField } from '../../tina/templates';
+import { bodyField } from '../../lib/blocks.mjs';
 import { editorToStored, storedToEditor } from './convert.mjs';
 import { KINDS } from './schema.mjs';
 import { validateDoc } from './validate.mjs';
@@ -175,7 +175,7 @@ const flat = (list: string[]) =>
 
 /**
  * Problems found when the written file is read back: empty when the file says
- * exactly what the approved document says.
+ * exactly what the published document says.
  */
 export function readBackProblems(kind: string, data: any, text: string): string[] {
   let back: any;
@@ -202,11 +202,6 @@ export function readBackProblems(kind: string, data: any, text: string): string[
 const canon = (value: any) =>
   JSON.stringify(value, (key, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 
-// The one way known for text typed in the editor to fail the two checks below: a web or email address
-// typed as plain text is turned into a link when the file is read, and that goes wrong if it touches
-// other text. So the message says what to do about it.
-const ADDRESS_HINT = ' (if an email or web address typed as plain text runs straight into other words or formatting, put a space either side of it or make it a link)';
-
 /**
  * Whether a page, as it reads back from its file, will stay as it is from now on.
  *
@@ -218,7 +213,9 @@ const ADDRESS_HINT = ' (if an email or web address typed as plain text runs stra
  * every page. So the same two things are asked here, of this one page, before
  * its file is written: it alone is refused, and the person sending it is told.
  * Anything stored by the editor passes (cms/shared/convert.mjs stores only
- * what does); this catches content put into the database some other way.
+ * what does), except a web or email address typed as plain text that touches
+ * other text: it is turned into a link when the file is read. Otherwise this
+ * catches content put into the database some other way.
  */
 function unsettled(kind: string, back: any, rounds = 3): string[] {
   let again: any;
@@ -227,7 +224,7 @@ function unsettled(kind: string, back: any, rounds = 3): string[] {
   } catch (e: any) {
     return [`the editor could not open the page as published (${String(e && e.message ? e.message : e).slice(0, 120)})`];
   }
-  if (canon(again) !== canon(back.body)) return [`the page would be stored differently if it were opened in the editor and saved again${ADDRESS_HINT}`];
+  if (canon(again) !== canon(back.body)) return ['the page would change when it is next opened in the editor'];
   let twice: any;
   try {
     twice = readBack(kind, render(kind, back));
@@ -239,7 +236,7 @@ function unsettled(kind: string, back: any, rounds = 3): string[] {
   // plain text, for one). That is no change to the page, but then the second reading is what the check
   // of the whole site will see next, so it has to be settled itself.
   if (rounds > 1 && canon(joined(twice)) === canon(joined(back))) return unsettled(kind, twice, rounds - 1);
-  return [`the page would not read back from its file the same way twice${ADDRESS_HINT}`];
+  return ['the page would not read back the same twice'];
 }
 
 /** A copy in which neighbouring pieces of text with the same formatting are one piece. */

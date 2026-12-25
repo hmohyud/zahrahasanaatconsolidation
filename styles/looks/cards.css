@@ -1,0 +1,410 @@
+/* ========================================================================
+   LOOKS: CARDS AND SHORT TOPICS (lib/looks.mjs: CARDS and TOPICS)
+
+     .highlight-card--points .highlight-card--words   unless chosen: with a list, without one
+     .highlight-card--<value> the look someone chose: points figures steps plaque quote woven open (gather.css)
+     .topics--<value>         columns (unless chosen) cards steps timeline list fold
+
+   Both are laid out by the width they have themselves (@container), so they also fit beside a drawing.
+   ======================================================================== */
+.highlight-card, .topics {
+  --gold-ink: var(--color-accent-deep);  /* gold for words and numerals */
+  --hair: rgba(var(--gold-deep), 0.55);      /* a gold hairline */
+  --thread: var(--orn-thread-beads) center 1.55rem / 3rem 1rem no-repeat, var(--orn-thread) 0 0 / 100% 2.2rem no-repeat;
+}
+.on-dark :is(.highlight-card, .topics) { --gold-ink: var(--color-accent-pale); --hair: rgba(var(--gold), 0.5); }
+
+/* ---------- the card ---------- */
+.cards { display: grid; gap: 1.25rem; }
+.page-content .cards > * { margin: 0; }
+.highlight-card {
+  container: card / inline-size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 1.5rem 0;
+  padding: clamp(1.75rem, 4.4%, 3.5rem);
+  border: 1px solid var(--color-border);
+  background: var(--color-light-gray);
+}
+.part--sand .highlight-card { background: var(--color-background); }
+.on-dark .highlight-card { border-color: rgba(var(--gold), 0.3); background: rgba(255, 255, 255, 0.045); }
+.highlight-card :is(h2, h3, h4) { margin: 0 0 0.75rem; font-size: 1.5rem; line-height: 1.14; color: var(--color-secondary); text-wrap: balance; }
+.highlight-head { margin-bottom: 1rem; }
+.highlight-head > hr { display: none; }
+.highlight-rest { margin-top: 1.5rem; }
+:is(.highlight-head, .highlight-rest) > p { max-width: 44rem; text-wrap: pretty; }
+.highlight-body > div > :last-child, .highlight-head > :is(:last-child, :has(+ hr:last-child)) { margin-bottom: 0; }
+@media (min-width: 960px) {
+  .cards--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* a list: one column, then two, then an even grid with the title in it */
+.highlight-grid > :is(ul, ol) { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.highlight-grid li { position: relative; margin: 0; counter-increment: step; }
+@container card (min-width: 40rem) {
+  .highlight-card .highlight-head :is(h2, h3, h4) { font-size: 1.9rem; }
+  .highlight-head { margin-bottom: 1.5rem; }
+  .highlight-grid > :is(ul, ol) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 2.25rem; }
+}
+@container card (min-width: 60rem) {
+  .highlight-card .highlight-head :is(h2, h3, h4) { font-size: 2.15rem; }
+  .highlight-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 1.75rem 2.25rem; }
+  .highlight-grid > .highlight-head { grid-area: 1 / 1; margin: 0; }
+  .highlight-grid > :is(ul, ol) { grid-column: 1 / -1; grid-row: 1 / span var(--rows); grid-template: subgrid / subgrid; }
+  .highlight-card--points li:first-child { grid-column: span var(--first); }
+  .title-cell > :is(ul, ol)::before { content: ''; }   /* keeps the title's cell free */
+  .title-side > .highlight-head { grid-row: 1 / span var(--rows); }
+  .title-side > :is(ul, ol) { grid-column: 2 / -1; }
+  .title-above > .highlight-head { grid-column: 1 / -1; }
+  .title-above > :is(ul, ol) { grid-row: 2 / span var(--rows); }
+}
+
+/* gold that comes in from one side of a card and is gone before the words: a drawing (scripts/ornaments/cards.mjs) as a
+   mask over the gold of the ground. --piece is the drawing, --spot where it lies and how large, --fade how it goes out.
+   On a narrow card it lies along the foot, and --room keeps the words above it. --drawn is 0 where there is no drawing:
+   with high contrast, in a section that has a drawing of its own, and on a site with less gold (styles/schemes.css).
+   A drawing that does not arrive leaves nothing of the gold: the browser skips its layer, and the empty one stays */
+.highlight-card:is(.highlight-card--figures, .highlight-card--plaque, .highlight-card--quote)::after {
+  --mask: var(--fade, linear-gradient(#000 0 0)), var(--piece) var(--spot) no-repeat, linear-gradient(transparent 0 0);
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--gold-line);
+  -webkit-mask: var(--mask);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--mask);
+  mask-composite: intersect, add;
+  pointer-events: none;
+}
+.highlight-card, .topics { --drawn: 1; }
+:is(.part.art, .gold--quiet, .gold--none) :is(.highlight-card, .topics) { --drawn: 0; }
+:is(.part.art, .gold--quiet, .gold--none) .highlight-card::after,
+:is(.part.art, .gold--quiet, .gold--none) .topics--cards .topic::before { display: none; }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .highlight-card, .topics { --drawn: 0; }
+  .highlight-card::after, .highlight-card--steps li::after, .topics--steps .topic::after, .topics--cards .topic::before { display: none; }
+}
+
+/* ---------- points: a hairline over each ---------- */
+.highlight-card--points li { padding-left: 1.5rem; line-height: 1.65; text-wrap: pretty; }
+.highlight-card--points li + li { margin-top: 0.65rem; }
+.highlight-card--points ul > li::before { content: ''; position: absolute; left: 0.2rem; top: 0.58em; width: 6px; height: 6px; background: var(--gold-ink); transform: rotate(45deg); }
+.highlight-card--points ol > li::before { content: counter(step, lined); position: absolute; left: 0; font: 600 1.3em / 1.25 var(--font-display); font-variant-numeric: lining-nums; color: var(--gold-ink); }
+@container card (min-width: 40rem) {
+  .highlight-card--points li { padding: 0.85rem 0 0; border-top: 1px solid var(--hair); font: 500 1.35rem / 1.34 var(--font-display); }
+  .highlight-card--points li + li { margin-top: 0; }
+  .highlight-card--points ul > li::before { content: none; }
+  .highlight-card--points ol > li::before { position: static; display: block; margin-bottom: 0.3rem; font-size: 2.1rem; line-height: 1; }
+}
+@container card (min-width: 40rem) and (max-width: 59.99rem) {
+  .highlight-card--points li:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+}
+@container card (min-width: 60rem) {
+  .highlight-card--points .highlight-head { padding-top: 0.55rem; }
+}
+
+/* ---------- words only ---------- */
+.highlight-card--words .highlight-words { font: 500 1.3rem / 1.5 var(--font-display); color: var(--color-secondary); }
+@container card (min-width: 40rem) { .highlight-card--words .highlight-words { font-size: 1.6rem; line-height: 1.42; text-wrap: pretty; } }
+@container card (min-width: 60rem) {
+  /* on the right of their title */
+  .highlight-card--words > :has(> .highlight-head + .highlight-words) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 2.25rem; align-items: first baseline; }
+  .highlight-card--words .highlight-head { margin: 0; }
+  .highlight-card--words .highlight-words { font-size: 1.8rem; line-height: 1.36; }
+}
+
+/* ---------- figures: the number in each point set large; a drawing comes in from the right along the foot ---------- */
+.highlight-card--figures { --room: calc(var(--drawn) * 11.5rem); }
+.highlight-card--figures::after { --high: 15rem; --piece: url('../art/card-filigree.svg'); --spot: right bottom / auto var(--high); --fade: linear-gradient(270deg, #000 60%, transparent); }
+/* the next one on a page takes the other drawing */
+:is(.part:has(.highlight-card--figures) ~ .part, .cards:has(.highlight-card--figures) ~ .cards) .highlight-card--figures::after, .highlight-card--figures ~ .highlight-card--figures::after {
+  --piece: url('../art/card-marbling.svg');
+  --spot: right bottom / auto calc(var(--high) * 0.74);
+  --fade: radial-gradient(calc(var(--high) * 1.75) calc(var(--high) * 0.78) at right bottom, #000 40%, transparent);
+}
+/* the longest number fills its column, but none is larger than --most */
+.highlight-card--figures .highlight-grid { --most: 4.5rem; --column: 100cqi; --size: min(var(--most), calc(var(--column) / (var(--longest) * 0.46))); }
+.highlight-card--figures .highlight-body { padding-bottom: var(--room); }
+.highlight-card--figures li { display: grid; }
+.highlight-card--figures li + li { margin-top: 1.75rem; }
+.figure-number { font: 500 var(--size) / 0.92 var(--font-display); font-variant-numeric: lining-nums; white-space: nowrap; color: var(--color-secondary); }
+.figure-before, .figure-after { font-size: 0.98em; line-height: 1.5; text-wrap: pretty; }
+.figure-after { margin-top: 0.4rem; }
+.figure-words { font: 500 1.65rem / 1.24 var(--font-display); color: var(--color-secondary); text-wrap: pretty; }
+@container card (min-width: 40rem) {
+  /* three rows to a point, so that the numbers of a row share a line */
+  .highlight-card--figures::after { --high: 20rem; }
+  .highlight-card--figures .highlight-grid { --column: calc(50cqi - 1.2rem); --most: 5.5rem; }
+  .highlight-card--figures .highlight-body { padding-bottom: calc(var(--drawn) * 5rem); }
+  :is(.gold--quiet, .gold--none) .highlight-card--figures:not(:has(.highlight-rest)) .highlight-body { margin-bottom: -2rem; }   /* the room under the last row is the drawing's, too */
+  .highlight-card--figures .highlight-rest { max-width: 55%; margin-top: 0; }
+  .highlight-card--figures :is(ul, ol) { grid-auto-rows: auto calc(var(--size) * 0.92) auto; }
+  .highlight-card--figures :is(.highlight-grid, ul, ol) { row-gap: 0; }
+  .highlight-card--figures li, .highlight-card--figures .title-cell > :is(ul, ol)::before { grid-row: span 3; }
+  .highlight-card--figures li { grid-template-rows: subgrid; padding-bottom: 2rem; }
+  .highlight-card--figures li + li { margin-top: 0; }
+  .figure-before { align-self: end; }
+  .figure-number { grid-row: 2; }
+  .figure-after { grid-row: 3; }
+  .figure-words { grid-row: 2 / 4; }
+}
+@container card (min-width: 40rem) and (max-width: 59.99rem) {
+  /* an even number: the first has a row of its own, its words beside its number, and the last leaves its place to the drawing */
+  .highlight-card--figures li:first-child:nth-last-child(even) { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.25rem; }
+  .highlight-card--figures li:first-child:nth-last-child(even) > :is(.figure-before, .figure-words) { grid-column: 1 / -1; }
+  .highlight-card--figures li:first-child:nth-last-child(even) > .figure-after { grid-area: 2 / 2 / 4; align-self: end; margin: 0 0 0.35rem; font: 500 1.65rem / 1.24 var(--font-display); color: var(--color-secondary); }
+}
+@container card (min-width: 60rem) {
+  .highlight-card--figures .highlight-grid { --column: calc(100cqi / var(--cols) - 2.25rem); --most: 6.5rem; grid-template-rows: repeat(var(--rows), auto calc(var(--size) * 0.92) auto); }
+  .highlight-card--figures .title-above { grid-template-rows: auto repeat(var(--rows), auto calc(var(--size) * 0.92) auto); }
+  .highlight-card--figures .highlight-body { padding-bottom: 0; }
+  .highlight-card--figures .title-above > .highlight-head { margin-bottom: 1.25rem; }
+  .highlight-card--figures .highlight-grid > :is(ul, ol) { grid-row-end: span calc(var(--rows) * 3); }
+  .highlight-card--figures .highlight-grid > :is(ul, ol)::after { content: ''; grid-area: calc(var(--rows) * 3) / -2; min-height: calc(var(--drawn) * 4rem); }   /* room for the drawing */
+}
+
+/* ---------- plaque: words on a brass plate, and a star engraved in it that comes in from the right ---------- */
+.highlight-card--plaque, :is(.part--sand, .on-dark) .highlight-card--plaque {
+  /* dark words, also in a dark section, and the gold of the drawing as deep as an engraving */
+  --color-foreground: var(--color-dark);
+  --color-muted: var(--color-dark);
+  --color-secondary: var(--ground-4);
+  --color-primary: var(--ground-3);
+  --color-primary-dark: var(--ground-4);
+  --gold-line: linear-gradient(rgba(var(--wash), 0.25) 0 0), linear-gradient(rgb(var(--gold-deep)) 0 0);
+  --piece: url('../art/card-star.svg');
+  --spot: left 50% bottom -21rem / 40rem;
+  --fade: linear-gradient(transparent calc(100% - 17rem), #000 calc(100% - 9rem));
+  --room: calc(var(--drawn) * 11rem);
+  padding-block: clamp(2.5rem, 7%, 5.5rem);
+  border-color: rgba(var(--gold-deep), 0.55);
+  background: linear-gradient(100deg, rgba(var(--gold), 0.3), rgba(var(--gold), 0.13) 24%, rgba(var(--gold), 0.36) 50%, rgba(var(--gold), 0.18) 72%, rgba(var(--gold), 0.48)), var(--color-background);
+  color: var(--color-foreground);
+  text-align: center;
+}
+.page-content .highlight-card--plaque :is(h2, h3, h4) { color: var(--color-secondary); }
+.highlight-card--plaque .highlight-body { padding-bottom: var(--room); }
+.highlight-card--plaque .highlight-words { max-width: 46rem; margin-inline: auto; font: 500 1.55rem / 1.34 var(--font-display); font-variant-numeric: lining-nums; color: var(--color-secondary); text-wrap: balance; }
+.highlight-card--plaque :is(ul, ol) { margin: 0 0 1.25rem; padding: 0; list-style: none; font-size: 1.35rem; }
+.highlight-card--plaque li { margin: 0; }
+.highlight-card--plaque li + li::before { content: ''; display: block; width: 5px; height: 5px; margin: 0.7rem auto 0.55rem; background: var(--gold-line); transform: rotate(45deg); }
+@container card (min-width: 40rem) { .highlight-card--plaque .highlight-words { font-size: 2.1rem; } .highlight-card--plaque :is(ul, ol) { font-size: 1.5rem; } }
+@container card (min-width: 60rem) {
+  .highlight-card--plaque::after { --spot: right -20rem top 50% / 44rem; --fade: linear-gradient(270deg, #000 13rem, rgba(0, 0, 0, 0.3) 18rem, transparent 23rem); }
+  .highlight-card--plaque .highlight-body { padding-bottom: 0; }
+}
+
+/* ---------- quote: large words, with a drawing on their left that ends where they begin ---------- */
+.highlight-card--quote {
+  --piece: url('../art/card-palmette-low.svg');
+  --spot: left bottom / min(21rem, 96%) auto;
+  --wide-piece: url('../art/card-palmette.svg');
+  --middle-spot: left bottom / auto min(100%, 17rem);
+  --wide-spot: left bottom / auto min(100%, 23rem);
+  --room: calc(var(--drawn) * 9rem);
+}
+/* the next one on a page takes the other drawing */
+:is(.part:has(.highlight-card--quote) ~ .part, .cards:has(.highlight-card--quote) ~ .cards) .highlight-card--quote, .highlight-card--quote ~ .highlight-card--quote {
+  --piece: url('../art/card-flap.svg');
+  --spot: left 0 bottom -3rem / 17rem auto;
+  --wide-piece: url('../art/card-flap.svg');
+  --middle-spot: left center / 22rem auto;
+  --wide-spot: left center / 26.25rem auto;
+  --room: calc(var(--drawn) * 11.5rem);
+}
+/* two woven ribbons, for one place (scripts/ornaments/gather/ribbons.mjs) */
+.page-content .part .highlight-card--woven {
+  --piece: url('../art/gather-ribbons.svg');
+  --spot: left bottom / min(21.25rem, 100%) auto;
+  --wide-piece: url('../art/gather-ribbons-tall.svg');
+  --middle-spot: left bottom / auto min(100%, 17rem);
+  --wide-spot: left bottom / auto min(100%, 23rem);
+  --room: calc(var(--drawn) * 10.5rem);
+}
+.highlight-card--quote .highlight-body { padding-bottom: var(--room); }
+.highlight-card--quote .highlight-words { font: 500 1.6rem / 1.34 var(--font-display); color: var(--color-secondary); text-wrap: pretty; }
+.highlight-card--quote ul { margin-left: 0; padding: 0; list-style: none; }
+.highlight-card--quote li + li { margin-top: 0.75rem; }
+.highlight-source { margin-top: 1.25rem; color: var(--color-muted); }
+@container card (min-width: 40rem) {
+  .highlight-card--quote ol { margin-left: 0; padding-left: 0; }   /* the numerals hang in the margin */
+  .highlight-card--quote::after { --piece: var(--wide-piece); --spot: var(--middle-spot); --fade: linear-gradient(90deg, #000 6rem, transparent 38%); }
+  .highlight-card--quote .highlight-body { margin-left: calc(var(--drawn) * 38%); padding-bottom: 0; }
+  .highlight-card--quote .highlight-words { font-size: 1.9rem; }
+}
+@container card (min-width: 60rem) {
+  .highlight-card--quote::after { --spot: var(--wide-spot); --fade: linear-gradient(90deg, #000 9rem, transparent 27rem); }
+  .highlight-card--quote .highlight-body { max-width: 50rem; margin-left: calc(var(--drawn) * max(29%, 23.5rem)); }
+  .highlight-card--quote .highlight-words { padding-block: 0.75rem; font-size: clamp(1.9rem, 3.34cqi, 2.35rem); line-height: 1.28; }
+}
+
+/* ---------- short topics ----------
+   Below each other on a phone. With more room they stand in rows, and every row is full: a topic takes --narrow,
+   --middle or --wide twelfths of the width (components/blocks/cards.tsx) */
+/* --topic: a topic's heading, as large beside its words as beside a photo or over a wide one (photos.css), and always
+   smaller than the section's. On a phone all headings of its rank are alike */
+:root { --topic: 1.6rem; }
+@media (min-width: 960px) { :root { --topic: clamp(1.6rem, 1.2rem + 0.8vw, 1.95rem); } }
+.topics { container: topics / inline-size; counter-reset: step; }
+.topic { position: relative; padding: 1.15rem 0 1.75rem; counter-increment: step; }
+.topic:last-child { padding-bottom: 0; }
+.topic::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, var(--hair), transparent); }
+.topic :is(h3, h4) { margin: 0 0 0.6rem; line-height: 1.2; text-wrap: balance; }
+@media (max-width: 639px) { .topic :is(h3, h4) > a { display: inline-block; padding-block: 0.6rem; margin-block: -0.6rem; } }   /* room for a finger */
+.topic-words { text-wrap: pretty; }
+.topic-words > :last-child { margin-bottom: 0; }
+/* the photo that a topic can begin with: all of them alike, and no line over them. What does not fit is cut from its foot:
+   heads and domes stand at the top */
+.topic-photo { margin-bottom: 1.1rem; }
+.topic-photo > p { margin: 0; }
+.page-content .topic > .topic-photo > p img { width: 100%; margin: 0; aspect-ratio: 3 / 2; object-fit: cover; object-position: 50% 0; }
+.topics--columns .topic:has(> .topic-photo) { padding-top: 0; }
+.topics--columns .topic:has(> .topic-photo)::before { content: none; }
+@container topics (min-width: 40rem) {
+  .topic-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3rem 2.75rem; }
+  .topic { --span: var(--narrow); grid-column: span var(--span); padding-bottom: 0; }
+  .topic :is(h3, h4) { font-size: 1.6rem; }
+  .topic-words { font-size: 0.94em; line-height: 1.75; }
+  :is(.topics--list, .topics--timeline) .topic { grid-column: 1 / -1; }
+  /* the links that end the topics of a row stand on one line */
+  .topic:has(> .topic-words > .onward:last-child) { display: flex; flex-direction: column; }
+  .topic-words:has(> .onward:last-child) { flex: 1; display: flex; flex-direction: column; }
+  .topic-words > .onward:last-child { margin-top: auto; }
+}
+@container topics (min-width: 52rem) { .topic { --span: var(--middle); } }
+@container topics (min-width: 62rem) { .topic { --span: var(--wide); } }
+
+/* on small panels: a sprig runs in along the foot of each, four taking turns */
+.topics.topics--cards .topic-grid { display: grid; gap: 1.25rem; }
+.topics.topics--cards .topic { isolation: isolate; padding: 1.5rem 1.6rem calc(1.75rem + var(--drawn) * 3.5rem); border: 1px solid var(--color-border); background: var(--color-light-gray); }
+.part--sand .topics--cards .topic { background: var(--color-background); }
+.on-dark .topics--cards .topic { border-color: rgba(var(--gold), 0.3); background: rgba(255, 255, 255, 0.045); }
+.topics--cards .topic-photo { margin: -1.5rem -1.6rem 1.25rem; }
+.page-content .topics--cards .topic > .topic-photo > p img { padding: 0; border: 0; }
+/* and of cards side by side, whose lists are seldom of one length */
+:is(.cards--2, .cards--3) > .highlight-card--points { padding-bottom: calc(1.75rem + var(--drawn) * 3.5rem); }
+.topics--cards .topic::before, :is(.cards--2, .cards--3) > .highlight-card--points::after {
+  --mask: url('../art/topic-sprigs.svg') 0 calc(var(--sprig, 0) * 100% / 3) / 100% 400% no-repeat;
+  content: '';
+  position: absolute;
+  inset: auto auto 0.5rem 0;
+  z-index: -1;
+  width: min(17.5rem, 92%);
+  height: auto;
+  aspect-ratio: 14 / 3;
+  background: var(--gold-line);
+  -webkit-mask: var(--mask);
+  mask: var(--mask);
+}
+:is(.topics--cards .topic, .cards > *):nth-child(4n + 2) { --sprig: 1; }
+:is(.topics--cards .topic, .cards > *):nth-child(4n + 3) { --sprig: 2; }
+:is(.topics--cards .topic, .cards > *):nth-child(4n) { --sprig: 3; }
+/* one below the other on a tablet they would be small ornaments in corners: only the last card has one, nearly as wide as itself */
+@media (min-width: 480px) and (max-width: 959px) {
+  :is(.cards--2, .cards--3) > .highlight-card--points:not(:last-child) { padding-bottom: 1.75rem; }
+  :is(.cards--2, .cards--3) > .highlight-card--points:not(:last-child)::after { display: none; }
+  :is(.cards--2, .cards--3) > .highlight-card--points:last-child { padding-bottom: calc(1.75rem + var(--drawn) * 17cqi); }
+  :is(.cards--2, .cards--3) > .highlight-card--points:last-child::after { width: 88%; }
+}
+
+/* ---------- steps, of a card and of topics: numerals on a thread ---------- */
+.highlight-card--steps li, .topics--steps .topic { padding: 0 0 1.75rem 3.5rem; line-height: 1.6; text-wrap: pretty; }
+:is(.highlight-card--steps li, .topics--steps .topic):not(:last-child) { min-height: 5.75rem; }   /* room for the thread, also under a single line */
+:is(.highlight-card--steps li, .topics--steps .topic):last-child { padding-bottom: 0; }
+.highlight-card--steps li::before, .topics--steps .topic::before {
+  content: counter(step, lined);
+  position: absolute;
+  inset: 0 auto auto 0;
+  height: auto;
+  background: none;
+  font: 500 2.75rem / 1 var(--font-display);
+  font-variant-numeric: lining-nums;   /* this font's old-style 1 looks like an I */
+  color: var(--gold-ink);
+}
+.highlight-card--steps li:not(:last-child)::after, .topics--steps .topic:not(:last-child)::after { content: ''; position: absolute; top: 3.1rem; bottom: 0.35rem; left: 0.5rem; width: 5px; background: radial-gradient(circle closest-side, var(--gold-ink) 85%, transparent) center / 5px 5px no-repeat, linear-gradient(var(--hair) 0 0) center / 1px 100% no-repeat; }
+/* with more room it hangs from one numeral to the next */
+@container card (min-width: 40rem) {
+  .highlight-card--steps li { padding: 5.25rem 0 0; }
+  .highlight-card--steps li::before { font-size: 4.25rem; }
+  .highlight-card--steps li:not(:last-child)::after { inset: 1.7rem -1.6rem auto 2.9rem; width: auto; height: 3rem; background: var(--gold-line); -webkit-mask: var(--thread); mask: var(--thread); }
+  /* the last one hangs free where a place is left in its row */
+  .highlight-card--steps li:last-child:nth-child(odd)::after { content: ''; position: absolute; top: -1.6rem; left: 2.9rem; width: 25rem; height: 9rem; background: var(--gold-line); -webkit-mask: var(--orn-thread-end) 0 0 / 100% auto no-repeat; mask: var(--orn-thread-end) 0 0 / 100% auto no-repeat; }
+}
+@container card (min-width: 60rem) {
+  .highlight-card--steps .highlight-grid:not(.place-left) li:last-child::after { content: none; }
+  .highlight-card--steps .place-left li:last-child::after { content: ''; position: absolute; top: -2.6rem; left: 2.9rem; width: 34rem; height: 12.5rem; background: var(--gold-line); -webkit-mask: var(--orn-thread-end) 0 0 / 100% auto no-repeat; mask: var(--orn-thread-end) 0 0 / 100% auto no-repeat; }
+}
+@container topics (min-width: 40rem) {
+  .topics--steps .topic { padding: 5.25rem 0 0; }
+  .topics--steps .topic::before { font-size: 4.25rem; }
+  .topics--steps .topic:not(:last-child)::after { inset: 1.7rem -1.7rem auto 2.9rem; width: auto; height: 3rem; background: var(--gold-line); -webkit-mask: var(--thread); mask: var(--thread); }
+}
+
+/* ---------- timeline: a line with a bead at each heading, in the middle where there is room for both sides. On a phone
+   there is none: the words keep to the page's edge ---------- */
+@container topics (min-width: 40rem) {
+  .topics--timeline .topic-grid { position: relative; row-gap: 0; }
+  .topics--timeline .topic-grid::before { content: ''; position: absolute; inset: 1rem auto 0 4px; width: 1px; background: linear-gradient(var(--hair) 85%, transparent); }
+  .topics--timeline .topic { padding: 0 0 0 1.75rem; }
+  .topics--timeline .topic:not(:last-child) { padding-bottom: 1.75rem; }
+  .topics--timeline .topic::before { inset: 0.5em auto auto 0; width: 9px; height: 9px; border-radius: 50%; background: var(--gold-ink); }
+}
+@container topics (min-width: 48rem) {
+  .topics--timeline .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 5rem; }
+  .topics--timeline .topic-grid::before { left: 50%; }
+  .topics--timeline .topic { grid-column: 1; grid-row: var(--place) / span 2; padding-left: 0; }
+  .topics--timeline .topic:not(:last-child) { padding-bottom: 2.25rem; }
+  .topics--timeline .topic:nth-child(even) { grid-column: 2; }
+  .topics--timeline .topic::before { left: calc(100% + 2.5rem - 4.5px); top: 0.7rem; }
+  .topics--timeline .topic:nth-child(even)::before { left: calc(-2.5rem - 4.5px); }
+  /* a thread from the bead to the heading: on the left it goes on from the last word, and the heading's edge cuts it off */
+  .topics--timeline .topic:nth-child(even)::after { content: ''; position: absolute; top: calc(0.7rem + 4px); right: calc(100% + 0.75rem); width: calc(1.75rem - 4px); height: 1px; background: var(--hair); }
+  .topics--timeline .topic:nth-child(odd) > :is(h3, h4):first-child { margin-right: -2.5rem; padding-right: 2.5rem; overflow-x: clip; }
+  .topics--timeline .topic:nth-child(odd) > :is(h3, h4):first-child::after { content: ''; display: inline-block; width: 100%; height: 1px; margin: 0 calc(-100% - 1.25rem) 0.28em 1.25rem; background: linear-gradient(90deg, transparent, var(--hair) 40%); }
+}
+
+/* ---------- below each other: the heading on the left, its words on the right ---------- */
+@container topics (min-width: 40rem) {
+  .topics--list .topic-grid { gap: 0; }
+  .topics--list .topic { padding-top: 1.6rem; }
+  .topics--list .topic:not(:last-child) { padding-bottom: 1.6rem; }
+}
+@container topics (min-width: 48rem) {
+  .topics--list .topic { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(3rem, 5.5vw, 5rem); }
+  .topics--list .topic :is(h3, h4) { font-size: var(--topic); }
+  .topics--list .topic-words { padding-top: 0.1rem; font-size: 1em; }
+}
+/* with a photo that stands on the left, and beside its middle the heading and the words */
+@container topics (min-width: 40rem) {
+  .topics--list .topic:has(> .topic-photo) { display: grid; grid-template: 1fr auto auto 1fr / minmax(0, 4fr) minmax(0, 8fr); column-gap: clamp(2.25rem, 5.5vw, 5rem); padding-top: 1.6rem; }
+  .topics--list .topic-photo { grid-row: 1 / -1; margin: 0; }
+  .topics--list .topic-photo ~ * { grid-area: 2 / 2; }
+  .topics--list .topic-photo ~ .topic-words { grid-row: 3; }
+}
+
+/* ---------- folded: a heading opens its words ---------- */
+.topics--fold .topic { padding: 0; }
+.topics--fold .topic-grid { row-gap: 0; }
+.topics--fold .topic-grid > :last-child { box-shadow: 0 1px var(--hair); }
+.topics--fold .topic::before { background: var(--hair); }
+.topics--fold summary { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 4rem; padding: 0.85rem 0; list-style: none; cursor: pointer; }
+.topics--fold summary::-webkit-details-marker { display: none; }
+.topics--fold summary :is(h3, h4) { margin: 0; font-size: clamp(1.4rem, 1.2rem + 0.6vw, 1.65rem); }
+.topics--fold summary::after {   /* a cross, and a dash once it is open */
+  content: '';
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  background: linear-gradient(var(--gold-ink) 0 0) center / 100% 1.5px no-repeat, linear-gradient(var(--gold-ink) 0 0) center / 1.5px 100% no-repeat;
+  transition: background-size 0.25s;
+}
+.topics--fold [open] > summary::after { background-size: 100% 1.5px, 1.5px 0; }
+.topics--fold .topic-words { padding: 0 2.6rem 1.75rem 0; }
+@container topics (min-width: 40rem) { .topics--fold .topic-grid > div { grid-column: 1 / -1; } }
+@container topics (min-width: 56rem) {
+  .topics--fold .topic-grid { column-gap: clamp(3.5rem, 7vw, 6.5rem); align-items: start; }
+  .topics--fold .topic-grid > div { grid-column: span 6; box-shadow: 0 1px var(--hair); }
+}

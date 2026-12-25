@@ -1,5 +1,6 @@
 /** The sections of a long page, to go straight to one of them */
 import React from 'react';
+import { said } from '../lib/words';
 
 export default function Contents({ sections }: { sections: { id: string; title: string }[] }) {
   return (
@@ -9,7 +10,7 @@ export default function Contents({ sections }: { sections: { id: string; title: 
       <ol>
         {sections.map((s) => (
           <li key={s.id}>
-            <a href={`#${s.id}`}>{s.title}</a>
+            <a href={`#${s.id}`}>{said(s.title)}</a>
           </li>
         ))}
       </ol>

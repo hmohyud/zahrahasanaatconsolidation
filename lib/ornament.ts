@@ -1,15 +1,66 @@
-/** The gold motif behind the title of a page without a header photo. The drawings themselves are made
- *  by scripts/ornaments.mjs; how each one sits is under ORNAMENTS in styles/globals.css. */
-export type Ornament = 'rosette' | 'keel' | 'roundel' | 'vine' | 'lattice';
+/** The gold behind the title of a page without a header photo: one of HEADERS in lib/looks.mjs. It is drawn by
+ *  scripts/ornaments/headers.mjs and placed by styles/looks/headers.css. */
+export type Ornament = string;
 
-/** Chosen by what the page is about, so pages that belong together share a motif: architecture for the
- *  mazaar and the Du'aat, illumination for learning, goldsmiths' work for the programmes, a vine for the
- *  stories. Read from the page's label and title, which the site editor's preview has too. */
-export function ornamentFor(kind: 'page' | 'story', doc: { eyebrow?: string | null; title?: string | null }): Ornament {
+/** A number from a page's title, or from any other name: where several drawings take turns, it says which one is next */
+export const turnOf = (name?: string | null): number => Array.from(String(name || '')).reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
+
+/** What suits which subject; the first that fits counts. A page always gets the same one, by its title. They stand in
+ *  this order so that no two neighbours in the menu are alike: look at them again when a page is added or renamed. */
+const SUITED: [RegExp, Ornament[]][] = [
+  // the mazaar, the Du'aat and the centres: architecture
+  [/mazaar|syedna|maulana|mausoleum|cent(re|er)\b/i, ['keel', 'palmettes', 'colonnade', 'tent', 'stair']],
+  // learning and dialogue: geometry, and the halls they were taught in
+  [/education|school|scholar|qjsp|taqreeb|interfaith|humrahe/i, ['arcade', 'lattice', 'rosette', 'palmettes', 'wheel']],
+  // the programmes: what grows, and goldsmiths' work
+  [/program|wellness|financ|grant|livelihood|food|nutrition|health|medical/i, ['bough', 'crystal', 'wheel', 'roundel']],
+  // the others: to apply, to give, to take part, to write
+  [/^/, ['crystal', 'tent', 'wheel', 'lattice', 'arcade', 'bough']],
+];
+
+/** The pattern chosen for the page, or else one that suits what it is about. Stories have the vine */
+export function ornamentFor(kind: 'page' | 'story', doc: { eyebrow?: string | null; title?: string | null; look?: { header?: string } | null }): Ornament {
+  if (doc?.look?.header) return doc.look.header;
   if (kind === 'story') return 'vine';
   const about = `${doc?.eyebrow || ''} ${doc?.title || ''}`;
-  if (/mazaar|syedna|maulana|mausoleum|centre\b/i.test(about)) return 'keel';
-  if (/qjsp|education|taqreeb|interfaith|scholar|appl(y|ication)/i.test(about)) return 'rosette';
-  if (/program|wellness|financ|grant|food|nutrition|health|medical|livelihood/i.test(about)) return 'roundel';
-  return 'lattice';
+  const patterns = SUITED.find(([subject]) => subject.test(about))![1];
+  return patterns[turnOf(doc?.title) % patterns.length];
+}
+
+/** What a story ends with, by the words of its title and its themes; the first that fits counts, so words that say more
+ *  stand above those that say less, and the themes are the last. Neighbours in the list of stories should not end alike:
+ *  where they would, or where the words mislead, one of them has its ending in its own settings (look: ending). */
+const ENDS: [RegExp, string][] = [
+  [/seamstress|sewing|tailor|fashion|embroider/i, 'needle'],
+  [/dental|dentist|teeth|tooth/i, 'miswak'],
+  [/\beyes?\b|glasses/i, 'optics'],
+  [/sugar|diabet/i, 'cane'],
+  [/sleep/i, 'jasmine'],
+  [/covid|pandemic|vaccin/i, 'citron'],
+  [/cancer|heart|blood/i, 'pomegranate'],
+  [/child|well-being/i, 'almond'],
+  [/iftaa?r|ramadh?an/i, 'dates'],
+  [/peace|ahimsa/i, 'olive'],
+  [/community service|volunteer/i, 'comb'],
+  [/livelihood|entrepreneur|business/i, 'cart'],
+  [/insurance|counsel/i, 'parasol'],
+  [/shelter|tragedy|loss/i, 'lantern'],
+  [/\bstar\b|award|travel/i, 'star'],
+  [/opening|\baid\b/i, 'key'],
+  [/taqreeb|conference/i, 'rivers'],
+  [/news|media/i, 'letters'],
+  [/scholarship|student|qjsp/i, 'pen'],
+  [/food|meal/i, 'rice'],
+  [/medical|health/i, 'nigella'],
+  [/education|learn|knowledge/i, 'book'],
+  [/financial/i, 'cart'],
+  [/housing|projects/i, 'key'],
+  [/interfaith/i, 'rivers'],
+];
+
+/** The ending chosen for a story, or else one that suits what it is about: one of ENDINGS in lib/looks.mjs, drawn by
+ *  scripts/ornaments/endings/ and placed by styles/stories.css */
+export function endingFor(doc: { title?: string | null; tags?: string[] | null; look?: { ending?: string } | null }): string {
+  const about = [doc?.title, ...(doc?.tags || [])].join(' ');
+  return doc?.look?.ending || ENDS.find(([subject]) => subject.test(about))?.[1] || 'pomegranate';
 }

@@ -1,0 +1,60 @@
+/* ========================================================================
+   LOOKS: SINGLE PIECES from buildings, metalwork and cloth, each for one
+   important section of a page (lib/looks.mjs: ART). The drawings come from
+   scripts/ornaments/relics.mjs; they are masks over a sheet of gold, as wide
+   as the window, heavy beside the words and light where they pass them.
+
+   Along the foot, their light end under the words:
+     .art--threads   cloth half woven, its loose threads running out
+     .art--roofs     the roofs of Cairo, still being drawn towards the words
+     .art--wall      a wall with stepped merlons that comes down like a stair
+     .art--water     a fountain, its water running away
+   From the top:
+     .art--cloth     a folded cloth with woven bands and a knotted fringe
+     .art--filigree  a wheel of curled wire; one wire runs on over the words
+     .art--lamps     a great ring of glass lamps that turns beside the words
+   ======================================================================== */
+.art--threads { --piece: url('../art/threads.svg'); --high: 520; } /* its height, for a width of 1440 */
+.art--roofs { --piece: url('../art/roofs.svg'); --high: 520; }
+.art--wall { --piece: url('../art/wall.svg'); --high: 520; }
+.art--water { --piece: url('../art/water.svg'); --high: 520; }
+.art--cloth { --piece: url('../art/cloth.svg'); --high: 640; }
+.art--filigree { --piece: url('../art/filigree.svg'); --high: 540; }
+.art--lamps { --piece: url('../art/lamps.svg'); --high: 620; }
+
+.art:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps)::before {
+  inset: auto 0 0 auto;
+  width: var(--wide);
+  aspect-ratio: 1440 / var(--high);
+  background: var(--gold-line);
+  -webkit-mask: var(--piece) center / 100% 100% no-repeat;
+  mask: var(--piece) center / 100% 100% no-repeat;
+}
+.art:is(.art--cloth, .art--filigree, .art--lamps)::before { inset-block: 0 auto; }
+.on-dark.art--lamps::before { background-size: 135% 100%; } /* the light of the sheen falls on the nearest lamp */
+/* drawn for words on the left */
+.part--right:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps)::before { inset-inline: 0 auto; transform: scaleX(-1); }
+
+/* After a section on the same ground, too, those from the top keep all the room over the words, and what hangs has an edge to hang from */
+.part.art:is(.art--cloth, .art--filigree, .art--lamps) { --band-above: var(--band); }
+.part.art:is(.art--cloth, .art--lamps) { --light: 0%; margin-top: 0; border-top: 1px solid var(--color-border); }
+
+/* In one column the words make room under or over them, and a phone has only the heavy end in its window */
+.art:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps) { --wide: clamp(38rem, 100vw, 120rem); --room-below: calc(var(--wide) * 0.32 - 1rem); }
+.art:is(.art--cloth, .art--filigree, .art--lamps) { --room-below: 0rem; }
+.art.art--cloth { --room-above: calc(var(--wide) * 0.33 - 0.5rem); }
+.art.art--cloth::before { margin-top: calc(var(--wide) * -0.1); }
+.art.art--filigree { --wide: clamp(34rem, 100vw, 120rem); --room-above: calc(var(--wide) * 0.36 - 1rem); }
+.art.art--lamps { --wide: clamp(40rem, 100vw, 120rem); --room-above: calc(var(--wide) * 0.4 - 1rem); }
+
+/* Beside the words the section is as tall as the drawing, or taller */
+@media (min-width: 960px) {
+  .art:is(.art--cloth, .art--filigree, .art--lamps) { --wide: 72vw; }
+  .art.art--lamps { --room-above: calc(var(--wide) * 0.29); } /* words in the middle pass the lamps on their left */
+  .art:is(.part--left, .part--right):is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps) { --wide: min(100vw, 120rem); --room-above: 0rem; --room-below: 0rem; min-height: calc(var(--wide) * var(--high) / 1440); }
+  .art--cloth:is(.part--left, .part--right)::before { margin-top: 0; }
+}
+/* Where the drawings are left out (grounds.css) no room is kept for them */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .part.art:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps) { --room-above: 0rem; --room-below: 0rem; min-height: 0; }
+}

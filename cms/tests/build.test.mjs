@@ -1,0 +1,190 @@
+/**
+ * Proves that nothing published in the editor can keep the website from being
+ * built: the scripts that run before and after the build, and the code that
+ * gathers and draws each page, on pages that the publish step accepts and that
+ * are as awkward as they may be, with pictures of impossible shapes, and with
+ * most of the site taken off.
+ * Everything happens in a throwaway folder. Run: npx tsx cms/tests/build.test.mjs
+ */
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import sharp from 'sharp';
+import nextConfig from '../../next.config.mjs';
+import { render } from '../pipeline/format.ts';
+import { LIMITS } from '../shared/schema.mjs';
+import { validateDoc } from '../shared/validate.mjs';
+
+let failures = 0;
+const check = (ok, what) => {
+  if (ok) return;
+  failures++;
+  console.log('  FAIL', what);
+};
+const repo = process.cwd();
+const lab = fs.mkdtempSync(path.join(os.tmpdir(), 'zh-cms-build-'));
+const put = (rel, content) => {
+  fs.mkdirSync(path.dirname(path.join(lab, rel)), { recursive: true });
+  fs.writeFileSync(path.join(lab, rel), content);
+};
+const read = (rel) => fs.readFileSync(path.join(lab, rel), 'utf8');
+
+const t = (text) => ({ type: 'text', text });
+const p = (...children) => ({ type: 'p', children });
+const block = (name, props) => ({ type: 'mdxJsxFlowElement', name, children: [t('')], props });
+const publish = (name, { title = 'x', ...rest }, ...children) => {
+  const [kind, folder] = name.startsWith('story-') ? ['story', 'stories'] : ['page', 'pages'];
+  const doc = { title, ...rest, body: { type: 'root', children } };
+  const problems = validateDoc(kind, doc);
+  check(!problems.length, `"${name}" is a ${kind} that can be published (${problems[0]})`);
+  put(`content/${folder}/${name}.mdx`, render(kind, doc));
+};
+
+// ---- words that look like the beginnings of many blocks, on as much text as a page may have
+const paragraphs = Math.floor(LIMITS.richChars / LIMITS.richBlockChars);
+const starts = Math.floor(LIMITS.richBrackets / paragraphs);
+const awkward = {
+  photos: ['<MediaText', ' image="x"'],
+  descriptions: ['![', '(a '],
+  sections: ['<Section ', ' art'],
+};
+for (const [name, [start, more]] of Object.entries(awkward)) {
+  const some = start.repeat(Math.floor(starts / (start.length - start.replace(/[[<]/g, '').length)));
+  const text = some + more.repeat(Math.floor((LIMITS.richBlockChars - some.length) / more.length));
+  publish(name, { look: { header: 'joined' } }, ...Array.from({ length: paragraphs }, () => p(t(text))));
+}
+// ...a list that takes long to read
+const items = { type: 'ul', children: Array.from({ length: LIMITS.richChars / 100 }, () => ({ type: 'li', children: [{ type: 'lic', children: [t('_'.repeat(100))] }] })) };
+publish('items', {}, items);
+// ...and a page that leads to them again and again
+const links = Array.from({ length: LIMITS.listItems }, (_, i) => ({ label: 'x', href: `${Object.keys(awkward)[i % 3]}.html` }));
+publish('leads', { related: [{ title: 'More', links }, { title: 'And more', links }] }, p(t('x')));
+
+// ---- pictures one dot wide or high, wherever a page can show one
+const shapes = { [`${'a'.repeat(39)}1`]: [1, LIMITS.pictureEdge], [`${'a'.repeat(39)}2`]: [LIMITS.pictureEdge, 1], [`${'a'.repeat(39)}3`]: [1, 1] };
+for (const [name, [width, height]] of Object.entries(shapes)) put(`public/assets/uploads/cms/${name}.webp`, await sharp({ create: { width, height, channels: 3, background: { r: 30, g: 120, b: 90 } } }).webp().toBuffer());
+const pictures = Object.keys(shapes).map((name) => `/assets/uploads/cms/${name}.webp`);
+const img = (url) => p({ type: 'img', url, alt: 'x', caption: null, children: [t('')] });
+const album = { type: 'root', children: [...pictures, ...pictures].map(img) };
+pictures.forEach((picture, i) =>
+  publish(
+    `shapes-${i}`,
+    { heroImage: picture },
+    block('Section', { image: picture }),
+    p(t('Words.')),
+    ...pictures.map(img),
+    block('Section', { text: 'left' }),
+    img(picture),
+    ...['split', 'wide', 'inset'].map((layout) => block('MediaText', { layout, image: picture, alt: 'x', frame: 'arch', children: { type: 'root', children: [p(t('Words.'))] } })),
+    ...['rows', 'feature', 'grid'].map((style) => block('Gallery', { style, children: album })),
+    block('Carousel', { children: album }),
+    block('VideoFile', { src: '/assets/video/a.mp4', poster: picture }),
+  ),
+);
+
+// ---- drawings: black lines, on white or on nothing, are drawn in the site's gold; red ones and white ones are not
+const white = '<rect width="900" height="600" fill="#fff"/>';
+const drawings = await Promise.all(
+  [['#111', white], ['#111', ''], ['#a33', white], ['#fff', '']].map(async ([colour, ground], i) => {
+    const file = `assets/uploads/cms/${'b'.repeat(39)}${i}.png`;
+    put(`public/${file}`, await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600">${ground}<path d="M50 300C200 100 400 500 850 280" fill="none" stroke="${colour}" stroke-width="5"/></svg>`)).png().toBuffer());
+    return `/${file}`;
+  }),
+);
+publish('drawings', {}, ...drawings.map((image) => block('MediaText', { layout: 'inset', image, alt: 'x', illustration: true, children: { type: 'root', children: [p(t('Words.'))] } })));
+
+// ...and two that could move, of which one does
+const still = '/assets/uploads/still.gif';
+const moving = '/assets/uploads/moving.gif';
+const frames = (count) => sharp(Buffer.from(Array.from({ length: 900 * 600 * count * 3 }, (_, i) => 125 + 120 * Math.sin(i / 700))), { raw: { width: 900, height: 600 * count, channels: 3, pageHeight: 600 } }).gif().toBuffer();
+put(`public${still}`, await frames(1));
+put(`public${moving}`, await frames(3));
+publish('gifs', {}, img(still), img(moving));
+
+// ---- the rest of the site: no story is left, and most pages that old addresses lead to are gone
+fs.cpSync(path.join(repo, 'content', 'settings'), path.join(lab, 'content', 'settings'), { recursive: true });
+fs.cpSync(path.join(repo, 'public', 'assets', 'share'), path.join(lab, 'public', 'assets', 'share'), { recursive: true });
+fs.cpSync(path.join(repo, 'scripts', 'old-addresses.json'), path.join(lab, 'scripts', 'old-addresses.json'));
+publish('connect', { title: 'Connect' }, p(t('Write to us.')));
+const names = fs.readdirSync(path.join(lab, 'content', 'pages')).map((f) => f.replace(/[.]mdx$/, ''));
+
+// every page asks for the stylesheet the way Next writes it: finish-build.mjs puts the part that the page needs in its place
+const sheet = '/base/_next/static/css/site.css';
+const asksForStyles = `<link rel="preload" href="${sheet}" as="style"/><link rel="stylesheet" href="${sheet}" data-n-g=""/>`;
+put(`out/${sheet.slice('/base/'.length)}`, fs.readdirSync(path.join(repo, 'styles'), { recursive: true }).filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(path.join(repo, 'styles', f), 'utf8')).join('\n'));
+fs.copyFileSync(path.join(repo, 'public', 'site.js'), path.join(lab, 'out', 'site.js'));
+
+let slowest = 0;
+/** Something the build does: it has to be done in seconds. */
+const timed = async (what, work) => {
+  const began = Date.now();
+  const result = await work();
+  const seconds = (Date.now() - began) / 1000;
+  slowest = Math.max(slowest, seconds);
+  check(seconds < 30, `${what} took ${seconds.toFixed(1)} seconds`);
+  return result;
+};
+const run = (script) =>
+  timed(`scripts/${script}`, () => {
+    const r = spawnSync(process.execPath, [path.join(repo, 'scripts', script)], { cwd: lab, encoding: 'utf8', timeout: 60000, env: { ...process.env, NEXT_PUBLIC_BASE_PATH: '/base', NEXT_PUBLIC_SITE_URL: 'https://site.example/base', NEXT_PUBLIC_CMS_BUILD: '' } });
+    return { status: r.status, said: `${r.stdout}${r.stderr}` };
+  });
+
+const index = await run('build-search-index.mjs');
+check(index.status === 0 && JSON.parse(read('public/search-index.json')).some(({ u }) => u === 'photos.html'), `the search is made (${index.said})`);
+const light = await run('photos.mjs');
+check(light.status === 0 && pictures.every((picture) => picture in JSON.parse(read('public/assets/light/photos.json'))), `so are the lighter copies of the photos (${light.said})`);
+const { [still]: { copies }, [moving]: moves } = JSON.parse(read('public/assets/light/photos.json'));
+check(copies.length > 1 && copies.every(([copy]) => copy.endsWith('.webp')), 'also of a GIF that stands still');
+check(JSON.stringify(moves) === JSON.stringify({ w: 900, h: 600, copies: [[moving, 900]] }), 'one that moves stays as it is, and its size is known');
+
+// each page, gathered and drawn as pages/[slug].tsx has it done. (lib/content.ts reads the site in the folder it is started
+// in. It is only told that it is there: Windows would keep a folder that a program really was started in from being deleted.)
+process.cwd = () => lab;
+const { draw } = await import('../pipeline/check.ts');
+const { getPage, getSite, listStoriesMeta, tilesFor, withPictures } = await import('../../lib/content.ts');
+const { relatedOf } = await import('../../lib/related.ts');
+const { default: ContentView } = await import('../../components/ContentView.tsx');
+const { default: StoriesView } = await import('../../components/StoriesView.tsx');
+for (const name of names) {
+  put(
+    `out/${name}.html`,
+    await timed(`"${name}"`, () => {
+      const doc = withPictures(getPage(name));
+      check(!name.startsWith('shapes') || JSON.stringify(doc).split('"copies"').length > 20, `"${name}" is drawn with the sizes of its pictures`);
+      return asksForStyles + draw(ContentView, { kind: 'page', doc, site: getSite(), tiles: tilesFor(relatedOf({ doc, file: name, site: getSite() }).flatMap(({ links }) => links.map(({ href }) => href))) });
+    }).catch((e) => (check(false, `"${name}" cannot be drawn: ${e.message}`), '')),
+  );
+}
+// The homepage, the list of stories, the site index and every story ask for all the stories, so a build must read
+// those once; and Next must give the page that has to wait for it more than its usual minute.
+for (const name of ['story-a', 'story-b', 'story-c']) publish(name, { tags: ['all', 'x'] }, items);
+process.env.NODE_ENV = 'production';
+const began = Date.now();
+const stories = listStoriesMeta();
+const once = Date.now() - began;
+for (let i = 0; i < 20; i++) listStoriesMeta();
+check(stories.length === 3 && Date.now() - began < 2 * once + 50, `the stories are read once for the whole build (${once} ms, and ${Date.now() - began - once} ms for twenty more pages)`);
+check(draw(StoriesView, { site: getSite(), stories, themes: ['all', 'x'] }).split('<article').length === 4, 'and their list is drawn');
+check(nextConfig.staticPageGenerationTimeout >= 600, 'a page may take ten minutes');
+
+check(read('out/drawings.html').split('media-row--art').length === 5 && read('out/drawings.html').split('media-row--ink').length === 3, 'drawings of black lines, and only those, are drawn in gold');
+
+fs.copyFileSync(path.join(lab, 'public', 'search-index.json'), path.join(lab, 'out', 'search-index.json'));
+fs.cpSync(path.join(lab, 'public', 'assets', 'share'), path.join(lab, 'out', 'assets', 'share'), { recursive: true });
+const finish = await run('finish-build.mjs');
+check(finish.status === 0, `the build is finished (${finish.said})`);
+check(finish.said.includes(` ${names.length} with their own styles`) && names.every((name) => read(`out/${name}.html`).startsWith('<style>')), 'and every page has the styles it needs');
+if (finish.status === 0) {
+  check(/url=[/]base[/]connect[.]html"/.test(read('out/connect/index.html')) && read('out/connect/index.html').includes('href="https://site.example/base/connect.html"'), 'an old address leads to the page that replaced it');
+  check(/url=[/]base[/]"/.test(read('out/about-us/index.html')) && read('out/about-us/index.html').includes('href="https://site.example/base/"') && /::warning::The old address [/]about-us[/] led to about[.]html, which is no longer on the website/.test(finish.said), `and to the homepage, with a warning, once that page has been taken off the website (${read('out/about-us/index.html')})`);
+}
+// ...while an address that is not ours still stops it: nobody types those in the editor
+put('scripts/old-addresses.json', JSON.stringify({ '/about-us/': 'https://zahrahasanaat.org.evil.example/' }));
+const astray = await run('finish-build.mjs');
+check(astray.status !== 0 && /is no address of ours/.test(astray.said), `an old address cannot lead to another site (${astray.said.slice(0, 300)})`);
+
+fs.rmSync(lab, { recursive: true, force: true });
+console.log(failures ? `build: ${failures} FAILURES` : `build: ALL PASSED (${names.length} awkward pages; the slowest step took ${slowest.toFixed(1)} seconds)`);
+process.exit(failures ? 1 : 0);

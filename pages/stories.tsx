@@ -6,6 +6,9 @@ import { SiteSettings } from '../components/Layout';
 import StoriesView, { StoryCard } from '../components/StoriesView';
 import { getSite, listStoriesMeta } from '../lib/content';
 
+/** What moves on the page is public/site.js: it needs no scripts of the framework (cms/tests/moves.test.mjs) */
+export const config = { unstable_runtimeJS: false };
+
 export default function StoriesIndex(props: { site: SiteSettings; stories: StoryCard[]; themes: string[] }) {
   return <StoriesView site={props.site} stories={props.stories} themes={props.themes} />;
 }

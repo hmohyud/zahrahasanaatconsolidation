@@ -1,0 +1,459 @@
+/* ========================================================================
+   THE SMALLER PIECES OF A PAGE
+
+     .videos .video        videos, behind a cover until they are played (components/blocks/video.tsx)
+     .portal               the form of another site, on this site's paper (the same file)
+     .carousel             photos and square cards to page through (components/blocks/photos.tsx)
+     .contact-card         a visiting card (components/blocks/links.tsx)
+     .table-frame          a table (components/RichText.tsx)
+     .page-content ul ol blockquote hr, and the signs after links that lead elsewhere
+     .contents             "On this page" (components/Contents.tsx)
+     .related              the links that close a page (components/Related.tsx)
+
+   Their gold is drawn by scripts/ornaments/pieces.mjs.
+
+   They hold for people who read with letters twice as large: where a size is the smaller of two, one in rem and
+   one in vw, cqi or %, the second is for them, on a phone.
+   ======================================================================== */
+
+:root, .gold--none {
+  --gold-ink: var(--color-accent-deep);   /* gold for words, and for hairlines */
+  --hair: rgba(var(--gold-deep), 0.45);
+  --away: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' width='10' height='10' fill='none' stroke='%23000' stroke-width='1.2'%3E%3Cpath d='M1.5 8.5L8.3 1.7M3 1.6h5.4V7'/%3E%3C/svg%3E");
+}
+.on-dark { --gold-ink: var(--color-accent-pale); --hair: rgba(var(--gold), 0.45); }
+
+/* ---------- videos ---------- */
+.video { --shape: 16 / 9; margin: 1.75rem 0; }
+.video-frame { container-type: size; position: relative; aspect-ratio: var(--shape); overflow: hidden; background: var(--color-dark); }
+.video-frame:has(> .video-cover) { min-height: calc(6rem + 76px); max-width: 100%; }   /* room for a title of two lines under the button */
+.video-frame :is(iframe, video) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-player > :is(iframe, video) { width: auto; margin-inline: auto; aspect-ratio: var(--shape); }
+
+/* 1cqmin is a hundredth of the frame's shorter side, so the drawings and the button keep their proportions in every shape */
+.video-cover {
+  --ground: var(--ground-3);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: center;
+  background: var(--ground);
+}
+.page-content .video-cover { color: var(--color-accent-pale); text-decoration: none; }
+.video-cover:focus-visible { outline: 3px solid var(--color-accent-pale); outline-offset: -6px; }
+.video-cover--lotus { background: url('../art/cover-lotus.svg') center / 165cqmin no-repeat var(--ground); }
+.video-cover--binding { --ground: var(--color-dark); background: url('../art/cover-binding.svg') center / max(100cqw, 213.4cqh) no-repeat var(--ground); }
+.video-cover--petals { --ground: var(--ground-1); background: url('../art/cover-petals.svg') top center / clamp(100cqw, 213.4cqh, 160cqw) no-repeat var(--ground); }
+
+.page-content .video-cover img { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; object-fit: cover; object-position: 50% 25%; }
+.video-cover--photo { --ground: rgba(var(--wash), 0.5); }
+
+.video-play { grid-row: 2; position: relative; width: clamp(68px, 17.4cqmin, 104px); overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.video-play-ring { fill: var(--ground); }
+.video-play-beads { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0 8.09; }
+.video-play-face { fill: rgba(var(--wash), 0.55); transition: fill var(--transition); }
+.video-play path { fill: currentColor; transition: fill var(--transition); }
+.video-cover:hover .video-play-face, .video-cover:focus-visible .video-play-face { fill: currentColor; }
+.video-cover:hover .video-play path, .video-cover:focus-visible .video-play path { fill: var(--color-dark); }
+.video-title { grid-row: 3; align-self: end; margin: 0 1rem 5.5cqmin; font: 500 min(8cqi, clamp(1.15rem, 5.6cqmin, 2.1rem)) / 1.15 var(--font-display); text-align: center; text-wrap: balance; }
+
+@media (min-width: 640px) {
+  /* several side by side, always filling the row: the one that would be left over stands across the page, */
+  .videos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2.25rem 1.5rem; }
+  .page-content .videos > .video { grid-column: span 3; margin: 0; }
+  .page-content .videos > .video:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 960px) {
+  /* or on a wide screen the first three share a row */
+  .page-content .videos:is(.videos--3, .videos--5, .videos--7, .videos--9) > .video:nth-child(-n + 3) { grid-column: span 2; }
+  .page-content .videos:is(.videos--5, .videos--7, .videos--9) > .video:last-child { grid-column: span 3; }
+  /* one by itself is as wide as the page and lower than its shape; the player stands in the middle of it */
+  .part > .video > .video-frame:has(> .video-cover, > .video-player) { aspect-ratio: 32 / 15; }
+}
+
+/* ---------- the form of another site ----------
+   Its page has no ground of its own, only a white sheet, so it lies on ours, a band across the window (painted
+   as a border image, which may stand out without making the page wider). It is as tall as the form: nobody has
+   to scroll inside of scrolling. */
+.portal { margin: 2.5rem 0; padding: 2.25rem 0 1.25rem; border-image: linear-gradient(var(--color-light-gray), var(--color-light-gray)) fill 0 / / 0 100vw; }
+.on-dark .portal { border-image: none; }
+.portal-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.9rem 2rem; text-align: center; }
+.page-content .portal-title { margin: 0; font: 500 1.6rem / 1.2 var(--font-display); color: var(--color-secondary); text-wrap: balance; }
+.portal-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border: 1px solid var(--color-accent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: background var(--transition), color var(--transition);
+}
+.page-content .portal-link { color: var(--color-secondary); text-decoration: none; }
+.page-content .portal-link:hover { color: #fff; background: var(--ground-1); border-color: var(--ground-1); }
+.portal-frame { position: relative; margin: 0.5rem calc(-1 * var(--gutter)) 0; }
+.portal-frame iframe { position: relative; display: block; width: 100%; height: 1560px; border: 0; }
+/* Once somebody has gone into the application form it has room for all its parts: some open only then, the address among them. With
+   larger letters they are higher */
+.portal--used iframe { height: calc(1400px + 37.5rem); }
+/* what stands there until the form comes */
+.page-content .portal-wait { position: absolute; inset: 4.5rem 0 auto; margin: 0; padding-top: 4.5rem; background: url('../art/medal-squares.svg') top center / auto 3.75rem no-repeat; font: italic 500 1.35rem / 1.4 var(--font-display); color: var(--color-muted); text-align: center; }
+@media (scripting: none) { .page-content .portal-wait { display: none; } }
+@media (min-width: 960px) {
+  .portal { padding-top: 3rem; }
+  .portal-head { column-gap: 1.5rem; justify-content: space-between; max-width: 50rem; margin-inline: auto; }   /* as wide as the form's sheet */
+  .page-content .portal-title { font-size: 1.9rem; }
+  .portal-frame { margin-inline: 0; }
+  /* The form's page leaves 20px at the sides of its sheet, which is at most 800px wide: so that this stands under the title and the link */
+  .page-content .part-words > .portal { max-width: 800px; }
+  .part-words > .portal > .portal-frame { margin-inline: -20px; }
+}
+
+/* ---------- a visiting card ---------- */
+.contact-card { container-type: inline-size; margin: 2rem 0; padding: 2.25rem min(1.75rem, 7.2vw) 2rem; background: var(--color-surface); }
+.page-content .contact-card-heading { margin: 0 0 1.5rem; font-size: min(15cqi, clamp(1.6rem, 7cqi, 2.1rem)); line-height: 1.15; color: var(--color-secondary); text-wrap: balance; }
+.contact-rows { margin: 0; }
+.contact-row { padding: 1rem 0; border-top: 1px solid var(--hair); }
+.contact-row:first-child { padding-top: 0; border-top: 0; }
+.contact-row:last-child { padding-bottom: 0; }
+.contact-row dt { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold-ink); }
+.contact-row dd { margin: 0.3rem 0 0; font: 500 min(12cqi, clamp(1.1rem, 8.2cqi, 1.6rem)) / 1.35 var(--font-display); font-variant-numeric: lining-nums; }
+.contact-row:only-child dd { font-size: min(12cqi, clamp(1.1rem, 8.2cqi, 2.2rem)); }  /* a single way to reach someone is large */
+.contact-address { white-space: pre-line; }
+.contact-hours { display: block; margin-top: 0.1rem; font-size: 0.8em; color: var(--color-muted); }
+.page-content .contact-note { margin: 1.25rem 0 0; padding-top: 1rem; border-top: 1px solid var(--hair); font-size: 0.95rem; line-height: 1.6; color: var(--color-muted); }
+.page-content .contact-card a { text-decoration-color: var(--hair); text-underline-offset: 0.2em; }
+.page-content .contact-card a:hover { text-decoration-color: currentColor; }
+/* an email address in a sentence goes onto the next line whole: only a very narrow card may break it after its @ */
+@container (min-width: 14rem) { .contact-note wbr { display: none; } }
+/* with room, side by side like the head of a letter, and what is too long for that below. Each has a hairline before
+   it, which is cut off where it begins a line */
+@container (min-width: 44rem) {
+  .contact-rows { --apart: clamp(1.75rem, 4cqi, 3.25rem); display: flex; flex-wrap: wrap; gap: 1.5rem 0; margin-left: calc(-1 * var(--apart)); clip-path: inset(0 0 0 2px); }
+  .contact-rows > .contact-row { padding: 0.2rem var(--apart); border: 0; border-left: 1px solid var(--hair); }
+  .contact-row:has(.contact-address) { flex: 1 1 19rem; }
+  .page-content .contact-note { max-width: 44em; margin-top: 1.75rem; }
+}
+@media (min-width: 960px) {
+  .part > .contact-card { padding: 3.25rem 3.75rem; }
+}
+
+/* ---------- the links that close a page ----------
+   On phones, and in a list, rows: a picture, the name, an arrow. From 45em (720px) pictures side by side.
+   In a media query an em is the reader's own letter size: the larger the letters, the fewer stand in a row. */
+.related { padding-block: var(--band); }
+.related + .related { padding-top: 0; }
+/* on sand, unless the text before them ends on it */
+.page-content:not(:has(> .part--sand:last-child)) ~ .related { background: var(--color-light-gray); }
+.page-content:not(:has(> .part--sand:last-child)) + .related { border-top: 1px solid var(--color-border); }
+.related-title { margin: 0 0 1.1rem; font-size: clamp(1.7rem, 1.1rem + 1.3vw, 1.9rem); line-height: 1.2; color: var(--color-foreground); text-wrap: balance; }
+.related-links { position: relative; display: grid; gap: 0.6rem; }
+.related-links a {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  min-height: 88px;
+  padding: 0.75rem 1.1rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font: 600 1.2rem / 1.2 var(--font-display);
+  color: var(--color-foreground);
+  text-decoration: none;
+  overflow: hidden;
+  transition: border-color var(--transition), color var(--transition);
+}
+.related-links a:hover { border-color: var(--color-accent); color: var(--color-secondary); }
+.related-links a::after { content: ''; flex: none; width: 14px; height: 10px; margin-left: auto; background: var(--gold-ink); -webkit-mask: var(--arrow) center / contain no-repeat; mask: var(--arrow) center / contain no-repeat; transition: transform var(--transition); }
+.related-links a:hover::after { transform: translateX(4px); }
+/* for names below their picture; unseen at every width, or it would flash up when a window grows wide */
+.related-label { text-decoration: underline transparent 1px; text-underline-offset: 0.2em; transition: text-decoration-color var(--transition); overflow-wrap: anywhere; }
+/* the picture gives way where a word 6.5rem wide would not fit beside it: longer ones are rare, and break */
+.tile { position: relative; flex: 0 0 min(116px, 100% - 8.6rem); align-self: stretch; margin: -0.75rem 0 -0.75rem -1.1rem; overflow: hidden; background: linear-gradient(140deg, var(--ground-2), var(--ground-5)); }
+.tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 30%); scale: var(--zoom, none); transform-origin: var(--focus, 50% 30%); transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); }
+.related-links a:hover .tile img { transform: scale(1.04); }
+/* stories without a photo all have the vine: one after the other in a list, each shows another part of it */
+.related--list a:nth-child(3n + 2) .tile--vine::before { background-position: 48% 78%; background-size: auto 250%; }
+.related--list a:nth-child(3n) .tile--vine::before { background-position: 100% 100%; background-size: auto 330%; }
+/* one drawing for all the pictures that would have the same (it is measured by the group, for they and their links have no
+   position): each shows what of it lies behind itself, as the panels of a screen do. Here it runs down the column */
+.tile--shared { position: static; clip-path: inset(0); }
+.tile--shared::before { width: 116px; }
+.tile--shared:not(.tile--lattice, .tile--arcade, .tile--palmettes)::before { background-position: center; background-size: cover; }
+
+/* with very large letters on a phone the words need most of the room */
+@media (max-width: 19em) {
+  .related-links a { gap: 0.6rem; padding-right: 0.5rem; }
+  .related-links a::after { display: none; }
+  .tile { flex-basis: min(116px, 100% - 6rem); }
+}
+
+@media (min-width: 45em) {
+  .related--list .related-links { gap: 0; }
+  .related--list .related-links a { min-height: 8.5rem; padding: 1.25rem 0; border-width: 1px 0 0; border-color: var(--hair); background: none; font-size: 1.4rem; }
+  .related--list .tile { flex-basis: min(9.5rem, 100% - 10.8rem); margin: 0; }
+  .related--list .tile--shared::before { width: 9.5rem; }
+
+  /* always filling the page: --across of them in a row, the last row's as wide as it needs */
+  .related:not(.related--list) .tile--shared::before { width: auto; }
+  .related:is(.related--tiles, .related--tall) .related-links { --gap: 0.9rem; display: flex; flex-wrap: wrap; gap: var(--gap); }
+  .related:is(.related--tiles, .related--tall) a { flex: 1 1 calc((100% - (var(--across) - 1) * var(--gap)) / var(--across) - 1px); }
+  .related-links { --across: 3; }
+  .related-links--1 { --across: 1; }
+  .related-links:is(.related-links--2, .related-links--4) { --across: 2; }
+
+  /* the name on the picture */
+  .related--tiles a { display: grid; align-items: end; min-height: 17rem; padding: 0; border: 0; background: none; font-size: 1.45rem; color: #fff; }
+  .related--tiles a:hover { color: #fff; }
+  .related--tiles :is(.tile, .related-label) { grid-area: 1 / 1; }
+  .related--tiles .tile { margin: 0; }
+  .related--tiles .related-label { position: relative; padding: 5rem 3rem 1.25rem 1.3rem; background: linear-gradient(transparent, rgba(var(--wash), 0.62) 45%, rgba(var(--wash), 0.88)); text-wrap: balance; }
+  .related--tiles a::after { position: relative; grid-area: 1 / 1; margin: 0 1.3rem 1.75rem auto; background: var(--color-accent-pale); }
+
+  /* tall pictures, the name below */
+  .related.related--tall .related-links { row-gap: 2.25rem; }
+  .related--tall a { flex-direction: column; align-items: flex-start; gap: 0.9rem; padding: 0; border: 0; background: none; font-size: clamp(1.45rem, 1.9vw, 1.85rem); line-height: 1.1; }
+  .related--tall .tile { flex: none; width: 100%; height: clamp(18rem, 31vw, 27rem); margin: 0; }
+  .related--tall .related-label { text-wrap: balance; }
+  .related--tall a:hover .related-label { text-decoration-color: var(--color-accent); }
+  .related--tall a::after { display: none; }
+}
+@media (min-width: 60em) {
+  .related { text-align: center; }
+  .related-title { margin-bottom: 2.2rem; font-size: clamp(1.9rem, 1.4rem + 1vw, 2.3rem); }
+  .related-links { text-align: left; }
+  .related-links:is(.related-links--4, .related-links--7, .related-links--8) { --across: 4; }
+  .related--tall .related-links--5 { --across: 5; }
+}
+/* two columns, once a long name has room in them. A drawing runs through their pictures as if these stood side by side */
+@media (min-width: 67.5em) {
+  .related--list .related-links { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; }
+  .related--list a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .related--list .tile--shared::before { width: 19rem; }
+  .related--list a:nth-child(even) .tile--shared::before { left: calc(50% + 1.25rem - 9.5rem); }
+}
+@media (min-width: 77.5em) {
+  .related-links:is(.related-links--5, .related-links--9) { --across: 5; }
+}
+@media (min-width: 86em) {
+  .related-links--6 { --across: 6; }
+}
+
+/* ---------- photos and square cards to page through ----------
+   All of one height, each as wide as its shape, so that nothing jumps from one to the next. Two photos of 3 to 2,
+   or three square cards, fill the page; on a phone one does, and a piece of the next shows that there are more. */
+.carousel { --gap: 0.6rem; container-type: inline-size; margin: 2.25rem 0; }
+.carousel-track {
+  --height: 57.4cqw;
+  display: flex;
+  justify-content: safe center;   /* where they do not fill it */
+  gap: var(--gap);
+  margin-inline: calc(-1 * var(--gutter));
+  padding-inline: var(--gutter);
+  scroll-padding-inline: var(--gutter);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.carousel-track::-webkit-scrollbar { display: none; }
+.carousel-track:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
+.carousel--quotes .carousel-track { --height: 82cqw; }
+.page-content .carousel-slide { flex: none; width: min-content; margin: 0; scroll-snap-align: start; }
+.page-content .carousel-slide img { display: block; width: auto; max-width: 100cqw; height: var(--height); max-height: none; margin: 0; padding: 0; border: 0; aspect-ratio: auto 3 / 2; object-fit: cover; background: var(--color-light-gray); }
+.page-content .carousel--quotes .carousel-slide img { aspect-ratio: auto 1; }
+
+/* which ones are in view, how far along that is, and on */
+.carousel-bar { display: flex; align-items: center; margin-top: 0.6rem; }
+.page-content .carousel-count { flex: none; margin: 0 1rem 0 0; min-width: 3.4em; font: 500 1.3rem / 1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; color: var(--gold-ink); }
+.carousel-count span { color: var(--color-muted); }
+.carousel-bar button { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--hair); background: none; color: var(--color-secondary); cursor: pointer; transition: background var(--transition), color var(--transition); }
+.carousel-bar button + button { border-left: 0; }
+@media (hover: hover) { .carousel-bar button:not([aria-disabled='true']):hover { background: var(--ground-3); color: #fff; } }
+.carousel-bar button[aria-disabled='true'] { color: var(--color-muted); cursor: default; }
+.carousel-bar button[aria-disabled='true'] .arrow { opacity: 0.45; }
+.carousel-bar input { flex: 1; min-width: 0; height: 48px; margin: 0 1.25rem 0 0; -webkit-appearance: none; appearance: none; background: linear-gradient(var(--hair), var(--hair)) center / 100% 1px no-repeat; cursor: pointer; }
+.carousel-bar input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; background: var(--orn-mark) center / auto 22px no-repeat; }
+.carousel-bar input::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 0; background: var(--orn-mark) center / auto 22px no-repeat; }
+
+/* very large letters on a phone leave no room for the slider: the arrows remain, and the finger */
+@media (max-width: 19em) {
+  .page-content .carousel-count { flex: 1; }
+  .carousel-bar input { display: none; }
+}
+@media (min-width: 720px) {
+  .carousel { --gap: 1rem; }
+  .carousel-track { --height: calc((100cqw - var(--gap)) / 3); margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; }
+  .carousel--quotes .carousel-track { --height: calc((100cqw - var(--gap)) / 2); }
+  .carousel-bar { margin-top: 1rem; }
+  .page-content .carousel-count { min-width: 4.6em; }
+  .carousel-bar button { width: 60px; height: 52px; }
+}
+@media (min-width: 960px) {
+  .carousel--quotes .carousel-track { --height: calc((100cqw - 2 * var(--gap)) / 3); }
+}
+@media (scripting: none) {
+  .carousel-track { padding-bottom: 0.75rem; scrollbar-width: thin; }
+  .carousel-bar { display: none; }
+}
+
+/* ---------- tables ----------
+   As in a book: no boxes, a line under each row, and gold as far as the row's share where a column gives percentages.
+   One that is wider than a phone is pushed sideways in its own frame. */
+.table-frame { margin: 2rem calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; }
+.table-frame:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.page-content table { min-width: min(100%, 48rem); margin-inline: auto; border-collapse: collapse; overflow-wrap: break-word; }
+.page-content :is(th, td) { padding: 0.8rem min(0.75rem, 3.1vw) 0.75rem; border-bottom: 1px solid var(--hair); text-align: left; vertical-align: baseline; }
+.page-content :is(th, td):first-child { padding-left: 0; }
+.page-content :is(th, td):last-child { padding-right: 0; }
+.page-content th { padding-block: 0 0.7rem; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-ink); }
+.page-content tbody:first-child > tr:first-child > td { border-top: 1px solid var(--hair); }
+.page-content td:first-child { font: 500 1.25rem / 1.25 var(--font-display); }
+/* four columns and more keep room for their words, and run on past the edge of a phone */
+.page-content tr:has(> :nth-child(4)) > :not(.cell-figure) { min-width: 9rem; }
+.page-content .cell-figure { text-align: right; white-space: nowrap; }
+.page-content td.cell-figure { font: 600 1.4rem / 1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; color: var(--color-secondary); }
+.page-content tr.share { position: relative; }
+.page-content tr.share > :first-child::after { content: ''; position: absolute; left: 0; bottom: -1px; width: var(--share); height: 3px; background: var(--color-accent); }
+
+@media (min-width: 960px) {
+  .table-frame { margin: 2.75rem 0; padding-inline: 0; }
+  .page-content :is(th, td) { padding-inline: 1.75rem; }
+  .page-content td { padding-block: 1rem 0.9rem; }
+  .page-content td:first-child { font-size: 1.45rem; }
+  .page-content td.cell-figure { font-size: 1.7rem; }
+}
+
+/* ---------- what can be pushed sideways ----------
+   It fades at the edge where it goes on (in browsers that tell the stylesheet how far it was pushed). */
+@property --fade-left { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-right { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes pushed {
+  0%, 85% { --fade-right: min(3rem, 12vw); }
+  15%, 100% { --fade-left: min(3rem, 12vw); }
+}
+@supports (animation-timeline: scroll()) {
+  .table-frame, .contents ol {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+    animation: pushed linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+/* ---------- lists, quotations, dividers ----------
+   The rules for lists weigh next to nothing (:where), so that the lists of cards and other blocks can go without them. */
+:where(.page-content) ul { list-style-image: var(--orn-mark); }
+:where(.page-content) ul ul { list-style-image: var(--orn-mark-open); }
+:where(.page-content) ol { list-style-image: none; }
+:where(.page-content) li::marker { color: var(--gold-ink); }
+:where(.page-content) ol > li::marker { font-family: var(--font-display); font-size: 1.2em; font-weight: 600; font-variant-numeric: lining-nums; }
+/* in two columns of text no entry stands alone, nor the words that lead to a list */
+.page-content li:last-child:not(:first-child) { break-before: avoid; }
+.page-content p:has(+ :is(ul, ol)) { break-after: avoid; }
+
+.page-content blockquote { max-width: 46rem; margin: 2.5rem auto; padding: 1.75rem 1rem; font: italic 500 clamp(1.4rem, 1.2rem + 1vw, 2rem) / 1.42 var(--font-display); text-align: center; text-wrap: balance; color: var(--color-secondary); }
+.page-content blockquote::before { content: ''; display: block; width: 6rem; height: 1px; margin: 0 auto 1.6rem; background: linear-gradient(90deg, transparent, var(--color-accent), transparent); }
+.page-content blockquote p { margin: 0; }
+.page-content blockquote cite { display: block; margin-top: 0.85em; font: 600 max(1.15rem, 0.68em) / 1.4 var(--font-display); color: var(--gold-ink); }
+
+/* one of three, by page */
+.rule-1 { --divider: var(--orn-strand); --divider-dark: var(--orn-strand-dark); }
+.rule-2 { --divider: var(--orn-twist); --divider-dark: var(--orn-twist-dark); }
+.rule-3 { --divider: var(--orn-twig); --divider-dark: var(--orn-twig-dark); }
+.page-content hr { height: 22px; margin: 2.75rem 0; border: 0; background: var(--divider, var(--orn-strand)) center / auto 100% no-repeat; }
+.page-content .on-dark hr { background-image: var(--divider-dark, var(--orn-strand-dark)); }
+/* right after a heading, a short line */
+.page-content :is(h2, h3, h4) + hr { --divider: none; --divider-dark: none; width: 3.5rem; height: 1px; margin: -0.25rem 0 1.5rem; background-color: var(--color-accent); }
+/* on a site without gold, plain marks and a plain line (styles/schemes.css) */
+.gold--none .page-content :is(ul, ul ul) { list-style-image: none; }
+.gold--none :is(.rule-1, .rule-2, .rule-3, .page-content hr) { --divider: none; --divider-dark: none; }
+.gold--none .page-content hr { height: 1px; background-color: var(--color-accent); }
+/* where a band ends or begins, its edge is divider enough */
+.part > hr:is(:first-child, :last-child), .part-words > hr:last-child { display: none; }
+
+@media (min-width: 960px) {
+  .page-content hr { height: 26px; margin-block: 3.25rem; }
+}
+
+/* ---------- "On this page" ----------
+   The index of a long page. On a wide screen it stands beside the opening words; on a phone above them, in two rows
+   to be pushed sideways, so that the text stays near the top. */
+.contents-title { padding-bottom: 0.75rem; border-bottom: 1px solid var(--hair); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.14em; line-height: 1.4; text-transform: uppercase; color: var(--gold-ink); }
+.contents ol { margin: 0; padding: 0; list-style: none; counter-reset: entry; }
+.contents li { margin: 0; counter-increment: entry; }
+.contents a { display: flex; font: 500 1.2rem / 1.15 var(--font-display); text-decoration: none; text-wrap: balance; }
+.contents a:not(:hover) { color: var(--color-foreground); }
+.contents a::after { content: counter(entry, lined); flex: none; font-variant-numeric: lining-nums tabular-nums; color: var(--gold-ink); }
+
+@media (max-width: 719px) {
+  .contents ol { display: grid; grid: repeat(2, auto) / auto-flow max-content; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scroll-padding-inline: var(--gutter); scroll-snap-type: x proximity; scrollbar-width: none; }
+  .contents ol::-webkit-scrollbar { display: none; }
+  .contents li { max-width: min(19.5rem, 80vw); padding-right: 1.75rem; border-bottom: 1px solid var(--hair); scroll-snap-align: start; }
+  .contents a { align-items: center; gap: 0.7rem; height: 100%; min-height: 3.1rem; padding-block: 0.5rem; }
+  .contents a:focus-visible { outline-offset: -2px; }
+  .contents a::after { order: -1; }
+}
+@media (min-width: 480px) and (max-width: 719px) { .contents li { width: 43vw; max-width: none; } }   /* a third column always shows that there is more */
+@media (min-width: 720px) {
+  .contents ol { columns: 2; column-gap: 3.5rem; padding-top: 0.6rem; -webkit-mask: none; mask: none; }
+  .contents li { break-inside: avoid; }
+  .contents a { align-items: last baseline; padding-block: 0.42rem; }
+  .contents a::before, .contents a::after { order: 1; }
+  /* grains of gold lead from the name to its number */
+  .contents a::before { content: ''; flex: 1 0 1.5rem; height: 3px; margin-inline: 0.6rem; background: radial-gradient(circle, var(--color-accent) 0.9px, transparent 1.3px) right / 8px 3px repeat-x; }
+}
+@media (max-width: 959px) {
+  .part--opening:has(> .contents) { display: flex; flex-direction: column; }
+  .page-content .part > .contents { order: -1; margin-bottom: clamp(2.25rem, 1.8rem + 1.6vw, 3.25rem); }
+}
+@media (min-width: 960px) {
+  .part:not(.part--opening) > .contents { margin-bottom: 3.25rem; }
+  .part--opening:has(> .contents) { align-items: start; }
+  .part--opening .contents ol { columns: auto; }
+}
+
+/* ---------- links that lead elsewhere ----------
+   A small arrow after one that opens another site, the word after one that opens a PDF. The joiner (\2060) keeps
+   the arrow on the line of the last word. Buttons have neither: the row is ruled out at the link's parent, because Safari
+   overlooks it in a :not() that stands beside a :has(). */
+@media (forced-colors: none) {
+  .page-content :where(:not(.btn-row > *)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img))::after {
+    content: '\2060';
+    padding-left: 0.82em;
+    background: currentColor;
+    -webkit-mask: var(--away) var(--away-at, right 0 top 42%) / 0.6em auto no-repeat;
+    mask: var(--away) var(--away-at, right 0 top 42%) / 0.6em auto no-repeat;
+  }
+  /* Safari draws no such shape within a line, only a full block. There the link keeps the room and the arrow hangs in it */
+  @supports (hanging-punctuation: first) {
+    .page-content :where(:not(.btn-row > *, .action)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img)) { padding-right: 0.82em; }
+    .page-content :where(:not(.btn-row > *)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img))::after { --away-at: right 0 top 47%; content: ''; position: absolute; height: 1lh; }
+  }
+}
+.page-content :where(:not(.btn-row > *)) > a[href$='.pdf' i]:not(.btn, :has(img))::after {
+  content: '\2060PDF';
+  position: static;
+  padding-left: 0.4em;
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+  font: 600 0.6em var(--font-primary);
+  letter-spacing: 0.08em;
+  color: var(--color-muted);
+}
+
+/* ---------- without ornaments ----------
+   for those who ask for more contrast, and in colours of the reader's own */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .video-cover { background: var(--ground); }
+  .contact-card { border: 1px solid; }
+  .page-content .portal-wait, .contents a::before { background: none; }
+  .page-content :is(ul, ul ul) { list-style-image: none; }
+  .page-content hr { --divider: none; --divider-dark: none; height: 0; border-top: 1px solid; }
+}
+@media (forced-colors: active) {
+  .carousel-bar input { -webkit-appearance: auto; appearance: auto; }
+}

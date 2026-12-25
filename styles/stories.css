@@ -1,0 +1,278 @@
+/* ========================================================================
+   STORIES — a story's card, the list of stories, and a story's own page
+   ======================================================================== */
+
+/* ---------- a card (components/StoryCard.tsx) ----------
+   A photo stands above its words. A story without one begins with its words, and the gold vine
+   fills what they leave, below them or, on a wide card, beside them. .story-card is only the place
+   in the row: its width decides how the sheet in it is laid out. */
+.story-card { position: relative; container-type: inline-size; }
+.story-card[hidden] { display: none; }
+.story-sheet { display: flex; flex-direction: column; height: 100%; background: var(--color-surface); border: 1px solid var(--color-border); transition: border-color var(--transition); }
+.story-card:hover .story-sheet { border-color: var(--color-accent); }
+
+.story-picture { position: relative; flex: 1 0 auto; overflow: hidden; }
+.story-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); }
+.story-card:hover .story-picture img { transform: scale(1.03); }
+.story-card--photo .story-picture { min-height: clamp(12rem, 60cqi, 26rem); }
+.story-card--vine .story-picture { order: 1; min-height: 8.5rem; background: linear-gradient(200deg, var(--ground-4), var(--color-dark)); }
+
+/* The same vine on each, but it shows another side of itself: a sweep of the stem, the stem coming in
+   from the edge, or the coil; and some are turned over */
+.story-card--vine .story-picture::after { content: ''; position: absolute; inset: 0; background: var(--orn-vine) var(--side, 60% 88%) / max(100%, var(--width, 26) * var(--unit, 1rem)) auto no-repeat; opacity: 0.75; transform: scale(var(--x, 1), var(--y, 1)); }
+.story-card:nth-child(3n + 1 of :not([hidden])) { --side: 100% 70%; --width: 30; }
+.story-card:nth-child(3n + 2 of :not([hidden])) { --side: 0 30%; }
+.story-card:nth-child(even of :not([hidden])) { --x: -1; }
+.story-card:nth-child(4n of :not([hidden])) { --y: -1; }
+
+.story-words { display: flex; flex-direction: column; padding: 1.6rem 1.5rem 1.35rem; }
+.story-date { margin-bottom: 0.5rem; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-accent-deep); }
+.story-title { font-size: min(1.45rem, 11.5cqw); line-height: 1.16; text-wrap: balance; } /* a long word fits the narrowest card */
+.story-title a { color: inherit; }
+.story-title a::after { content: ''; position: absolute; inset: 0; }
+.story-title a:focus-visible { outline: none; }
+.story-title a:focus-visible::after { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.story-opening { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; text-wrap: pretty; margin-top: 0.55rem; font-size: 0.92rem; line-height: 1.6; color: var(--color-muted); }
+/* in pieces, for narrow, wide and very wide cards: the one shown last has an ellipsis if its sentence goes on */
+.story-opening > span ~ span { display: none; }
+.story-opening > .goes-on:first-child::after { content: '…'; }
+.story-themes { margin-top: 0.85rem; font-size: 0.72rem; line-height: 1.6; color: var(--color-accent-deep); text-wrap: balance; }
+
+/* a wide card has room for larger words, and for the vine beside them */
+@container (min-width: 26.5rem) {
+  .story-title { font-size: 1.6rem; }
+  .story-opening > span:nth-child(2) { display: inline; }
+  .story-opening > .goes-on:first-child::after { content: none; }
+  .story-opening > .goes-on:nth-child(2)::after { content: '…'; }
+  .story-card--vine .story-sheet { flex-direction: row; }
+  .story-card--vine .story-words { flex: 3 1 0; }
+  .story-card--vine .story-picture { flex: 2 1 0; }
+  .story-card--vine .story-themes { margin-top: auto; padding-top: 1rem; }
+}
+@container (min-width: 32rem) {
+  .story-words { padding: 1.6rem 2rem 1.5rem; }
+  .story-title { font-size: 1.8rem; }
+  .story-opening { margin-top: 0.75rem; font-size: 1rem; line-height: 1.65; }
+}
+@container (min-width: 34rem) {
+  .story-card--vine .story-opening > span { display: inline; }
+  .story-card--vine .story-opening > .goes-on::after { content: none; }
+}
+@container (min-width: 46rem) {
+  .story-opening > span:nth-child(3) { display: inline; }
+  .story-opening > .goes-on:nth-child(2)::after { content: none; }
+}
+/* on a phone a story without a photo is one line: its title beside a strip of the vine */
+@media (max-width: 639px) {
+  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-sheet { flex-direction: row; }
+  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-words { flex: 1; justify-content: center; min-height: 6.5rem; padding: 1rem 1.1rem; }
+  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-picture { --unit: 0.54rem; flex: 0 0 5rem; min-height: 0; }
+  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) :is(.story-opening, .story-themes) { display: none; }
+  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-title { font-size: 1.25rem; }
+}
+
+/* Under a story and on the homepage: a few of them in one row */
+.story-grid { display: flex; flex-direction: column; gap: 0.75rem; }
+@media (min-width: 720px) {
+  .story-grid { flex-direction: row; gap: 1.25rem; }
+  .story-grid > .story-card { flex: 2 1 0; }
+  .story-grid > .story-card--photo { flex-grow: 3; }
+}
+
+/* ---------- the list (components/StoriesView.tsx) ----------
+   Cards stand in the order of their dates. --share is how much of its row each asks for, in hundredths,
+   and what a row has left over is shared out, so every row is full with any theme. On a wide window one
+   with a photo or a longer text asks for half, any other for a quarter. The first is as large as three. */
+.stories { padding: clamp(2rem, 6.4vw, 4.5rem) max(var(--gutter), calc((100% - var(--page-width)) / 2)) clamp(3rem, 2rem + 3vw, 5rem); }
+.stories-empty { padding-block: 2.5rem; text-align: center; color: var(--color-muted); }
+.story-list { --gap: 0.75rem; display: flex; flex-wrap: wrap; gap: var(--gap); }
+.story-list > * { flex: 1 1 100%; }
+
+@media (min-width: 640px) {
+  .story-list { --gap: 1.25rem; }
+  .story-list > .story-card { flex: var(--share, 50) 1 calc(var(--share, 50) * 1% - var(--gap)); }
+}
+/* With two in a row the rows take turns, whatever they hold: one alone, a larger beside a smaller one, two
+   alike, a smaller beside a larger one. Alone, a photo stands beside its words, and the vine shows its whole coil. */
+@media (min-width: 640px) and (max-width: 959px) {
+  .story-list > .story-card:nth-child(7n + 1 of .story-card:not([hidden])) { --share: 100; }
+  .story-list > .story-card:is(:nth-child(7n + 2 of .story-card:not([hidden])), :nth-child(7n + 7 of .story-card:not([hidden]))) { --share: 60; }
+  .story-list > .story-card:is(:nth-child(7n + 3 of .story-card:not([hidden])), :nth-child(7n + 6 of .story-card:not([hidden]))) { --share: 40; }
+  @container (min-width: 35rem) {
+    .story-list:not(.story-list--rows) > .story-card:not(.story-card--lead) .story-sheet { flex-direction: row; min-height: 18rem; }
+    .story-list > .story-card--photo:not(.story-card--lead) .story-picture { flex: 3 1 0; }
+    .story-list > .story-card--photo:not(.story-card--lead) .story-words { flex: 2 1 0; justify-content: center; }
+    .story-list > .story-card--photo:not(.story-card--lead) .story-opening > span:nth-child(3) { display: none; }
+    .story-list > .story-card--photo:not(.story-card--lead) .story-opening > .goes-on:nth-child(2)::after { content: '…'; }
+    .story-list > .story-card--vine .story-picture { --width: 0; }
+  }
+}
+/* With three in a row a larger one takes what a smaller one leaves it */
+@media (min-width: 960px) and (max-width: 1199px) {
+  .story-list > .story-card { --share: 33.3; flex-grow: 1; }
+  .story-list > :is(.story-card--photo, .story-card--long) { --share: 50; flex-grow: 99; }
+}
+@media (min-width: 960px) {
+  .story-list { --gap: 1.5rem; }
+  .story-list > .story-card--lead { flex: 6 1 57%; order: -2; margin-bottom: 1.5rem; }
+  .story-card--lead .story-sheet { min-height: 38rem; }
+  .story-card--lead .story-title { font-size: clamp(2rem, 1.2rem + 1.4vw, 2.6rem); }
+  .story-card--lead.story-card--vine .story-title { font-size: clamp(2.3rem, 1rem + 2.2vw, 3.2rem); line-height: 1.08; }
+  .story-card--lead.story-card--vine .story-opening { margin-top: auto; padding-top: 2rem; font-size: 1.15rem; }
+  .story-card--lead.story-card--vine .story-themes { margin-top: 0; }
+  .story-card--lead .story-picture { --width: 42; --side: 8% 50%; }
+}
+@media (min-width: 1200px) {
+  .story-list > .story-card { --share: 25; }
+  .story-list > :is(.story-card--photo, .story-card--long) { --share: 50; }
+  .story-list > .story-card--lead { flex: 8 1 61%; }
+}
+
+/* Or rows, if the settings of the stories page say so: an index of dates, titles and themes, each with a small picture */
+.story-list--rows > .story-card:not(.story-card--lead) .story-picture { order: 1; }
+@media (min-width: 640px) {
+  .story-list--rows { row-gap: 0; }
+  .story-list--rows > .story-card--lead { margin-bottom: 2.5rem; }
+  .story-list--rows > .story-card:not(.story-card--lead) { flex-basis: 100%; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-sheet { flex-direction: row; background: none; border-width: 1px 0 0; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-words { flex: 1; display: grid; grid-template: auto auto / 7.5rem minmax(0, 1fr); align-content: center; align-items: baseline; padding: 1.4rem 2rem 1.4rem 0; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-picture { --unit: 0.8rem; flex: 0 0 11rem; min-height: 6rem; margin-block: 1rem; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-date { margin: 0; }
+  .story-list--rows > .story-card:not(.story-card--lead) :is(.story-title, .story-opening) { grid-column: 2; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-title { font-size: 1.6rem; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-opening { margin-top: 0.35rem; font-size: 0.95rem; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-opening > span ~ span { display: none; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-opening > .goes-on:first-child::after { content: '…'; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-themes { display: none; }
+}
+@media (min-width: 1200px) {
+  .story-list--rows > .story-card:not(.story-card--lead) .story-words { grid-template-columns: 9.5rem minmax(0, 1fr) 15rem; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-opening > span:nth-child(2) { display: inline; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-opening > .goes-on:first-child::after { content: none; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-opening > .goes-on:nth-child(2)::after { content: '…'; }
+  .story-list--rows > .story-card:not(.story-card--lead) .story-themes { display: block; grid-area: 1 / 3 / span 2; margin: 0; padding: 0 0 0 3rem; }
+}
+
+/* The themes are an index, and grow on a tree: the rule under each name runs on as a branch of the
+   drawing (scripts/ornaments/stories.mjs), which is why a line is 2.8rem high and the lines keep to
+   the bottom. --trunk is where the trunk stands, from the right edge of the page inwards; --tree is 0
+   where there is none, and the lines take its room. */
+.themes { position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 1fr; align-content: end; column-gap: 1.25rem; margin-bottom: 1.25rem; }
+.theme { display: flex; align-items: baseline; gap: 0.5rem; height: 2.8rem; padding: 0.85rem 0 0; border: 0; border-bottom: 1px solid rgba(var(--gold-deep), 0.4); background: none; font: 600 1.2rem / 1.15 var(--font-display); color: var(--color-foreground); white-space: nowrap; cursor: pointer; }
+.theme:hover { color: var(--color-accent-deep); }
+.theme-count { font: 500 0.72rem / 1 var(--font-primary); color: var(--color-accent-deep); }
+.theme[aria-pressed='true'] { color: var(--color-primary-dark); border-color: transparent; background: linear-gradient(to right, var(--color-accent-deep) 40%, rgba(var(--gold-deep), 0.6)) bottom / 100% 2px no-repeat border-box; }
+.themes::after { content: ''; position: absolute; z-index: -1; pointer-events: none; }
+@media (scripting: none) { .themes { display: none; } }
+
+@media (max-width: 639px) {
+  .theme:nth-child(even) { margin-right: calc(4.75rem * var(--tree, 1)); }
+  .themes::after { right: calc(-1 * var(--gutter)); bottom: -9.25rem; width: 7.125rem; height: 24.25rem; background: url('art/story-tree-small.svg') 0 0 / 100% 100% no-repeat; -webkit-mask-image: linear-gradient(#000 66%, transparent); mask-image: linear-gradient(#000 66%, transparent); }
+}
+@media (min-width: 640px) {
+  .themes { --trunk: clamp(0rem, 50vw - 20rem, 5.5rem); padding-right: calc((11.9rem + var(--trunk)) * var(--tree, 1)); }
+  .themes::after { left: calc(100% - 18.75rem - var(--trunk)); bottom: -2.6rem; width: 35.75rem; height: 20.6rem; background: url('art/story-tree.svg') 0 0 / 35.75rem auto no-repeat; }
+}
+@media (min-width: 960px) {
+  .themes { --trunk: -1.5rem; order: -1; flex: 4 1 calc(43% - var(--gap)); grid-template-columns: 1fr; margin-bottom: 1.5rem; padding-bottom: calc(9.5rem * var(--tree, 1)); }
+  .themes::after { bottom: -0.25rem; height: 41.75rem; }
+  .theme { font-size: 1.35rem; }
+}
+@media (min-width: 1200px) { .themes { --trunk: -0.75rem; flex-basis: calc(39% - var(--gap)); padding-left: 1.5rem; } }
+
+/* ---------- a story's own page (components/ContentView.tsx) ----------
+   Its text falls into parts as on every page (styles/page.css), but composeStory() in lib/compose.ts lets
+   a short first paragraph lead, and makes small headings of its labels. */
+.story-bar { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 2.5rem; padding-block: 0.6rem; border-bottom: 1px solid var(--color-border); }
+.story-tags { display: flex; flex-wrap: wrap; column-gap: 1.75rem; }
+.page-content .story-back { margin: 0; }
+.page-content .story-bar a { display: inline-flex; align-items: center; gap: 0.6em; min-height: 2.75rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; text-decoration: none; color: var(--color-accent-deep); }
+.page-content .story-bar a:hover { color: var(--color-primary-dark); text-decoration: underline; text-underline-offset: 0.45em; }
+
+.page-content--story .prose h2 { margin: 2rem 0 0.5rem; font-size: 1.55rem; line-height: 1.2; break-after: avoid; }
+.page-content--story .prose > :is(h2, .kept):first-child, .page-content--story .prose > .kept:first-child > h2 { margin-top: 0; }
+.page-content--story .prose > .uncut { break-inside: avoid; }
+.page-content--story .film-caption { margin-top: 0.9rem; font: italic 500 1.12rem / 1.35 var(--font-display); text-align: center; color: var(--color-muted); }
+.page-content--story .prose--columns > p:not(:has(> img)) { break-after: auto; }
+.page-content--story .prose--columns > p:has(+ p img) { break-after: avoid; }   /* the words over a picture stay with it */
+/* (pictures side by side) */
+.page-content .titled img { margin-block: 0; }
+.titled > p:not(:has(img)) { margin-bottom: 0.9rem; font: 500 1.35rem / 1.25 var(--font-display); color: var(--color-secondary); text-wrap: balance; }
+@media (min-width: 700px) {
+  .titled { display: grid; grid: auto auto / auto-flow minmax(0, 1fr); column-gap: clamp(1.25rem, 2.5vw, 2.25rem); margin-top: 2.5rem; }
+  .titled > p:not(:has(img)) { align-self: end; }
+  .page-content .titled > p { margin-top: 0; }
+}
+.page-content--story :is(.prose--lead, .lead) { --initial: 2; --initial-size: 3.28em; font: 500 clamp(1.5rem, 1.1rem + 0.9vw, 1.85rem) / 1.42 var(--font-display); }
+
+/* The end: a drawing of what the story is about (lib/ornament.ts: endingFor) comes in from the edge of the
+   window and hangs over into what follows, by --below, but not as far as the cards there. Two columns of
+   words leave it their last corner; under photos, films and other words it has a strip of its own. */
+.more-stories > .container { position: relative; }
+.page-main:has(.page-content--story > .part--sand:last-child) + .more-stories { background: var(--color-background); }
+.ending > .part:last-child:not(.art, .on-dark) { --size: min(45.2vw, 44rem); --below: min(var(--size) * var(--hang, 0.394), 14.5rem); position: relative; isolation: isolate; padding-bottom: max(var(--band), var(--size) * 0.644 - var(--below)); }
+.ending > .part:last-child:not(.art, .on-dark)::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: calc(-1 * var(--below));
+  width: var(--size);
+  aspect-ratio: 652 / 420;
+  background: var(--wide) 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+}
+/* (with no other stories to follow, as in the editor, it ends with the text) */
+.page-main:not(:has(+ .more-stories)) .ending > .part:last-child:not(.art, .on-dark) { --below: 0px; }
+@media (max-width: 959px) {
+  /* (the heading that follows does not shrink with it: on a small phone it hangs over less) */
+  .ending > .part:last-child:not(.art, .on-dark) { --size: min(79vw, 25rem); --below: calc(var(--size) * 0.311 - max(0px, 390px - 100vw) * 0.55); }
+  .ending > .part:last-child:not(.art, .on-dark)::after { aspect-ratio: 308 / 200; background-image: var(--small); }
+}
+@media (min-width: 960px) {
+  .ending > .part:last-child:not(.art, .on-dark):has(> :is(.prose--columns, .media-row--even):last-child) { --below: calc(var(--size) * 0.288); padding-bottom: var(--band); }
+  .ending > .part:last-child:not(.art, .on-dark) > :is(.prose--columns, .media-row--even):last-child::after { content: ''; display: block; height: max(var(--size) * 0.26, var(--size) * 0.644 - var(--below) - var(--band)); }
+  /* a picture and its words keep to the columns of the text. Many words go on under it, or it would stand small beside them */
+  .page-content--story .media-row--inset.media-row--plain { --far: 0px; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(3.5rem, 7vw, 6.5rem); }
+  .page-content--story .media-row--inset.media-row--even { display: block; columns: 2; column-rule: 1px solid rgba(var(--gold-deep), 0.32); orphans: 3; widows: 3; }
+  .page-content--story .media-row--even .media-row-media { position: static; break-inside: avoid; margin-bottom: 1.75rem; }   /* (words go on under it) */
+  .page-content--story .media-row--even .media-row-before + .media-row-media { margin-top: 1.75rem; }
+  .page-content--story .media-row--even li { break-inside: avoid; }
+  /* a pause between two stretches of a long text */
+  .page-content--story .prose--columns + .prose--columns::before { content: ''; display: block; column-span: all; height: 12px; margin-bottom: 2.6rem; background: var(--orn-lozenge) center / 36px 12px no-repeat, linear-gradient(to right, transparent, var(--color-accent)) calc(50% - 50px) center / 54px 1px no-repeat, linear-gradient(to left, transparent, var(--color-accent)) calc(50% + 50px) center / 54px 1px no-repeat; }
+}
+
+/* the endings, one line each: the drawing for a wide window and the one for a narrow one (scripts/ornaments/endings/) */
+.ending--pomegranate { --wide: url('art/ending-pomegranate.svg'); --small: url('art/ending-pomegranate-small.svg'); }
+.ending--needle { --wide: url('art/ending-needle.svg'); --small: url('art/ending-needle-small.svg'); --hang: 0.288; }
+.ending--pen { --wide: url('art/ending-pen.svg'); --small: url('art/ending-pen-small.svg'); --hang: 0.288; }
+.ending--book { --wide: url('art/ending-book.svg'); --small: url('art/ending-book-small.svg'); }
+.ending--star { --wide: url('art/ending-star.svg'); --small: url('art/ending-star-small.svg'); }
+.ending--lantern { --wide: url('art/ending-lantern.svg'); --small: url('art/ending-lantern-small.svg'); }
+.ending--key { --wide: url('art/ending-key.svg'); --small: url('art/ending-key-small.svg'); }
+.ending--parasol { --wide: url('art/ending-parasol.svg'); --small: url('art/ending-parasol-small.svg'); }
+.ending--optics { --wide: url('art/ending-optics.svg'); --small: url('art/ending-optics-small.svg'); --hang: 0.288; }
+.ending--letters { --wide: url('art/ending-letters.svg'); --small: url('art/ending-letters-small.svg'); }
+.ending--almond { --wide: url('art/ending-almond.svg'); --small: url('art/ending-almond-small.svg'); }
+.ending--dates { --wide: url('art/ending-dates.svg'); --small: url('art/ending-dates-small.svg'); }
+.ending--rice { --wide: url('art/ending-rice.svg'); --small: url('art/ending-rice-small.svg'); }
+.ending--miswak { --wide: url('art/ending-miswak.svg'); --small: url('art/ending-miswak-small.svg'); }
+.ending--nigella { --wide: url('art/ending-nigella.svg'); --small: url('art/ending-nigella-small.svg'); }
+.ending--cane { --wide: url('art/ending-cane.svg'); --small: url('art/ending-cane-small.svg'); }
+.ending--jasmine { --wide: url('art/ending-jasmine.svg'); --small: url('art/ending-jasmine-small.svg'); }
+.ending--citron { --wide: url('art/ending-citron.svg'); --small: url('art/ending-citron-small.svg'); }
+.ending--olive { --wide: url('art/ending-olive.svg'); --small: url('art/ending-olive-small.svg'); }
+.ending--rivers { --wide: url('art/ending-rivers.svg'); --small: url('art/ending-rivers-small.svg'); }
+.ending--comb { --wide: url('art/ending-comb.svg'); --small: url('art/ending-comb-small.svg'); }
+.ending--cart { --wide: url('art/ending-cart.svg'); --small: url('art/ending-cart-small.svg'); }
+
+/* a site with less gold (styles/schemes.css) keeps the vine; one with none doesn't */
+:is(.gold--quiet, .gold--none) .themes { --tree: 0; }
+:is(.gold--quiet, .gold--none) .themes::after,
+.gold--none .story-card--vine .story-picture { display: none; }
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .themes { --tree: 0; }
+  .themes::after, .story-card--vine .story-picture::after { display: none; }
+  .ending > .part:last-child:not(.art, .on-dark) { --size: 0px; }
+}

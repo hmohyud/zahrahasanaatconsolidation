@@ -1,0 +1,127 @@
+/* ========================================================================
+   LOOKS: FACTS THAT ARE DRAWN (components/blocks/facts.tsx): what the cards "medallion" and "stem" share.
+   Their drawings and where those stand: medallion.css, stem.css
+   ======================================================================== */
+
+/* ---------- where they lie ----------
+   Not on a box: their section is the ground. The card reaches beyond its words by --left, --right, --over and --under, as far
+   as the edges of the window and of the section. These cut its drawings, which so grow out of them; where the ground goes
+   on beyond the card, the drawings thin out into it, over --thin-over and --thin-under */
+.fact-box {
+  --left: var(--to-window);
+  --right: var(--to-window);
+  --over: calc(var(--band) + 1rem);
+  --under: var(--over);
+  --thinned: linear-gradient(transparent, #000 var(--thin-over, 0px), #000 calc(100% - var(--thin-under, 0px)), transparent);
+  padding: var(--over) var(--right) var(--under) var(--left);
+  border: 0;
+}
+.fact-box:not(.cards > *) { background: none; }
+.page-content :is(.part, .part-words) > .fact-box { margin-inline: calc(var(--left) * -1) calc(var(--right) * -1); }
+.page-content :is(.part, .part-words) > .fact-box:first-child { margin-top: calc(-1 * var(--band-above, var(--band))); }
+.page-content :is(.part, .part-words:last-child) > .fact-box:last-child { margin-bottom: calc(-1 * var(--band)); }
+/* a drawing of the section has its room there */
+.art .fact-box { --thin-over: min(var(--room-above, 0rem), var(--over)); --thin-under: min(var(--room-below, 0rem), var(--under)); mask-image: var(--thinned); }
+/* something else stands there, or a section with the same ground, or the drawing at the end of a story (stories.css) */
+.fact-box:not(:first-child) { --over: 2.5rem; }
+.fact-box:not(:last-child) { --under: 2.5rem; }
+.fact-box:not(:first-child),
+.part:is(.part--ivory + .part--ivory, .part--sand + .part--sand, .part--green + .part--green, .part--night + .part--night) .fact-box { --thin-over: var(--over); mask-image: var(--thinned); }
+.fact-box:not(:last-child),
+.part:is(.part--ivory:has(+ .part--ivory), .part--sand:has(+ .part--sand), .part--green:has(+ .part--green), .part--night:has(+ .part--night)) .fact-box,
+.ending > .part:last-child:not(.art, .on-dark) .fact-box { --thin-under: var(--under); mask-image: var(--thinned); }
+
+/* In one of two columns it is as high as the section, and has one edge of the window, the right one. Towards the other
+   column it thins out. On a very wide window it moves out with that edge, so that its drawing and its words stay together */
+@media (min-width: 960px) {
+  .part-words:has(> .fact-box) { display: flex; flex-direction: column; align-self: stretch; }
+  .page-content :is(.part-words, .part--with-card) > .fact-box {
+    --out: max(0rem, var(--to-window) - 5.5rem);
+    --left: 3rem;
+    --right: calc(var(--to-window) - var(--out));
+    flex: auto;
+    margin-inline: calc(var(--out) * 0.5 - var(--left)) calc(var(--to-window) * -1);
+    mask-image: var(--thinned), linear-gradient(to right, transparent, #000 var(--left));
+    mask-composite: intersect;
+  }
+  .part-words > .fact-box:only-child { align-content: center; }
+  .page-content .part--with-card > .fact-box { --over: var(--band); --thin-over: calc(var(--band) - var(--band-above, var(--band))); margin-top: calc(-1 * var(--band-above, var(--band))); }
+  .page-content :is(.part-words, .part--with-card) > .highlight-card--stem:not(.in-type) { align-content: end; }
+  :is(.part-words, .part--with-card) > .fact-box:not(.in-type) .fact:not(.lead, .fact--lead) > .fact-words { max-width: 36rem; }
+  /* in the left column it is turned over, all but its words */
+  .page-content :is(.part--left > .part-words, .part--with-card.part--right) > .fact-box { margin-inline: calc(var(--to-window) * -1) calc(var(--out) * 0.5 - var(--left)); }
+  :is(.part--left > .part-words, .part--with-card.part--right) > .fact-box,
+  :is(.part--left > .part-words, .part--with-card.part--right) > .fact-box :is(.highlight-head, .fact-words, .highlight-rest) { scale: -1 1; }
+  :is(.part--left > .part-words, .part--with-card.part--right) > .fact-box .fact-words { margin-left: auto; }
+}
+
+/* among other cards it has a ground like theirs */
+.cards > .fact-box { --left: min(var(--gutter), 2.5rem); --right: var(--left); --over: clamp(2rem, 1.5rem + 1.7vw, 3rem); --under: var(--over); mask-image: none; }
+
+/* 0 where nothing is drawn: for a reader who asked for more contrast or for colours of their own, on a site without gold,
+   and where letters are so large that they need all the room. The looks multiply the sizes of their drawings by it */
+.facts { --drawings: 1; }
+.gold--none .facts { --drawings: 0; }
+@media (prefers-contrast: more), (forced-colors: active) { .facts { --drawings: 0; } }
+@container card (max-width: 12rem) { .facts { --drawings: 0; } }
+
+/* ---------- the words ---------- */
+.fact-box .highlight-head { margin-bottom: 1.25rem; }
+.fact-box .highlight-head :is(h2, h3, h4) { font-size: clamp(1.6rem, 1.25rem + 1vw, 2.15rem); }
+.facts > .highlight-rest > :last-child { margin-bottom: 0; }
+.facts > :is(ul, ol) { margin: 0; padding: 0; list-style: none; }
+.facts .fact { position: relative; margin: 0; font: 500 clamp(1.2rem, 1.1rem + 0.35vw, 1.4rem) / 1.26 var(--font-display); font-variant-numeric: lining-nums; text-wrap: balance; }
+/* what is set large: --large is its size, --column the width it has to fit into. With these line heights the space over
+   and under a line looks the same with and without large words in it */
+.fact-figure { --large: 2em; --letter: 0.46; font-weight: 500; font-size: clamp(1em, var(--column, 100cqi) / (var(--letters) * var(--letter)), var(--large)); line-height: 0.9; color: var(--color-secondary); white-space: nowrap; }
+.fact-figure.in-words { --letter: 0.5; }
+.fact-figure.deep { line-height: 1.15; }   /* letters in it hang below the line */
+.fact-figure strong { font-weight: inherit; color: inherit; }
+.unbroken { white-space: nowrap; }
+@container card (max-width: 16rem) { .fact-figure, .unbroken { white-space: normal; } }
+
+/* ---------- the gold of the drawings ----------
+   A grain is light, middle and deep gold; the edge of a petal shimmers between three others (--sheen, set by facts.tsx);
+   inside it is --petal, a little lighter than the ground, or a little darker: a grain in a dark drop would be an eye */
+.fact-box {
+  --petal: var(--color-light-gray);
+  --gold-1: color-mix(in srgb, var(--color-accent-pale) 70%, #fff);
+  --gold-2: rgb(var(--gold-deep));
+  --gold-3: var(--color-accent-deep);
+  --edge-1: var(--gold-1);
+  --edge-2: color-mix(in srgb, var(--color-accent-pale), var(--color-accent));
+  --edge-3: var(--color-accent);
+  --line: 0.75px;
+}
+@media (min-width: 640px) { .fact-box { --line: 1px; } }
+.part--sand .fact-box { --petal: var(--color-background); }
+.on-dark .fact-box {
+  --petal: var(--green-2);
+  --gold-2: rgb(var(--gold));
+  --gold-3: color-mix(in srgb, var(--gold-2) 55%, #000);
+  --edge-1: color-mix(in srgb, var(--gold-2) 75%, var(--petal));
+  --edge-2: color-mix(in srgb, var(--gold-2) 50%, var(--petal));
+  --edge-3: color-mix(in srgb, var(--gold-2) 36%, var(--petal));
+}
+.part--night .fact-box { --petal: var(--night-3); }
+
+.facts svg { display: block; overflow: hidden; opacity: var(--drawings); }
+.facts > .facts-sheen { position: absolute; width: 0; height: 0; }
+.facts-sheen stop { stop-color: var(--edge-2); }
+.facts-sheen stop:nth-child(even) { stop-color: var(--edge-1); }
+.facts-sheen stop:nth-child(3) { stop-color: var(--edge-3); }
+/* a leaf, its gold edge, and fine lines. No ancestors in these: the copies that <use> makes of a petal do not know theirs */
+.petal, .petal-band, .petal-line { stroke: var(--gold-2); stroke-width: var(--line); stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.petal { fill: var(--petal); }
+.petal-band { fill: var(--sheen, var(--edge-2)); }
+.petal-line { fill: none; stroke-opacity: 0.8; }
+/* a dotted line with round ends is a row of grains, --w wide; a hollow grain is one that does not count */
+.facts .grains { fill: none; stroke-linecap: round; }
+.facts .rim { stroke: var(--gold-3); stroke-width: var(--w); }
+.facts .edge { stroke: var(--gold-2); stroke-width: var(--w); }
+.facts .body { stroke: var(--gold-2); stroke-width: calc(var(--w) * 0.84); }
+.facts .light { stroke: var(--gold-1); stroke-width: calc(var(--w) * 0.3); transform: translate(calc(var(--w) * var(--lit, -0.15)), calc(var(--w) * var(--lit-y, -0.17))); }
+.facts .hole { stroke: var(--petal); stroke-width: calc(var(--w) * 0.74); }
+
+/* a fact stands still while it comes into view (.reveal, public/site.js): what appears is its drawing */
+.facts .fact.reveal { opacity: 1; transform: none; transition: none; animation: none; }

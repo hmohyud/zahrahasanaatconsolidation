@@ -1,0 +1,158 @@
+/* ========================================================================
+   LOOKS: LISTS, and whatever else has an order (lib/looks.mjs)
+
+     .list--steps      steps side by side on one thread                      LISTS
+     .list--path       steps below each other on one thread
+     .list--points     points side by side, each under its number
+     .list--large      a plain list in large words (gather.css)
+     .topics--panels   topics as panels, the points of their lists level     TOPICS
+     .prose--timeline  paragraphs along a line, with the years they name     TEXTS
+     .list--beside     a list beside the words that lead to it
+     a section that is nothing but its heading is an announcement
+
+   A number stands in a ring, as the verses do in an illuminated Qur'an; in a list
+   without numbers it is a grain of gold. On a phone every list runs down; on a
+   wide screen also one that stands beside the words that lead to it.
+   ======================================================================== */
+.part { --gold-ink: var(--color-accent-deep); --hair: rgba(var(--gold-deep), 0.6); }
+.part.on-dark { --gold-ink: var(--color-accent-pale); --hair: rgba(var(--gold), 0.6); }
+
+.list { --ring: 2.6rem; counter-reset: step; }
+.page-content .list { margin-inline: 0; margin-bottom: 0; padding: 0; list-style: none; }
+.page-content .list > li { position: relative; margin: 0; padding: 0.35rem 0 1.6rem calc(var(--ring) + 0.9rem); counter-increment: step; }
+.page-content .list > li:last-child { min-height: var(--ring); padding-bottom: 0; }
+.list > li::before {
+  content: counter(step, lined);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--ring);
+  background: var(--orn-numeral) center / contain no-repeat;
+  font: 600 calc(var(--ring) * 0.5) / var(--ring) var(--font-display);
+  font-variant-numeric: lining-nums;
+  text-align: center;
+  color: var(--gold-ink);
+}
+.on-dark .list > li::before { background-image: var(--orn-numeral-dark); }
+ul.list > li::before { content: '\25C6'; font-size: 0.45rem; }
+.list > li::after { content: ''; position: absolute; left: calc(var(--ring) / 2); top: calc(var(--ring) + 0.2rem); bottom: 0.2rem; width: 1px; background: var(--hair); }
+.list--points > li::after, .list > li:last-child::after { display: none; }
+
+/* inside a step */
+.page-content .list li > :is(ol, ul) { display: grid; gap: 0.8rem; margin: 0.8rem 0 0; padding: 0; list-style: none; }
+.page-content .list li li { margin: 0; }
+.page-content .list li li li { font-size: 0.94em; line-height: 1.6; }
+/* the thing to do there: all of it can be pressed */
+.action { --plate: var(--color-secondary); --ink: #fff; position: relative; max-width: 26rem; padding: 0.7rem 2.6rem 0.7rem 1.1rem; border: 1px solid transparent; background: var(--plate); color: var(--ink); line-height: 1.5; transition: background var(--transition); }
+.on-dark .action { --plate: var(--color-accent-pale); --ink: var(--color-dark); }
+.action:has(a:hover) { background: color-mix(in srgb, var(--plate), var(--ink) 12%); }
+.page-content .action :is(a, strong) { color: inherit; outline-color: currentColor; }
+.action a:first-child::after { content: '\2192'; content: '\2192' / ''; position: absolute; inset: 0; display: grid; place-content: center end; padding-right: 0.9rem; }
+/* the mark of a link to another site, or to a PDF (styles/looks/pieces.css), stands there too */
+.page-content .list .action a:first-child::after { --away-at: right 1rem top 50%; height: auto; color: inherit; }
+
+@media (min-width: 960px) {
+  .part > .list { --ring: 3.1rem; }
+  .page-content .part > .list > li:not(:last-child) { padding-bottom: 1.9rem; }
+  .part > .list--path:not(.by-1) { columns: 2; column-gap: clamp(3.5rem, 7vw, 6.5rem); }
+  .part > .list--path > li { break-inside: avoid; }
+
+  /* beside the words that lead to it, which stay in view */
+  .part:has(> .list--beside) { --words: 1; --list: 2; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .part:is(.part--right:not(.art), .part--left.art):has(> .list--beside) { --words: 2; --list: 1; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .part > .part-words:has(+ .list--beside) { grid-column: var(--words); position: sticky; top: calc(var(--header-height) + var(--band)); align-self: start; }
+  .page-content .part > .list--beside { grid-area: 1 / var(--list); margin-top: 0; }
+  /* with a drawing the list stands where other sections have their words, and they stand over the drawing: the longer the
+     list, the more room there is under them (lib/looks.mjs: UNDER_WORDS) */
+  .part.art:has(> .part-words + .list--beside) { grid-template-rows: auto minmax(clamp(18rem, 26vw, 30rem), 1fr); }
+  .page-content .art > .list--beside { grid-row-end: span 2; }
+  .part.art:has(> .list--beside)::before, .part.art:has(> .list--beside)::after { grid-row: 2 / auto; }
+  .part.art:has(> .list--beside + *)::before, .part.art:has(> .list--beside + *)::after { grid-row-end: 3; }
+  .part-words > .prose--lead { font-size: clamp(2rem, 3.9vw, 3.5rem); line-height: 1.12; text-align: left; }
+
+  /* side by side: an even grid, its last row filled. After the last step of a row the thread runs out at the edge of the
+     window, and it comes in again before the first of the next: --out and --in are how far it reaches beyond its place */
+  .part:has(> .list--steps) { overflow-x: clip; }
+  .part > :is(.list--steps, .list--points):not(.by-1) { --ring: 3.75rem; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); row-gap: 2.75rem; }
+  .page-content .part > :is(.list--steps, .list--points):not(.by-1) > li { grid-column: span var(--places, 1); padding: calc(var(--ring) + 0.9rem) clamp(1.25rem, 2.6vw, 2.5rem) 0 0; }
+  .part > .list--steps:not(.by-1) > li { --in: 0px; --out: 0px; --stop: calc(100% - 0.4rem); }
+  .part > .list--steps.by-3 > li:nth-child(3n + 4), .part > .list--steps.by-4 > li:nth-child(4n + 5) { --in: 50vw; }
+  .part > .list--steps.by-3 > li:nth-child(3n), .part > .list--steps.by-4 > li:nth-child(4n) { --out: 50vw; --stop: 100%; }
+  .part > .list--steps:not(.by-1) > li:last-child { --out: 50vw; --stop: 0%; }
+  .part > .list--steps:not(.by-1) > li::after {
+    display: block;
+    left: calc(0px - var(--in));
+    right: calc(0px - var(--out));
+    top: calc(var(--ring) / 2);
+    bottom: auto;
+    width: auto;
+    height: 1px;
+    background: linear-gradient(to right, var(--hair) calc(var(--in) - 0.4rem), transparent 0 calc(var(--in) + var(--ring) + 0.4rem), var(--hair) 0 var(--stop), transparent);
+  }
+}
+
+/* ---------- topics as panels, side by side where there is room ---------- */
+.topics--panels .topic-words { display: contents; }
+.page-content .topics--panels .topic-words > ul { margin: 0; padding: 0; list-style: none; }
+.page-content .topics--panels .topic-words > ul > li { margin: 0 0 1.35rem; }
+.page-content .topics--panels .topic-words > ul > li:last-child { margin: 0; }
+.page-content .topics--panels .list { margin-top: 0.7rem; }
+/* what a point is about, in bold at its beginning, stands over it */
+.topics--panels li > div > strong:first-child { display: block; margin-bottom: 0.25rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold-ink); }
+@container topics (min-width: 40rem) {
+  .topics--panels .topic-grid { gap: 0 1.25rem; margin-bottom: -1.25rem; }
+  .topics--panels .topic { margin-bottom: 1.25rem; padding: 2.1rem clamp(1.4rem, 2cqi, 1.9rem) 2.4rem; background: var(--color-surface); border: 1px solid var(--color-border); font-size: 0.97em; line-height: 1.65; }
+  .topics--panels .topic::before { content: none; }
+  .page-content .topics--panels .topic :is(h3, h4) { margin: 0 0 1.35rem; font-size: 1.75rem; line-height: 1.16; }
+}
+/* on a tablet below each other, with the steps beside the other points */
+@container topics (min-width: 40rem) and (max-width: 51.99rem) {
+  .topics--panels .topic-words > ul:has(> li > .list) { display: grid; grid-template: repeat(5, auto) 1fr / minmax(0, 2fr) minmax(0, 3fr); column-gap: 2.5rem; }
+  .page-content .topics--panels .topic-words > ul > li:has(> .list) { grid-area: 1 / 2 / span 6; margin: 0; }
+}
+@container topics (min-width: 52rem) {
+  .topics--panels .topic-grid { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+  .topics--panels .topic { grid-column: auto; }
+  /* where each is a heading and one list, up to six points of the lists begin on the same lines */
+  .topics--panels:not(:has(.topic-words > :nth-child(2), .topic-words > ul > :nth-child(7))) .topic { display: grid; grid-row: span 7; grid-template-rows: subgrid; row-gap: 0; }
+  .topics--panels:not(:has(.topic-words > :nth-child(2), .topic-words > ul > :nth-child(7))) .topic-words > ul { display: grid; grid-row: 2 / -1; grid-template-rows: subgrid; }
+  /* and all end on one line: where there are fewer steps they are further apart */
+  .topics--panels :is(li:has(> .list--path), .list--path) { display: flex; flex-direction: column; }
+  .topics--panels :is(.list--path, .list--path > li:not(:last-child)) { flex: 1 0 auto; }
+}
+
+@media (min-width: 960px) {
+  /* panels that open a page lie over the edge of its title, like sheets of paper */
+  .page-hero--orn + .page-main .part:first-child:not(.art) > .topics--panels:first-child { margin-top: calc(-1 * var(--band) - clamp(2.4rem, 4vw, 3.5rem)); }
+}
+
+/* ---------- words along a line: a bead at the beginning of each paragraph ---------- */
+.prose--timeline { position: relative; }
+.prose--timeline::before { content: ''; position: absolute; left: calc(var(--gutter) / -2); inset-block: 0.8em 0; width: 1px; background: linear-gradient(var(--hair) 85%, transparent); }
+.prose--timeline > p { position: relative; }
+.prose--timeline > p::after { content: ''; position: absolute; left: calc(var(--gutter) / -2 - 3px); top: calc(0.86em - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: var(--gold-ink); }
+.prose--timeline > [data-year]::before { content: attr(data-year); content: attr(data-year) / ''; display: block; font: 600 2rem / 1.15 var(--font-display); font-variant-numeric: lining-nums; color: var(--gold-ink); }
+.prose--timeline > [data-day]::before { content: attr(data-day); content: attr(data-day) / ''; display: block; font: 600 1.4rem / 1.3 var(--font-display); font-variant-numeric: lining-nums; color: var(--gold-ink); }
+@media (min-width: 960px) {
+  /* one on the left, the next on the right, each beginning halfway down the one before; a thread leads from the bead to it */
+  .prose--timeline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prose--timeline::before { left: 50%; inset-block: 0; background: linear-gradient(transparent, var(--hair) 4rem, var(--hair) calc(100% - 5rem), transparent); }
+  .page-content .prose--timeline > p { --bead: 1.95rem; grid-column: 1; grid-row: span 2; margin: 0; padding: 1rem 5rem 1.6rem 0; background: linear-gradient(var(--hair), var(--hair)) right var(--bead) / 3.75rem 1px no-repeat; }
+  .page-content .prose--timeline > p:nth-child(even) { grid-column: 2; padding-inline: 5rem 0; background-position: left var(--bead); }
+  .page-content .prose--timeline > p:nth-child(2) { grid-row: 2 / span 2; }
+  .prose--timeline > p::after { left: auto; right: -5px; top: calc(var(--bead) - 4px); width: 9px; height: 9px; }
+  .prose--timeline > p:nth-child(even)::after { left: -4px; }
+  .page-content .prose--timeline > [data-year] { --bead: 2.45rem; }
+  .prose--timeline > [data-year]::before { font-size: 3rem; line-height: 1; margin-bottom: 0.4rem; }
+}
+
+/* ---------- a heading that says two things, the second in bold: a year and its last day ---------- */
+.line { display: block; text-wrap: balance; }
+.line + .line { font-size: 1.2em; font-weight: 700; color: var(--gold-ink); }
+.line + .line strong { font-weight: inherit; color: inherit; }
+.page-content :has(> .line) { font-size: 1.6rem; line-height: 1.12; }
+/* larger where the heading is all there is in its section (an announcement), and where it stands beside its list */
+@media (min-width: 960px) {
+  .page-content .part--headed:not(.part--with-photo > *, :has(> :not(:first-child, hr))) > :first-child { max-width: 24em; font-size: clamp(2.2rem, 1.4rem + 1.5vw, 2.9rem); font-weight: 500; }
+  .page-content .part-words:has(+ .list--beside) > :first-child:not(.prose) { font-size: clamp(1.75rem, 3.05vw, 2.75rem); }
+}

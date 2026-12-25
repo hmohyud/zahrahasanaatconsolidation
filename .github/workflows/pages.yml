@@ -27,10 +27,12 @@ on:
 permissions:
   contents: read
 
-# Allow one deployment at a time; a newer run replaces one in progress.
+# Allow one deployment at a time. One in progress is finished first, or someone who
+# publishes every few minutes would keep the site from ever being built; of those that
+# wait, only the newest runs.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -51,9 +53,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # The old Tina editor (/admin) is no longer built. The site editor in cms/
-      # replaced it, and Tina Cloud's access to this repository let changes skip
-      # the second person's approval.
       - name: Build site
         env:
           # the build can approach Node's default ~2 GB heap; the runner has far more RAM than that

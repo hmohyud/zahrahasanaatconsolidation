@@ -1,0 +1,34 @@
+/* All of the site's styles, in the order in which they apply. They are for the screen only: paper starts from
+   nothing, with print.css. A new stylesheet for the screen gets a line here. */
+@import './ornaments.css' screen;
+@import './globals.css' screen;
+@import './page.css' screen;
+@import './looks/headers.css' screen;
+@import './looks/headers-drawn.css' screen;
+@import './looks/grounds.css' screen;
+@import './looks/girih.css' screen;
+@import './looks/arabesque.css' screen;
+@import './looks/cards.css' screen;
+@import './looks/facts.css' screen;
+@import './looks/signs.css' screen;
+@import './looks/medallion.css' screen;
+@import './looks/stem.css' screen;
+@import './looks/register.css' screen;
+@import './looks/lists.css' screen;
+@import './looks/photos.css' screen;
+@import './looks/roots.css' screen;
+@import './looks/gather.css' screen;
+@import './looks/learn.css' screen;
+@import './looks/pieces.css' screen;
+@import './looks/care.css' screen;
+@import './looks/give.css' screen;
+@import './looks/lustre.css' screen;
+@import './looks/illumination.css' screen;
+@import './looks/mazaar.css' screen;
+@import './looks/relics.css' screen;
+@import './looks/qjsp.css' screen;
+@import './shell.css' screen;
+@import './stories.css' screen;
+@import './home.css' screen;
+@import './schemes.css' screen;
+@import './print.css' print;

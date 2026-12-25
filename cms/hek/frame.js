@@ -5,10 +5,10 @@
  * anything itself: it only talks to the editor's own address, and the editor
  * checks everything it is told before storing it.
  *
- * While a change is waiting for approval the editor says the page is locked:
- * nothing can then be typed or changed here, and the page shows exactly the
- * stored request. Whatever part of that request cannot be shown as stored is
- * reported, so that it cannot be approved unseen.
+ * While something is being published the editor says the page is locked:
+ * nothing can then be typed or changed here, so the page shows exactly what
+ * is on its way. Whatever part of the changes cannot be shown as stored is
+ * reported, so that it cannot be published unseen.
  */
 (function () {
   'use strict';
@@ -24,7 +24,7 @@
   var original = { text: {}, link: {}, img: {} }; // what each piece said before any change, by kind
   var media = {};
   var active = false;
-  var locked = false; // a change is waiting for approval: look, do not touch
+  var locked = false; // something is being published: look, do not touch
 
   function send(msg) {
     msg.source = 'hek-frame';
@@ -34,11 +34,12 @@
     var name = kind === 'text' ? 'data-cms' : kind === 'link' ? 'data-cms-link' : 'data-cms-img';
     return /^[tli]-[a-f0-9]{10}(-[0-9]{1,3})?$/.test(key) ? document.querySelector('[' + name + '="' + key + '"]') : null;
   }
+  // What could run something, or lead somewhere else than it says, has no place here either. (The editor holds every address
+  // to all of cms/shared/urls.mjs before it stores it.)
   function safeLink(href) {
     if (typeof href !== 'string' || !href || /[\s<>"`\\]/.test(href.replace(/ /g, ''))) return false;
-    if (href.indexOf('//') === 0) return false;
     var scheme = /^([a-zA-Z][a-zA-Z0-9+.\-]*):/.exec(href);
-    return !scheme || ['http', 'https', 'mailto', 'tel'].indexOf(scheme[1].toLowerCase()) >= 0;
+    return scheme ? ['https', 'mailto', 'tel'].indexOf(scheme[1].toLowerCase()) >= 0 : href.split(/[?#]/)[0].indexOf('//') < 0;
   }
   function safeImage(src) {
     return typeof src === 'string' && (/^images\/[A-Za-z0-9._~()+,@% \/-]+\.(jpe?g|png|webp|gif|avif)$/i.test(src) || /^https:\/\//i.test(src)) && src.indexOf('..') < 0;
@@ -128,7 +129,7 @@
    * piece, and 'refused' when the piece is there but the page cannot show the
    * value exactly as it is stored (an address it will not use, a link where
    * there cannot be one, damaged data). The editor is told about both: what
-   * cannot be seen here must not be approved from here.
+   * cannot be seen here must not be published from here.
    */
   function apply(kind, key, value) {
     var el = find(kind, key);
@@ -191,6 +192,7 @@
     mark(el, changed);
     send({ type: 'text', key: key, nodes: nodes, changed: changed });
   }
+  var listening = {}; // the pieces already listened to: after a lock a piece is opened again, but listened to only once
   function startEditing(el) {
     if (locked) return;
     var key = el.getAttribute('data-cms');
@@ -198,6 +200,11 @@
     if (el.isContentEditable) return;
     el.setAttribute('contenteditable', 'true');
     el.setAttribute('spellcheck', 'true');
+    if (!listening[key]) listen(el, key);
+    el.focus();
+  }
+  function listen(el, key) {
+    listening[key] = true;
     // only what a person really typed is reported: an event made up by a script is not an edit
     el.addEventListener('input', function (e) {
       if (!e.isTrusted) return;
@@ -221,7 +228,6 @@
       document.execCommand('insertText', false, text.replace(/\s+/g, ' '));
     });
     el.addEventListener('drop', function (e) { e.preventDefault(); });
-    el.focus();
   }
   var selected = null;
   function select(kind, el) {

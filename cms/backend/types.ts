@@ -28,28 +28,53 @@ export interface DocMeta {
   title: string;
   rev: number; // goes up by one with every change; 0 = only on the website so far
   publishedRev: number; // the revision the website shows; 0 = nothing published from the editor yet
-  hasDraft: boolean; // there are saved changes that are not published
+  hasDraft: boolean; // a draft from an earlier version of the editor is still stored; none is added any more
   deleted: boolean; // removed from the website
   by?: string;
   at?: number;
   publishedBy?: string;
   publishedAt?: number;
-  // a change waiting for a second person's approval (pendingRev 0 = nothing waiting)
+  // a change still waiting from when a second person had to approve (pendingRev 0 = none; see storedChange)
   pendingRev: number;
   pendingBy?: string;
   pendingAt?: number;
-  pendingAction?: PendingAction;
+  pendingAction?: PublishAction;
 }
 
-/** What someone has asked to do to the website: publish new content, take a page off, or put it back. */
-export type PendingAction = 'publish' | 'remove' | 'restore';
+/** What can be done to the website: publish new content, take a page off, or put it back. */
+export type PublishAction = 'publish' | 'remove' | 'restore';
+
+/**
+ * The limits below are really set by the database (cms/firebase/firestore.rules:
+ * publishHours(), rememberDays() and publishesAnHour()). A test holds each pair
+ * to the same number.
+ *
+ * Publishing, and changing the list of people, need a sign-in (both steps) from
+ * within this many hours, so a session left open, or stolen, can do neither.
+ */
+export const PUBLISH_HOURS = 12;
+/** A sign-in is remembered for this long; then Google and the authenticator code are asked for again. */
+export const REMEMBER_DAYS = 30;
+/** One person can publish this often within an hour, on each website. An owner can put a page back even after that. */
+export const PUBLISHES_AN_HOUR = 30;
+
+/**
+ * Unpublished changes left in the database from before: this person's own
+ * change that was waiting for approval when that ended, or a draft saved by an
+ * earlier version of the editor. (What is not published now stays on the
+ * computer it was made on.) They are never shown in place of the page: see
+ * cms/admin/LeftBehind.tsx. Someone else's waiting change is theirs, so nothing
+ * is said of it.
+ */
+export const storedChange = (m: DocMeta | null | undefined, me: string): 'pending' | 'draft' | null =>
+  !m ? null : m.pendingRev > 0 && m.pendingBy === me && (m.pendingAction || 'publish') === 'publish' ? 'pending' : m.hasDraft ? 'draft' : null;
 
 export interface HistoryEntry {
   rev: number;
-  action: 'publish' | 'remove' | 'restore';
+  action: PublishAction;
   title: string;
-  by: string; // who approved it
-  author: string; // who asked for it
+  by: string; // who published it
+  author: string; // the same person; in entries from when a second person approved, who asked for it
   at: number;
 }
 
@@ -77,7 +102,8 @@ export const personChange = (r: Pick<PersonRequest, 'email' | 'role' | 'sites' |
 /** One line of the activity log: who did what, when, and from which device. */
 export interface ActivityEntry {
   id: string;
-  action: 'save' | 'discard' | 'request' | 'approve' | 'send-back' | 'sign-in' | 'upload' | 'person-requested' | 'person-approved' | 'person-declined';
+  // 'save', 'request', 'approve' and 'send-back' are only in lines from before: drafts were stored, and a second person approved
+  action: 'save' | 'discard' | PublishAction | 'request' | 'approve' | 'send-back' | 'sign-in' | 'upload' | 'person-requested' | 'person-approved' | 'person-declined';
   site?: SiteId;
   doc?: string;
   rev?: number;
@@ -88,6 +114,13 @@ export interface ActivityEntry {
   at: number;
   device: string; // as reported by the browser, e.g. "Chrome on Windows"
   zone: string; // the device's time zone, e.g. "Asia/Kolkata"
+}
+
+/** What became of the email that tells everyone about the newest change to a website (cms/functions/mail.js). */
+export interface LastEmail {
+  changedAt: number; // the newest change
+  /** The newest change an email was written for, what became of that email, and since when nobody has been told of a change. */
+  email: { at: number; state: 'written' | 'sent' | 'failed'; since: number } | null;
 }
 
 /** Where the signed-in person stands with the second sign-in step (a code from an authenticator app). */
@@ -109,13 +142,36 @@ export interface UploadedImage {
   url: string; // an address that works right now, inside the editor
 }
 
+/** Something that did not work, for the person at the screen: `message` says what, in a few words, and `more` explains it (for the "?" beside them). */
+export class Problem extends Error {
+  constructor(message: string, readonly more = '') {
+    super(message);
+    this.name = 'Problem';
+  }
+}
+
 /** Someone else changed the document since it was opened. */
-export class ConflictError extends Error {
+export class ConflictError extends Problem {
   constructor() {
-    super('Someone else has changed this since you opened it.');
+    super('Someone else was quicker', 'They changed this page after you opened it. Your changes are kept.');
     this.name = 'ConflictError';
   }
 }
+
+// the database only ever says "no", so this names both reasons it can have for someone who is on the list
+const REFUSED = 'Your access may have changed, or your sign-in is too old. Reload the page and try again.';
+/** What the real database and the stand-in both have to say. */
+export const PROBLEMS = {
+  signedOut: () => new Problem('Please sign in again', 'You have been signed out. What you have not published is still on this computer.'),
+  refused: () => new Problem('The database refused this', REFUSED),
+  notPublished: () => new Problem('Not published. Your changes are kept.', REFUSED),
+  tooMany: (next: string) =>
+    new Problem(`Too many publishes. Try again after ${next}.`, `One person can publish ${PUBLISHES_AN_HOUR} times within an hour, so that a stolen account cannot flood the website. Your changes are kept.`),
+  ownAccess: (what: 'change' | 'approve' | 'decline') => new Problem(`Another owner has to ${what} this`, 'Nobody decides about their own access.'),
+  ownRequest: () => new Problem('Another owner has to approve this', 'Every change here takes two owners: one asks, another approves.'),
+  askedByFormerOwner: (who: string) => new Problem(`${who} is no longer an owner`, 'So this request does not count. Decline it, and ask again if it is still wanted.'),
+  requestChanged: () => new Problem('This request has changed. Look again.', 'It was changed or withdrawn after you opened this list, or your sign-in is too old.'),
+};
 
 export interface DocRef {
   id: string;
@@ -133,7 +189,15 @@ export interface Backend {
   signIn(how?: 'google' | 'domain'): Promise<'ok' | 'code'>;
   /** The organisation whose own accounts can sign in too (SAML), when that is set up. */
   domainLabel?: string;
+  /** Finishes signIn() or confirmSignIn() with the authenticator code. */
   finishSignIn(code: string): Promise<void>;
+  /** Whether the sign-in is too old to publish with, or to change the list of people (see PUBLISH_HOURS): null if not, else the way to sign in again. */
+  mustConfirm(): Promise<null | 'google' | 'domain'>;
+  /**
+   * Signs the same person in again without leaving the page, the way they signed in before; the authenticator code then
+   * goes to finishSignIn(). It opens a window, so it has to be called straight from a click.
+   */
+  confirmSignIn(): Promise<void>;
   signOut(): Promise<void>;
   twoStep(): Promise<TwoStep>;
   /** Starts setting up an authenticator app: a key to type in, and the same thing as a QR code address. */
@@ -149,27 +213,21 @@ export interface Backend {
    * a function that stops it. `onError` is called if it cannot go on; the caller then falls back to listDocs.
    */
   watchDocs?(site: SiteId, onDocs: (docs: DocMeta[]) => void, onError: () => void): () => void;
-  loadContent(site: SiteId, id: string, which: 'draft' | 'published' | 'pending'): Promise<any | null>;
-  saveDraft(site: SiteId, doc: DocRef, data: any, expectRev: number): Promise<DocMeta>;
+  /** What is stored of a document, or null; also null when that was stored before the time `since`. */
+  loadContent(site: SiteId, id: string, which: 'draft' | 'published' | 'pending', since?: number): Promise<any | null>;
+  /** Who saved the draft that is still stored for a document, and when. */
+  draftBy(site: SiteId, id: string): Promise<{ by: string; at: number } | null>;
+  /** Throws away what is still stored from before: the draft, and this person's own waiting change (see storedChange). */
   discardDraft(site: SiteId, doc: DocRef, expectRev: number): Promise<DocMeta>;
   /**
-   * Nothing reaches the website on one person's say-so. A change is first
-   * requested: to publish `data`, or (with 'remove' / 'restore') to take a
-   * page off the website or put it back. While a request is waiting, only the
-   * person who made it can put another in its place.
+   * Publishes `data`, or (with 'remove' / 'restore') takes a page off the
+   * website or puts it back. One person does it, in their own name, and
+   * everyone on the list is emailed. Refused unless the sign-in is recent
+   * (mustConfirm), and after PUBLISHES_AN_HOUR times within an hour.
+   * Publishing clears a draft that was still stored and this person's own
+   * change that was still waiting for approval; someone else's is left alone.
    */
-  request(site: SiteId, doc: DocRef, action: PendingAction, data: any | null, expectRev: number): Promise<DocMeta>;
-  /**
-   * A different person, who must be an owner, approves the request. Only then
-   * is it published. Refused if the person who asked can no longer edit the
-   * site; such a request can only be sent back.
-   */
-  approve(site: SiteId, doc: DocRef, expectRev: number): Promise<DocMeta>;
-  /**
-   * Turns a request back into a draft: by the person who made it, or by an
-   * owner declining it. What was waiting is never lost; it becomes the draft.
-   */
-  sendBack(site: SiteId, doc: DocRef, expectRev: number): Promise<DocMeta>;
+  publish(site: SiteId, doc: DocRef, action: PublishAction, data: any | null, expectRev: number): Promise<DocMeta>;
 
   history(site: SiteId, id: string): Promise<HistoryEntry[]>;
   loadVersion(site: SiteId, id: string, rev: number): Promise<any | null>;
@@ -180,6 +238,8 @@ export interface Backend {
 
   /** The most recent activity, newest first. Owners only. */
   activity(max: number): Promise<ActivityEntry[]>;
+  /** What became of the email about the newest change; null if the website was never changed from the editor. Owners only. */
+  lastEmail(site: SiteId): Promise<LastEmail | null>;
   /** Records that this person opened the editor. */
   noteSignIn(): Promise<void>;
 
@@ -187,7 +247,8 @@ export interface Backend {
    * Who may use the editor. Changing the list takes two owners: one asks,
    * another approves. Nobody can ask for, decline or approve a change to their
    * own access, and a request stops counting once the person who made it is no
-   * longer an owner (it can then only be declined).
+   * longer an owner (it can then only be declined). Each change needs a recent
+   * sign-in, like publishing (mustConfirm).
    */
   listEditors(): Promise<EditorRecord[]>;
   listPersonRequests(): Promise<PersonRequest[]>;

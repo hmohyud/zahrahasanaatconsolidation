@@ -1,60 +1,65 @@
 /**
- * Starts the site's publish workflow on GitHub the moment an edit is approved.
+ * What happens the moment someone publishes in the site editor.
  *
- * Every approval in the site editor writes sites/<site>/state/publish (the
- * publish count), and only an approval can write it (cms/firebase/firestore.rules).
- * When that document changes for the Zahra Hasanaat site, this asks GitHub to
- * run .github/workflows/cms-publish.yml, which reads, checks and publishes what
- * was approved, exactly as when it is started by hand.
+ * Every publish (and every page taken off a website or put back) writes
+ * sites/<site>/state/publish, the publish counter. Only publishing can write
+ * it, and nothing can be published without it (cms/firebase/firestore.rules).
+ * These have no web address: only the database can start them.
  *
- * It reads nothing from the database and has no web address: only the database
- * can start it. The GitHub token is kept in Google's Secret Manager as
- * GITHUB_PUBLISH_TOKEN: a fine-grained token for this one repository with only
- * "Actions: read and write", so it can start a workflow but cannot change any
- * file. If GitHub cannot be reached, the edit waits for the workflow's daily run
- * or for Run workflow on GitHub.
+ *   startPublish  asks GitHub to run the publish workflow (github.js), which
+ *                 reads, checks and publishes what is new on the Zahra Hasanaat
+ *                 site. (The Humrahe Khair site is published another way.) Its
+ *                 GitHub token is kept in Google's Secret Manager as
+ *                 GITHUB_PUBLISH_TOKEN: a fine-grained token for this one
+ *                 repository with only "Actions: read and write", so it can
+ *                 start a workflow but cannot change any file. If GitHub cannot
+ *                 be reached, the change waits for the workflow's daily run or
+ *                 for Run workflow on GitHub.
+ *   tellPeople    writes the email that tells everyone on the list who changed
+ *                 what, on both sites (mail.js). It has nothing to do with the
+ *                 first, so neither can stop the other; and if it fails, Google
+ *                 runs it again, for up to a day.
+ *   followEmail   sending the email is the job of an extension (CMS-SETUP.md,
+ *                 "Email to everyone"). This passes on what became of it, for
+ *                 the editor to show the owners, and asks for another try when
+ *                 it could not be sent.
  *
- * To test the whole chain (this trigger, the token, GitHub), create the document
+ * To test the first (this trigger, the token, GitHub), create the document
  * sites/zh-rehearsal/state/publish by hand in the Firebase console (the editor
  * never writes it), then delete it. That starts a rehearsal run, which reads no
- * documents and commits nothing.
- *
- * If the repository is renamed or moved, change DISPATCH below as well.
+ * documents and commits nothing. No email is written for it.
  */
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
+import { startWorkflow } from './github.js';
+import { followDelivery, tellEveryone } from './mail.js';
 
+const db = getFirestore(initializeApp());
 const TOKEN = defineSecret('GITHUB_PUBLISH_TOKEN');
-const DISPATCH = 'https://api.github.com/repos/hmohyud/zahrahasanaatconsolidation/actions/workflows/cms-publish.yml/dispatches';
 const REHEARSAL = 'zh-rehearsal';
+const COUNTER = 'sites/{site}/state/publish';
+const region = 'asia-south1'; // a database trigger runs in its database's region
 
-export const startPublish = onDocumentWritten(
-  {
-    document: 'sites/{site}/state/publish',
-    region: 'asia-south1', // a database trigger runs in its database's region
-    secrets: [TOKEN],
-    maxInstances: 1,
-    timeoutSeconds: 30,
-    retry: false,
-  },
-  async (event) => {
-    // the Humrahe Khair site is published another way
-    const site = event.params.site;
-    if ((site !== 'zh' && site !== REHEARSAL) || !event.data?.after?.exists) return;
-    const rehearse = site === REHEARSAL;
-    const res = await fetch(DISPATCH, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${TOKEN.value()}`,
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'site-editor-publish',
-      },
-      body: JSON.stringify(rehearse ? { ref: 'main', inputs: { rehearse: 'true' } } : { ref: 'main' }),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (res.status === 204) logger.info(rehearse ? 'Asked GitHub for a rehearsal run.' : 'Asked GitHub to publish the approved edit.');
-    else logger.error(`GitHub did not start the publish workflow (status ${res.status}).`, { reply: (await res.text()).slice(0, 300) });
-  },
-);
+export const startPublish = onDocumentWritten({ document: COUNTER, region, secrets: [TOKEN], maxInstances: 1, timeoutSeconds: 30, retry: false }, async (event) => {
+  const rehearse = event.params.site === REHEARSAL;
+  if (!event.data?.after?.exists || !(rehearse || event.params.site === 'zh')) return;
+  const { done, problem } = await startWorkflow(TOKEN.value(), rehearse);
+  if (done) logger.info(done);
+  else logger.error(problem);
+});
+
+// Nobody's address is ever put in the log by the two below.
+export const tellPeople = onDocumentWritten({ document: COUNTER, region, maxInstances: 1, timeoutSeconds: 60, retry: true }, async (event) => {
+  if (!event.data?.after?.exists) return;
+  const id = await tellEveryone(db, { site: event.params.site, change: event.data.after.data(), editor: `https://${event.project}.web.app` });
+  logger.info(id ? `Wrote the email about this change (mail/${id}).` : 'There was no email to write for this change.');
+});
+
+export const followEmail = onDocumentWritten({ document: 'mail/{id}', region, maxInstances: 1, timeoutSeconds: 300, retry: true }, async (event) => {
+  if (!event.data?.after?.exists) return;
+  const state = await followDelivery(db, event.params.id);
+  if (state === 'failed') logger.error(`The email mail/${event.params.id} could not be sent. The reason is beside it in the database, under "delivery".`);
+});

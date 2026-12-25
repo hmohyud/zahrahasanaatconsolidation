@@ -123,7 +123,7 @@ for (const page of HEK_PAGES) {
   }
   const result = applyChanges(fs.readFileSync(source, 'utf8'), changes);
   if (result.refused) {
-    refuse(`${result.refused}. Build and deploy the editor again (npm run cms:build) so that it has the page as it is now; then open the page in the editor, check each change on it and send it for approval again`);
+    refuse(`${result.refused}. Build and deploy the editor again (npm run cms:build) so that it has the page as it is now; then open the page in the editor, check each change on it and publish it again`);
     continue;
   }
   fs.writeFileSync(path.join(outDir, page.file), result.html);

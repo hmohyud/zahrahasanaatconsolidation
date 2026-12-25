@@ -1,0 +1,293 @@
+/* ========================================================================
+   LOOKS: GIVING AND ASKING — made for the pages where the site asks something
+   of people, and where people ask it for help. Every page can use them.
+
+     .page-hero--joined   the title belongs to the opening: one ground, one edge
+     .art--ears  .art--sunlight  .art--rope  .art--bridge
+                          single pieces, each drawn for one place on one page
+                          (scripts/ornaments/give.mjs)
+   ======================================================================== */
+
+/* ---------- a title that is one with the opening ----------
+   The first part reaches up behind it, further than any title is high: what is too much lies behind the site's header and above the page.
+   At the sides drawings are cut off, but not below, where the way back to the top hangs over the footer. */
+main:has(> .page-hero--joined) { overflow: clip visible; }
+.page-hero--joined { z-index: 1; display: block; min-height: 0; padding-bottom: 0; }
+.page-hero--joined .page-hero-bg { display: none; }
+.page-hero--joined:not(.page-hero--mid, .page-hero--long) h1 { font-size: min(clamp(2.75rem, 13vw, 4.25rem), 17vw); line-height: 1.05; }
+.page-hero--joined:is(.page-hero--mid, .page-hero--long) h1 { max-width: calc(100vw - 5.5rem); margin-inline: auto; }  /* clear of what comes in at the edge */
+.page-hero--joined + .page-main > .page-content { opacity: 1; transform: none; }  /* shown at once: the title stands on its ground */
+.page-hero--joined + .page-main .part:first-child { --room-above: 40rem; margin-top: -40rem; padding-top: calc(var(--band) + 40rem); }
+
+/* on a light ground its words are dark */
+.page-hero--joined:not(:has(+ .page-main .part.on-dark:first-child)) { color: var(--color-foreground); }
+.page-hero--joined:not(:has(+ .page-main .part.on-dark:first-child)) :is(h1, p) { color: inherit; }
+.page-hero--joined:not(:has(+ .page-main .part.on-dark:first-child)) .eyebrow { color: var(--color-accent-deep); }
+
+/* Its first words are large: less so where more words or a form come after them; what follows the buttons is a note */
+.page-hero--joined + .page-main .part:first-child .prose--first > p:first-child { font: 500 clamp(1.42rem, 0.98rem + 1.35vw, 2.15rem) / 1.42 var(--font-display); text-wrap: pretty; }
+.page-hero--joined + .page-main .part:first-child:has(+ .part .portal) .prose--first > p:first-child { font-size: clamp(1.25rem, 0.95rem + 0.95vw, 1.8rem); }
+.page-hero--joined + .page-main .part:first-child .prose--first > p:first-child:not(:last-child) { font-size: clamp(1.3rem, 1rem + 0.7vw, 1.65rem); }
+.page-hero--joined + .page-main .part:first-child .prose--first > p:first-child::first-letter { float: none; -webkit-initial-letter: normal; initial-letter: normal; margin: 0; font: inherit; color: inherit; }
+.page-hero--joined + .page-main .part:first-child .btn-row a { padding: 1.55em min(3.6em, 6vw); font-size: 0.9rem; letter-spacing: 0.16em; }
+.page-hero--joined + .page-main .part:first-child .btn-row + .prose { font-size: 1rem; line-height: 1.7; }
+.page-hero--joined + .page-main .part:first-child .btn-row + .prose > * { max-width: 31rem; }
+
+@media (min-width: 600px) {
+  .page-hero--joined .page-hero-inner { max-width: none; margin: 0; }
+  .page-hero--joined p { max-width: 44rem; margin-inline: auto; }
+  /* in the middle, as its words do, or with them on one side */
+  .page-hero--joined:has(+ .page-main .part:is(.part--left, .part--right):first-child) { text-align: left; }
+  .page-hero--joined:has(+ .page-main .part:is(.part--left, .part--right):first-child) .hero-divider { margin-inline: 0; background: var(--orn-lozenge-dark) left / 36px 12px no-repeat, linear-gradient(to right, var(--color-accent), transparent) right / 110px 1px no-repeat; }
+  .page-hero--joined:has(+ .page-main .part:is(.part--left, .part--right):first-child) p { margin-inline: 0; }
+  .page-hero--joined:is(.page-hero--mid, .page-hero--long):has(+ .page-main .part:is(.part--left, .part--right):first-child) h1 { max-width: 62vw; margin-inline: 0; }
+  .page-hero--joined:not(.page-hero--mid, .page-hero--long) h1 { font-size: clamp(4.25rem, 1.7rem + 5.7vw, 7.75rem); line-height: 1; }
+}
+@media (min-width: 960px) {
+  .page-hero--joined { padding-top: clamp(3.5rem, 2rem + 3.4vw, 5.5rem); }
+  .page-hero--joined + .page-main .part:first-child { --band: clamp(1.75rem, 1rem + 1.6vw, 2.75rem); padding-bottom: calc(clamp(3.25rem, 2.2rem + 1.9vw, 4.75rem) + var(--room-below, 0rem)); grid-template-rows: auto; }
+}
+
+/* ---------- single pieces ----------
+   Cut out of the gold of the section's ground; under .part--left their box is the room beside the words. */
+.part:is(.art--ears, .art--sunlight, .art--rope, .art--bridge)::before, .art--rope > .part-words > .prose > ol::after {
+  background: var(--gold-line);
+  -webkit-mask: var(--piece) right bottom / contain no-repeat;
+  mask: var(--piece) right bottom / contain no-repeat;
+}
+
+/* Seven ears from one grain. They stand on the foot of the section and bow over the words; under a phone's
+   words they bow low along the foot */
+.part.art--ears { --room-below: min(56.2vw - 1.4rem, 20rem); }
+.part.art--ears::before { --piece: url('../art/ears-low.svg'); inset: auto 0 0 auto; width: min(100%, 38rem); aspect-ratio: 420 / 236; }
+@media (min-width: 960px) {
+  .part.art--ears { --room-below: 0rem; }
+  .part.art--ears::before {
+    --piece: url('../art/ears.svg');
+    grid-column: 1 / auto;
+    right: clamp(-9.5rem, 74vw - 65rem, 0px);
+    width: auto;
+    max-width: 69vw;
+    height: min(clamp(36rem, 8rem + 43.5vw, 49.5rem), 100%);  /* the longest ear ends clear of the title */
+    aspect-ratio: 880 / 774;
+  }
+}
+
+/* The light of a hall's windows, lying on the floor from the right edge towards the words; on a tablet it lies beside the title,
+   and on a phone it falls in over it */
+.part.art--sunlight { --room-above: 13rem; }
+.part.art--sunlight::before { --piece: url('../art/sunlight-mid.svg'); inset: calc(var(--room-above) - 17.25rem) 0 auto auto; width: 21rem; aspect-ratio: 336 / 300; background: var(--color-accent); }
+@media (max-width: 599px) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  .page-hero--joined + .page-main .part.art--sunlight:first-child::before { display: none; }
+  .page-hero--joined:has(+ .page-main .part.art--sunlight:first-child)::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto auto;
+    width: min(100%, 26rem);
+    aspect-ratio: 416 / 124;
+    background: var(--color-accent);
+    -webkit-mask: url('../art/sunlight-low.svg') right top / contain no-repeat;
+    mask: url('../art/sunlight-low.svg') right top / contain no-repeat;
+  }
+}
+@media (min-width: 600px) and (max-width: 959px) { .page-hero--joined:has(+ .page-main .part.art--sunlight:first-child) p:last-child { max-width: 20rem; } }
+@media (min-width: 960px) {
+  .part.art--sunlight { --room-above: 0rem; }
+  .part.art--sunlight::before { --piece: url('../art/sunlight.svg'); inset: auto 0 2.5rem auto; width: min(47.5rem, 50vw); aspect-ratio: 760 / 720; }
+}
+
+/* A rope that comes in beside the title and opens into seven strands, one to each point of a numbered list. The list reaches to
+   the window's edge, and its rows are all as high as the highest. The rope is measured in rows, from the first one: so every
+   strand meets its line, however much the points say, and strands without a point run on out of the section. Of more than seven
+   points the last seven have a strand. On a phone, and where a tablet has fewer than seven, they bend up at the right edge.
+   `--size`: how wide the drawing is; `--long`: the room of its strands, where the lines end.
+   Without a list the rope alone stands beside the words of a wide screen */
+.part.art--rope { --piece: url('../art/rope-low.svg'); --size: 8.5rem; --long: 4.25rem; --rows: 12; }
+.part.art--rope::before { display: none; }
+.part.art--rope::before, .art--rope > .part-words > .prose > ol::after { width: var(--size); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+.art--rope > .part-words > .prose > ol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0;
+  grid-auto-rows: 1fr;
+  width: calc(100vw - var(--to-window));
+  margin: 0;
+  list-style: none;
+  counter-reset: line;
+}
+.art--rope > .part-words > .prose > ol:not(:last-child) { margin-bottom: 1.5rem; }
+.art--rope > .part-words > .prose > ol::after { content: ''; z-index: -1; grid-area: 1 / 2; place-self: end; height: calc(var(--rows) * 100%); translate: 0 calc(622.2% / var(--rows)); }
+.art--rope > .part-words > .prose > ol:has(> :nth-child(8))::after { grid-row: auto; translate: 0 calc(22.2% / var(--rows)); }
+.art--rope > .part-words > .prose > ol > li {
+  position: relative;
+  display: flex;
+  grid-column: 1;
+  align-items: center;
+  gap: 1rem;
+  min-height: 4.5rem;
+  margin: 0;
+  padding: 0.45rem calc(var(--to-window) + 1.25rem) 0.45rem 0;
+  font: 500 1.35rem / 1.2 var(--font-display);
+  counter-increment: line;
+}
+.art--rope > .part-words > .prose > ol > li::before { content: counter(line, lined); flex: none; width: 2rem; font-size: 2.6rem; font-variant-numeric: lining-nums; line-height: 1; color: var(--color-accent-deep); }
+.art--rope.on-dark > .part-words > .prose > ol > li::before { color: var(--color-accent-pale); }
+.art--rope > .part-words > .prose > ol > li::after { content: ''; position: absolute; z-index: -1; inset: auto var(--long) 0 0; height: 1px; background: var(--gold-line); -webkit-mask: linear-gradient(90deg, rgba(0, 0, 0, 0.6), #000); mask: linear-gradient(90deg, rgba(0, 0, 0, 0.6), #000); }
+/* (These steps are in the reader's own letters: the larger they are, the more room the words have.) No words run into the rope;
+   and under the list only the strip at the edge is left of it */
+@media (max-width: 59.99em) {
+  .art--rope > .part-words:has(> .prose > ol) { padding-right: 1.25rem; }
+  .art--rope > .part-words > .prose > ol { --foot: calc(100% + 0.4rem); clip-path: polygon(0 -99rem, 100% -99rem, 100% 199rem, calc(100% - 1.9rem) 199rem, calc(100% - 1.9rem) var(--foot), 0 var(--foot)); }
+}
+@media (min-width: 45em) and (max-width: 59.99em) {
+  .part.art--rope:has(> .part-words > .prose > ol > :nth-child(7)) { --piece: url('../art/rope-mid.svg'); --size: 20rem; --long: 13rem; --rows: 15; }
+}
+@media (min-width: 45em) { .art--rope > .part-words > .prose > ol > li { padding-right: calc(var(--long) + 0.75rem); } }
+@media (min-width: 60em) {
+  .part.art--rope { --piece: url('../art/rope.svg'); --size: 40rem; --long: 25rem; --rows: 15; }
+  .part--left.art--rope:not(:has(> .part-words > .prose > ol))::before { display: block; grid-row: 1 / 2; inset: -8rem 0 auto auto; height: calc(var(--rows) * 4.5rem); }
+  .art--rope > .part-words > .prose > ol > li { gap: 1.4rem; font-size: 1.5rem; }
+}
+/* the lines alone: with letters so large that the words need the whole width of a phone, and where all drawings are left out (styles/looks/grounds.css) */
+@media (max-width: 19em), (prefers-contrast: more), (forced-colors: active) {
+  .part.art--rope { --long: var(--to-window); }
+  .art--rope > .part-words > .prose > ol::after { display: none; }
+  .art--rope > .part-words > .prose > ol > li { padding-right: var(--to-window); }
+}
+
+/* A bridge whose arches grow towards the right edge. It starts low under the words and stands beside them at the end */
+.part.art--bridge { --room-below: 59.5vw; }
+.part.art--bridge::before { --piece: url('../art/bridge-low.svg'); inset: auto 0 0 auto; width: 100%; aspect-ratio: 420 / 250; }
+@media (min-width: 600px) {
+  .part.art--bridge { --room-below: 34vw; }
+  .part.art--bridge::before { --piece: url('../art/bridge.svg'); aspect-ratio: 1440 / 560; }
+}
+@media (min-width: 960px) {
+  .part.art--bridge { --room-below: clamp(6.9rem, 11.7rem - 5.3vw, 8.5rem); }
+  .part.art--bridge::before { grid-column: 1 / auto; width: min(100vw, clamp(60rem, 84vw, 84rem)); }
+}
+
+/* the same in small, beside a link to a page whose title is one with its opening (tilesFor in lib/content.ts) */
+.tile:is(.tile--ears, .tile--sunlight, .tile--rope, .tile--bridge)::before {
+  background: linear-gradient(100deg, rgb(var(--gold)), var(--color-accent-pale) 40%, rgb(var(--gold)));
+  -webkit-mask: var(--piece) left 40% / cover no-repeat;
+  mask: var(--piece) left 40% / cover no-repeat;
+}
+.tile--ears { --piece: url('../art/ears.svg'); }
+.tile--sunlight { --piece: url('../art/sunlight.svg'); }
+.tile--rope { --piece: url('../art/rope.svg'); }
+.tile--bridge { --piece: url('../art/bridge-low.svg'); }
+
+/* ---------- buttons as large panels ----------
+   Out of the right edge of each comes the drawing of one of these pages, in turn: light, the rope, the ears. The links may stand
+   in one paragraph, or in one each, as the site editor writes them. */
+.page-content .btn-row--panels a {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 8.25rem;
+  padding: 1.25rem 1.4rem;
+  border: 0;
+  background: linear-gradient(97deg, var(--green-1), var(--green-2) 55%, var(--green-3));
+  color: #fdf7e8;
+  font: 500 1.75rem / 1.1 var(--font-display);
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+}
+.page-content .btn-row--panels a::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(100% 94% at 100% 0, var(--color-accent-pale), rgb(var(--gold)) 48%, rgba(var(--gold), 0));
+  -webkit-mask: var(--piece) no-repeat;
+  mask: var(--piece) no-repeat;
+}
+.page-content .btn-row--panels a::after { content: ''; flex: none; width: 1.75rem; height: 1.25rem; background: var(--color-accent-pale); -webkit-mask: var(--arrow) center / contain no-repeat; mask: var(--arrow) center / contain no-repeat; transition: transform var(--transition); }
+.page-content .btn-row.btn-row--panels a:hover { background: linear-gradient(97deg, var(--ground-1), var(--green-1) 55%, var(--green-2)); color: #fff; }
+.page-content .btn-row--panels a:hover::after { transform: translateX(0.3rem); }
+.btn-row--panels a { --size: 13.5rem; --piece: url('../art/sunlight.svg') right calc(var(--size) * -0.05) top calc(var(--size) * -0.43) / calc(var(--size) * 1.1) auto; }
+.btn-row--panels a:nth-child(3n + 2), .btn-row--panels p:nth-child(3n + 2) > a:only-child { --piece: url('../art/rope.svg') right top calc(var(--size) * -0.4) / var(--size) auto; }
+.btn-row--panels a:nth-child(3n), .btn-row--panels p:nth-child(3n) > a:only-child { --piece: url('../art/ears.svg') right calc(var(--size) * -0.45) top calc(var(--size) * -0.05) / calc(var(--size) * 1.35) auto; }
+@media (min-width: 720px) {
+  .page-content .btn-row--panels { gap: 1rem; }
+  .page-content .btn-row--panels a { --size: 20rem; min-height: clamp(16rem, 21vw, 21rem); padding: 1.6rem 1.75rem; font-size: clamp(1.9rem, 1.2rem + 1.2vw, 2.4rem); }
+}
+
+/* with very large letters on a phone the arrow goes under the words, and no drawing stands behind them */
+@media (max-width: 19em) {
+  .page-content .btn-row--panels a { flex-wrap: wrap; font-size: min(1.75rem, 11vw); }
+  .page-content .btn-row--panels a::before { display: none; }
+  .page-content .btn-row--panels a::after { margin-left: auto; }
+}
+
+/* left out where the other drawings are (styles/looks/grounds.css) */
+@media (prefers-contrast: more), (forced-colors: active) { .btn-row--panels a::before { display: none; } }
+@media (forced-colors: active) { .page-content .btn-row--panels a { border: 1px solid; } }
+
+/* ---------- a form beside a drawing ----------
+   On a wide screen it stands where the words would, on the ground of its section, and what is said after it in the room beside it,
+   in sight all the while, until it comes to rest over the foot of the drawing. */
+.page-content .portal + .prose a { display: inline-block; }  /* "contact us" in one piece */
+@media (min-width: 960px) {
+  .page-hero--joined + .page-main .part:first-child:has(+ .part .portal) { padding-bottom: 2.5rem; }
+  .part.art:has(> .part-words > .portal) { grid-template-rows: auto; }
+  .part-words:has(> .portal) { display: contents; }
+  .part--left > .part-words:has(> .portal) > * { grid-column: 1; }
+  .part--right > .part-words:has(> .portal) > * { grid-column: 2; }
+  .page-content .part-words > .portal { padding: 0; border-image: none; }
+  .part-words > .portal > .portal-head { text-align: left; }
+  .page-content .part-words > .portal + .prose { grid-row: 1 / span 3; align-self: start; position: sticky; top: calc(var(--header-height) + 1.5rem); margin: 0 0 432px; text-align: left; text-wrap: balance; font: 500 clamp(1.3rem, 0.7rem + 1vw, 1.6rem) / 1.45 var(--font-display); }
+  .page-content .part-words > .portal--used + .prose { margin-bottom: calc(272px + 37.5rem); }  /* the form has grown (pieces.css): they rest where they did */
+  .page-content .part--left > .part-words > .portal + .prose { grid-column: 2; margin-right: var(--clear, 0); }
+  .page-content .part--right > .part-words > .portal + .prose { grid-column: 1; margin-left: var(--clear, 0); }
+
+  /* The climbing vine stands along the whole form, and stands still when that grows: only more of its foot comes into sight. So its
+     measures are in pixels and begin at its tip. `--vine` is how wide it is beside those words; at its foot it is twice as wide */
+  .art--climber:has(> .part-words > .portal) { --plant: url('../art/plant-climber-tall.svg'); --vine: clamp(184px, 18.5vw, 264px); --out: calc(var(--vine) - 264px); --clear: max(0px, var(--vine) + 0.75rem - var(--to-window)); }
+  .art--climber:has(> .part-words > .portal)::before {
+    width: 544px;
+    background-size: auto 2340px;
+    -webkit-mask: linear-gradient(#000 2200px, transparent 2340px), var(--plant) right top / auto 2340px no-repeat;
+    -webkit-mask-composite: source-in;
+    mask: linear-gradient(#000 2200px, transparent 2340px), var(--plant) right top / auto 2340px no-repeat;
+    mask-composite: intersect;
+  }
+  .part--left.art--climber:has(> .part-words > .portal)::before { inset: 0 var(--out) 0 auto; }
+  .part--right.art--climber:has(> .part-words > .portal)::before { inset: 0 auto 0 var(--out); }
+}
+
+/* ---------- a list beside a large photo: a line under each point ---------- */
+.page-content .media-row--split .media-row-body > ul { margin: 0; padding: 0; list-style: none; }
+.page-content .media-row--split .media-row-body > ul > li { margin: 0; padding: 0.8rem 0; background: var(--gold-line) bottom / 100% 1px no-repeat; font: 500 1.35rem / 1.3 var(--font-display); text-wrap: pretty; }
+
+/* ---------- a few words that lead to a button, beside a drawing: set like a heading, but not under a card, which says more ---------- */
+.part:not(.part--opening) > .part-words > .prose--centre:not(.highlight-card + *):has(+ .btn-row) { font: 600 clamp(1.5rem, 1.1rem + 1.7vw, 2.6rem) / 1.16 var(--font-display); }
+@media (min-width: 960px) {
+  .page-content .call { font-size: clamp(3rem, 4.8vw, 5.5rem); line-height: 1; }
+  .prose:has(> .call) + .btn-row a { padding: 1.55em 3.6em; font-size: 0.9rem; letter-spacing: 0.16em; }
+}
+/* after words in one column in the middle, as these are on a site with less gold, a button stands in that column */
+@media (min-width: 960px) { .page-content .part > .prose--page + .btn-row:not(.btn-row--panels) { width: 100%; max-width: 44rem; margin-inline: auto; justify-content: flex-start; } }
+
+/* ---------- closing links: tall pictures, each standing higher than the one before ----------
+   All of one size: pictures that grew would read as amounts. The heading stands large in the room over the first ones
+   (components/Related.tsx, .related--tall in pieces.css). They grow with the window for as long as their row does. */
+@media (min-width: 60em) {
+  .related--rising { text-align: left; }
+  .related--rising .related-title { display: grid; align-content: end; min-height: 2.1em; max-width: 9em; margin: 0; font-size: min(5vw, clamp(2.6rem, 1.4rem + 2.6vw, 4.1rem)); line-height: 1.05; }
+  .related.related--rising .related-links { --step: min(3.2vw, 2.9rem); flex-wrap: nowrap; align-items: flex-start; gap: 1rem; margin-top: calc(1.5rem - var(--rise) * var(--step)); }
+  .related--rising .related-links--3 { --rise: 1; }
+  .related--rising .related-links--4 { --rise: 2; }
+  .related--rising .related-links--5 { --rise: 3; }
+  .related--rising a { margin-top: calc((var(--rise) + 1 - var(--i)) * var(--step)); font-size: clamp(1.25rem, 1.95vw, 1.75rem); }
+  .related--rising .tile { height: min(25vw, 22.5rem); }
+  .related--rising .tile img { height: 112%; }  /* a whole photo in this shape shows much of its floor: the foot is cut off */
+}

@@ -1,0 +1,376 @@
+/* ========================================================================
+   THE HOMEPAGE below its first screen (components/HomeView.tsx)
+
+   One idea holds it together: a gold point is a person, a gold line what
+   joins them. Few sections are drawn, each with one large piece that says
+   what its words say (scripts/ornaments/home.mjs):
+
+     welcome    single points join into a lattice of stars; one cord then
+                draws the four thoughts below it
+     figures    the tree that bends round the largest number; the small
+                figures are drawn so that they can be counted
+     feature    "the connective tissue": strands plaited under the photo,
+                that part, put out leaves, and go up as the tree's trunk
+     call       doorways, one leading to another
+
+   The film, the programmes and the stories stay quiet: there the photos
+   speak. A section that is given another drawing in the site editor loses
+   its own (.home--drawn), and all do on a site with less gold
+   (lib/looks.mjs: drawsGold).
+
+   Phones have one column and their own drawings. From 720px on the page has
+   twelve columns, and words and drawing share them.
+   ======================================================================== */
+.home {
+  /* the drawings are measured for a window 1440 wide, or a phone 390 wide, and grow with it */
+  --window: 100vw;
+  --k: calc(var(--window) / 1440);
+  --p: calc(var(--window) / 390);
+  /* from the window's edge to the edge all sections share, and one of the twelve columns with the space after it */
+  --side: max(var(--gutter), (var(--window) - var(--page-width)) / 2);
+  --col: calc((var(--window) - 2 * var(--side) + 2rem) / 12);
+  --title: clamp(2.6rem, 1.5rem + 0.047 * var(--window), 6rem);
+  /* its ground (styles/looks/grounds.css) and the gold on it */
+  --ground: var(--cloth, var(--color-background));
+  --gold-line: linear-gradient(100deg, #8a6a16, #d3b264 22%, #b08a34 45%, #c9a64f 63%, #8a6a16 82%, #b08a34);
+  --line: rgb(var(--gold-deep));
+  --line-light: var(--color-accent);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border: 0;
+  --space: clamp(4rem, 2.6rem + 5.6vw, 8rem);
+  --above: calc(var(--space) + var(--room-above, 0rem));
+  padding-block: var(--above) calc(var(--space) + var(--room-below, 0rem));
+  background: var(--ground);
+}
+/* what the drawings of styles/looks/ take for granted; :where() leaves the last word to them */
+:where(.home) { --art: 0.62; --lay: 0 0 / 100% 100% no-repeat; --fade: linear-gradient(#000 0 0); }
+/* 100vw counts the scroll bar in, and the drawings of two sections would not meet */
+@supports (width: 1cqw) {
+  .home { container-type: inline-size; --window: 100cqw; }
+}
+.home.on-dark, .programme-photo {
+  --gold-line: linear-gradient(200deg, #e9d08e, #cfae58 22%, #f6e2b0 46%, #cfae58 68%, #f0d898 90%);
+  --line: var(--color-accent-pale);
+  --line-light: var(--color-accent-bright);
+}
+.home > .container { position: relative; }
+.home h2 { font-size: var(--title); font-weight: 500; line-height: 1; letter-spacing: -0.012em; text-wrap: balance; }
+.home p { text-wrap: pretty; }
+.home h3 { font-weight: 600; }
+:where(.home) p { color: var(--color-muted); }
+.home.on-dark :is(h2, h3) { color: #fdf7e8; }
+.home.on-dark .btn-primary { --ink: var(--ground-3); }
+.home:not(.on-dark) .btn-outline { --rim: var(--color-secondary); --ink: var(--color-secondary); }
+.home:not(.on-dark) .btn-outline:hover { --plate: var(--color-secondary); --ink: #fff; }
+.home-words h2 { margin-bottom: 1.4rem; }
+.home-words > p { font-size: clamp(1.02rem, 0.95rem + 0.3vw, 1.2rem); line-height: 1.75; }
+.home-head p { margin-top: 0.9rem; font-size: clamp(1rem, 0.9rem + 0.3vw, 1.2rem); text-wrap: balance; }
+
+/* A drawing lies behind the words: --piece says which. It is a mask, and the gold shines through it */
+.home--drawn::before, .home--drawn .figure--first::before {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--gold-line);
+  -webkit-mask: var(--piece) 0 0 / 100% 100% no-repeat;
+  mask: var(--piece) 0 0 / 100% 100% no-repeat;
+}
+
+/* ---------- WELCOME ---------- */
+.home-welcome.home--drawn::before { content: ''; top: 0; left: 0; }
+.home-welcome h2 { line-height: 1.06; }
+/* what follows the first sentence is the answer to it, and in green */
+.home-answer { display: block; color: var(--color-secondary); }
+.on-dark .home-answer { color: var(--color-accent-pale); }
+/* One cord runs across the window and draws over each text what it says: a hub that joins everyone to
+   everyone, five loops that share what they hold, a vault that stands because its points hold each other,
+   and a point that grows into the first star again. After that the cord runs on, higher than it came. */
+.home-points { display: grid; column-gap: 2rem; }
+.home-points > div { display: grid; grid-row: span 3; grid-template: subgrid / minmax(0, 1fr); row-gap: 0; align-items: start; }
+.home-points h3 { grid-row: 2; font-size: 1.6rem; line-height: 1.12; margin-bottom: 0.6rem; }
+.home-points p { grid-row: 3; font-size: 0.97rem; line-height: 1.7; }
+.home--drawn .home-points > div { --on: url('./art/home-run.svg'); --before: var(--side); --after: var(--window); }
+.home--drawn .drawn--hub { --figure: url('./art/home-hub.svg'); --wide: 214; }
+.home--drawn .drawn--links { --figure: url('./art/home-loops.svg'); --wide: 246; }
+.home--drawn .drawn--bridge { --figure: url('./art/home-arch.svg'); --wide: 250; }
+.home--drawn .drawn--growth { --figure: url('./art/home-growth.svg'); --wide: 262; }
+.home--drawn .home-points > .drawn--growth { --on: url('./art/home-run-high.svg'); }
+.home--drawn .home-points > div::before {
+  --cord: var(--figure) var(--before) 0 / calc(var(--wide) * var(--u)) 100% no-repeat, url('./art/home-run.svg') 0 0 / calc(var(--before) + 1px) 100% no-repeat,
+    var(--on) 100% 0 / calc(100% - var(--before) - var(--wide) * var(--u) + 1px) 100% no-repeat;
+  content: '';
+  height: calc(214 * var(--u));
+  margin: 0 calc(-1 * var(--after)) 1.1rem calc(-1 * var(--before));
+  /* it ends in the tone it begins with, so the next piece goes on in it */
+  background: linear-gradient(90deg, var(--line), var(--line-light) 32%, var(--line) 60%, var(--line-light) 82%, var(--line));
+  -webkit-mask: var(--cord);
+  mask: var(--cord);
+}
+.home:not(.home--drawn) .home-points > div { border-top: 1px solid var(--color-border); padding-top: 1.2rem; }
+
+/* ---------- FILM ---------- */
+.home-film-frame video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+.home-film-frame p { margin-top: 0.8rem; font-size: 0.82rem; letter-spacing: 0.04em; }
+
+/* ---------- PROGRAMMES ---------- */
+.programme { display: block; color: inherit; outline-offset: 10px; }
+.programme-photo { display: block; overflow: hidden; background: radial-gradient(90% 120% at 12% 0, rgba(255, 255, 255, 0.07), transparent), linear-gradient(160deg, var(--ground-1), var(--ground-3)); }
+.programme-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* one that has no photo is a quiet field of green, with the drawing that was chosen for it: a staircase, or a sign */
+.programme-photo--stair:empty::before { --piece: url('./art/home-stair.svg') 100% 100% / auto 100% no-repeat; height: 100%; }
+.programme-photo--sign:empty::before, :is(.gold--quiet, .gold--none) .programme-photo--stair:empty::before { --piece: url('./art/home-signs.svg') calc(var(--n, 3) * 100% / 9) 0 / 1000% 100%; position: relative; top: 17%; height: 66%; aspect-ratio: 1; margin: 0 9% 0 auto; }   /* with little gold the staircase is a sign, too: the coins */
+:is(.programme-photo--stair, .programme-photo--sign):empty::before {
+  content: '';
+  display: block;
+  background: var(--gold-line);
+  -webkit-mask: var(--piece);
+  mask: var(--piece);
+}
+.programme h3 { font-size: clamp(1.75rem, 1.3rem + 1.35vw, 2.4rem); line-height: 1.08; margin-bottom: 0.55rem; }
+.programme p { font-size: clamp(0.97rem, 0.88rem + 0.25vw, 1.06rem); line-height: 1.65; max-width: 37rem; color: color-mix(in srgb, var(--color-muted) 70%, var(--color-foreground)); }
+.on-dark .programme p { color: var(--color-muted); }
+.programme-link { display: inline-block; margin-top: 0.9rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-primary-dark); }
+/* The first photo is printed into the paper: multiplied with it, whatever its colour, and gone towards the heading.
+   What is white in it so becomes the paper. For that no element around it may be a layer of its own */
+.programme--first .programme-photo:not(:empty) { background: none; mix-blend-mode: multiply; -webkit-mask: var(--fade); mask: var(--fade); }
+.on-dark .programme--first .programme-photo { mix-blend-mode: normal; }
+
+/* ---------- FIGURES ---------- */
+.home-figures > .container { display: grid; }
+.figure h3 { font-family: var(--font-display); font-size-adjust: none; font-weight: 500; line-height: 1; }
+/* the longer the first number, the smaller, but on the same line: --full is its size with up to four letters */
+.figure--first { --size: calc(min(var(--full), 4 * var(--full) / var(--letters)) * var(--digits, 1)); }
+.figure--first h3 { font-size: var(--size); letter-spacing: -0.02em; line-height: 0.8; }
+/* the numerals of Amiri are wider, and stand higher in their line */
+.titles--amiri .figure--first { --digits: 0.82; }
+.titles--amiri .figure--first h3 { translate: 0 0.14em; }
+.figure--first p { font-family: var(--font-display); }
+.counted { display: block; overflow: visible; fill: none; stroke: var(--line); stroke-linecap: round; }
+.counted-dots { stroke-width: 5.4; }
+.counted-rest { stroke-width: 3; opacity: 0.45; }
+.counted-points { stroke-width: 10; }
+.counted-lines { stroke-width: 0.9; opacity: 0.65; }
+
+/* ---------- FEATURE ---------- */
+.home-feature .eyebrow { margin-bottom: 1.1rem; }
+.home-feature .btn { margin-top: 1.8rem; }
+/* any photo fills its place, however tall it is itself */
+.home-feature .feature-media { position: relative; overflow: hidden; }
+.home-feature .feature-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.home-feature .feature-media img:focus-visible { outline: 3px solid var(--color-accent-pale); outline-offset: -8px; }
+
+/* ---------- STORIES ---------- (their cards: styles/stories.css) */
+/* the whole coil of the vine, on every card without a photo */
+.home-stories .story-card--vine .story-picture::after { background-position: 100% 50%; background-size: contain; opacity: 0.9; }
+
+/* ---------- CALL ---------- */
+.home-call h2 { font-size: clamp(2.8rem, calc(92 * var(--k)), 6.6rem); line-height: 0.98; }
+:is(.home-film, .home-call) p { text-wrap: balance; }
+.home-call .btn-group { margin-top: 2rem; }
+.home-call.home--drawn::before { content: ''; right: 0; bottom: 0; }
+/* the first thing to do is in gold, as on the pages it leads to */
+:where(html:not(.gold--none)) .home-call .btn-primary {
+  --light: 0%;
+  --leaf: color-mix(in srgb, var(--color-accent), var(--color-accent-pale) var(--light));
+  --plate: linear-gradient(100deg, var(--leaf), color-mix(in srgb, var(--leaf), var(--color-accent-pale) 45%) 45%, var(--leaf));
+  --rim: rgb(var(--gold-deep));
+  --ink: var(--color-dark);
+}
+.home-call .btn-primary:hover { --light: 40%; }
+
+/* ==================== PHONES ==================== */
+@media (max-width: 719.98px) {
+  .home { --space: 3.4rem; }
+  .home-words, .home-head { text-align: center; }
+  .home-head { margin-bottom: 2rem; }
+
+  .home-welcome.home--drawn { padding-top: calc(178 * var(--p)); }
+  .home-welcome.home--drawn::before { --piece: url('./art/home-lattice-phone.svg'); width: 100%; aspect-ratio: 390 / 164; }
+  .home-welcome h2 { font-size: calc(34 * var(--p)); }
+  .home-welcome .home-words p { line-height: 1.68; }
+  .home-points { --u: 0.8px; margin-top: 1.75rem; }
+  .home-points > div + div { margin-top: 1.4rem; }
+  .home-points h3 { font-size: 1.5rem; }
+  .home-points p { line-height: 1.64; }
+  /* the low figures need no room above them */
+  .home--drawn .home-points > .drawn--links::before { margin-top: calc(-86 * var(--u)); }
+  .home--drawn .home-points > .drawn--bridge::before { margin-top: calc(-78 * var(--u)); }
+  .home--drawn .home-points > .drawn--growth::before { margin-top: calc(-24 * var(--u)); }
+
+  .home-film-frame { margin-top: 2rem; }
+  .home-film-frame p { text-align: center; }
+
+  /* The photos large, off one side of the window, off the other, or right across it, and the words below them */
+  .programmes-opening .home-head { margin-bottom: 1.2rem; }
+  .programme-photo { width: calc(84 * var(--window) / 100); height: calc(230 * var(--p)); margin: 0 0 1rem calc(-1 * var(--side)); }
+  .programmes-row .programme { margin-top: 2.2rem; }
+  .programme p { font-size: 0.95rem; line-height: 1.6; }
+  .programme-link { margin-top: 0.7rem; }
+  .programme--7 .programme-photo, .programme--12 .programme-photo, .programme--first .programme-photo { width: auto; margin-right: calc(-1 * var(--side)); }
+  .is-back .programme--5 .programme-photo { margin-inline: auto calc(-1 * var(--side)); }
+  .programme--first .programme-photo { --fade: linear-gradient(195deg, transparent 8%, #000 34%); height: calc(306 * var(--p)); }
+  .programme--first img { scale: 1.12; }
+  .programme-photo--stair:empty::before { --piece: url('./art/home-stair-phone.svg') 100% 100% / auto 100% no-repeat; }
+
+  /* The first figure as wide as the page, under the bough that bends round it */
+  .home-figures { padding-bottom: 3.5rem; text-align: center; }
+  .home-figures > .container { grid-template-columns: repeat(3, 1fr); column-gap: 1rem; }
+  .home-figures :is(h2, .figure--first) { grid-column: 1 / -1; }
+  /* drawing, number and words of neighbours keep the same three lines, also where one has no drawing */
+  .figure:not(.figure--first) { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; margin-top: 2.1rem; }
+  .figure h3 { grid-row: 2; font-size: 2.6rem; }
+  .figure p { grid-row: 3; max-width: 5.4rem; margin: 0.4rem auto 0; font-size: 0.88rem; line-height: 1.35; }
+  .figure--first { --full: calc(204 * var(--p)); position: relative; margin-top: 1rem; }
+  .home--drawn .figure--first { padding-top: calc(100 * var(--p) + 0.72 * (var(--full) - var(--size))); }
+  .figure--first h3 { margin-left: calc(-5 * var(--p)); font-size: var(--size); }
+  .figure--first p { max-width: none; margin-top: calc(0.265 * var(--size)); font-size: 1.5rem; }
+  .counted { width: 5.4rem; margin: 0 auto 0.8rem; }
+  .home--drawn .figure--first::before {
+    --piece: url('./art/home-tree-phone.svg');
+    content: '';
+    top: calc(-10.6 * var(--p));
+    left: calc(-1 * var(--side));
+    width: var(--window);
+    aspect-ratio: 390 / 340;
+  }
+
+  /* the plait lies between the photo and the words */
+  .home-feature { padding-top: 0; }
+  .home-feature .home-words { padding-top: 3rem; text-align: left; }
+  .home-feature h2 { font-size: min(var(--title), 38 * var(--p)); }
+  .home-feature.home--drawn .home-words { padding-top: calc(192 * var(--p)); }
+  .home-feature .feature-media { height: calc(260 * var(--p)); margin-inline: calc(-1 * var(--side)); }
+  .home-feature.home--drawn::before { --piece: url('./art/home-plait-phone.svg'); content: ''; top: calc(262 * var(--p)); left: 0; width: 100%; aspect-ratio: 390 / 176; }
+
+  .home-stories .btn { display: flex; width: max-content; margin: 2rem auto 0; }
+  .home-stories .story-grid .story-card--vine .story-picture { flex-basis: 8rem; min-height: 8rem; }
+
+  .home-call .btn-group { justify-content: center; }
+  .home-call.home--drawn { padding-bottom: calc(424 * var(--p)); }
+  .home-call.home--drawn::before { --piece: url('./art/home-doors-phone.svg'); width: 100%; aspect-ratio: 390 / 404; }
+}
+
+@media (max-width: 360px) { .home { --side: 1rem; } } /* the margin of the smallest phones */
+
+/* ==================== FROM 720px ON ==================== */
+@media (min-width: 720px) {
+  .home > .container, .programmes-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 2rem; }
+
+  .home-welcome.home--drawn { padding-top: calc(110 * var(--k)); }
+  .home-welcome.home--drawn::before { --piece: url('./art/home-lattice.svg'); width: calc(760 * var(--k)); aspect-ratio: 760 / 720; }
+  .home-welcome .home-words { grid-column: 6 / -1; }
+  .home-welcome:not(.home--drawn) .home-words { grid-column: 1 / -1; display: grid; grid-template-columns: 7fr 5fr; column-gap: 4rem; }
+  .home-welcome h2 { font-size: calc(0.58 * var(--col)); margin-bottom: 1.9rem; }
+  .home-welcome .home-words p { max-width: 40rem; }
+  .home-points { --u: min(1.14 * var(--k), 1.35px); grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 4rem; }
+  .home-points > div:nth-child(n + 3) { margin-top: 3rem; }
+  .home--drawn .home-points > div:nth-child(even) { --before: 0px; }
+  .home--drawn .home-points > div:nth-child(odd):not(:last-child) { --after: calc(2rem + 1px); }
+
+  /* The film runs off the left edge, its words stand at the middle of its height */
+  .home-film-frame { grid-area: 1 / 1 / auto / 8; margin-left: calc(-1 * var(--side)); }
+  .home-film-frame p { margin-left: var(--side); }
+  .home-film .home-words { grid-area: 1 / 8 / auto / -1; align-self: center; padding-bottom: 2rem; }
+  .home-film h2 { font-size: min(var(--title), 88 * var(--k)); }
+
+  /* The first photo comes in from the window's right edge, under the end of the section above, and is gone where
+     the heading and its words begin. The others stand in twos on a common line, their upper edges at different heights */
+  .home-programs { --photo: calc(var(--window) - var(--side) - 3 * var(--col)); --clear: 16; }
+  .home-head, .programmes-opening, .programmes-row { grid-column: 1 / -1; }
+  .programmes-opening { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 2.5rem; min-height: calc(var(--photo) / 1.5 - var(--above)); }
+  .programmes-opening :is(.home-head, .programme-words) { position: relative; z-index: 1; }
+  .programme--first, .programmes-opening .home-head p { max-width: calc(4.6 * var(--col)); }
+  .programme--first .programme-photo {
+    --fade: linear-gradient(97deg, transparent calc(var(--clear) * 1%), rgba(0, 0, 0, 0.5) calc(var(--clear) * 1% + 14%), #000 calc(var(--clear) * 1% + 28%));
+    position: absolute;
+    inset: calc(-1 * var(--above)) calc(-1 * var(--side)) 0 auto;
+    align-self: stretch;
+    width: var(--photo);
+  }
+  .programme--first .programme-photo:empty { width: calc(6.6 * var(--col) - 2rem + var(--side)); } /* beside the words, not behind them */
+  .programme--first h3 { font-size: clamp(2rem, 1.2rem + 2vw, 3rem); }
+
+  .programmes-row { --narrow: 480; --wide: 400; row-gap: 1.5rem; margin-top: calc(88 * var(--k)); }
+  .programmes-row.is-back { --narrow: 380; --wide: 470; }
+  .programmes-row:nth-child(4n) { --narrow: 390; --wide: 480; }
+  .programme { grid-row: 1 / span 2; display: grid; grid-template: subgrid / minmax(0, 1fr); }
+  .programme--first { display: block; }
+  .programme-photo { align-self: end; height: calc(var(--high) * var(--k)); }
+  .programme--5 { --high: var(--narrow); grid-column: span 5; }
+  .programme--7 { --high: var(--wide); grid-column: span 7; }
+  .programme--6 { --high: 400; grid-column: span 6; }
+  .programme--12 { --high: 480; grid-column: 1 / -1; grid-template: auto / subgrid; }
+  .programme--12 .programme-photo { grid-column: 1 / 9; }
+  .programme--12 .programme-words { grid-column: 9 / -1; align-self: end; }
+  /* the wide ones after the first two run off the window, to the side they stand on */
+  :is(.is-back .programme--7, .programme--12) .programme-photo { margin-left: calc(-1 * var(--side)); }
+  .programmes-row:nth-child(4n) .programme--7 .programme-photo { margin-right: calc(-1 * var(--side)); }
+
+  /* The small figures in a column on the left, the first across the rest */
+  .home-figures { padding-block: var(--room-above, 0rem) var(--room-below, 0rem); }
+  .home-figures > .container { grid-template-rows: 1fr; padding-block: calc(104 * var(--k)) calc(84 * var(--k)); }
+  .home-figures h2 { grid-column: 1 / 6; margin-bottom: 1.5rem; }
+  .figure { grid-column: 1 / 6; display: grid; grid-template-columns: calc(128 * var(--k)) 1fr; column-gap: calc(30 * var(--k)); min-height: calc(128 * var(--k)); margin-top: calc(22 * var(--k)); }
+  .figure :is(h3, p) { grid-column: 2; }
+  .figure h3 { font-size: clamp(2.5rem, calc(66 * var(--k)), 5rem); align-self: end; }
+  .figure p { margin-top: 0.6rem; font-size: 1.02rem; }
+  .counted { grid-area: 1 / 1 / 3; width: 100%; }
+  .figure--first { --full: calc(400 * var(--k)); grid-column: 6 / -1; grid-row: 1 / span 9; display: flex; flex-direction: column; justify-content: flex-end; margin: 0; padding-bottom: calc(24 * var(--k) + 0.35 * (var(--full) - var(--size))); }
+  .home--drawn .figure--first { min-height: calc(612 * var(--k)); }
+  .figure--first h3 { align-self: start; font-size: var(--size); margin: 0 0 0.24em -0.035em; }
+  .figure--first p { margin: 0; font-size: clamp(1.2rem, calc(25 * var(--k)), 2rem); }
+  .home-figures.home--drawn::before { --piece: url('./art/home-tree.svg'); content: ''; right: 0; bottom: 0; width: calc(900 * var(--k)); aspect-ratio: 900 / 800; }
+
+  /* The plait comes out from under the photo. Its strands meet the trunk of the tree in the section above */
+  .home-feature { padding-block: calc(108 * var(--k)); }
+  .home-feature.home--drawn { min-height: calc(842 * var(--k)); }
+  .home-feature .feature-media { grid-column: 1 / 7; min-height: calc(626 * var(--k)); margin-left: calc(-1 * var(--side)); }
+  .home-feature .home-words { --from: 6; grid-column: 7 / -1; align-self: end; max-width: min(34rem, 1300 * var(--k) - var(--side) - var(--from) * var(--col)); }
+  .home-feature h2 { font-size: min(var(--title), 92 * var(--k)); }
+  .home-feature.home--drawn .home-words { padding-top: calc(180 * var(--k)); }
+  .home-feature.home--drawn::before { --piece: url('./art/home-plait.svg'); content: ''; top: 0; right: 0; width: calc(840 * var(--k)); aspect-ratio: 840 / 800; }
+
+  .home-stories .home-head { grid-area: 1 / 1 / auto / 9; margin-bottom: 3rem; }
+  .home-stories .story-grid { grid-column: 1 / -1; }
+  .home-stories .btn { grid-area: 1 / 9 / auto / -1; place-self: end; margin-bottom: 3rem; }
+
+  /* The doorways stand on the lower edge, their last step reaching for the words */
+  .home-call .home-words { grid-column: 1 / 8; }
+  .home-call .btn-group { justify-content: flex-start; }
+  .home-call.home--drawn { padding-block: 0; }
+  .home-call.home--drawn > .container { align-content: center; min-height: calc(780 * var(--k)); padding-block: 5rem; }
+  .home-call.home--drawn .home-words { max-width: calc(640 * var(--k)); }
+  .home-call.home--drawn::before { --piece: url('./art/home-doors.svg'); width: calc(770 * var(--k)); aspect-ratio: 770 / 755; }
+}
+
+@media (min-width: 960px) {
+  .home-points { grid-template-columns: repeat(auto-fit, minmax(max(12rem, 21%), 1fr)); }
+  .home-points > div:nth-child(3), .home-points > div:nth-child(4) { margin-top: 0; }
+  .home--drawn .home-points > div:nth-child(4n + 3) { --before: 0px; }
+  .home--drawn .home-points > div:nth-child(4n + 2):not(:last-child) { --after: calc(2rem + 1px); }
+
+  .home-programs { --clear: 3; }
+
+  .home-film-frame { grid-column-end: 9; }
+  .home-film .home-words { grid-column-start: 9; }
+}
+
+@media (min-width: 1280px) {
+  .home-feature .feature-media { grid-column-end: 8; }
+  .home-feature .home-words { --from: 7; grid-column-start: 8; }
+}
+
+/* ==================== WITHOUT ORNAMENT ==================== */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .home--drawn::before, .home--drawn .home-points > div::before, .home--drawn .figure--first::before,
+  :is(.programme-photo--stair, .programme-photo--sign):empty::before, .counted { display: none; }
+  /* nor the room that was made for it */
+  .home:is(.home-welcome, .home-call, .home-feature).home--drawn { min-height: 0; padding-block: var(--space); }
+  .home-welcome .home-words { grid-column: 1 / -1; }
+  .home-feature.home--drawn .home-words { padding-top: 2rem; }
+  .home-call.home--drawn > .container, .home--drawn .figure { min-height: 0; }
+  .figure:not(.figure--first) { display: block; }
+  .home--drawn .figure--first { padding-top: 0; }
+}

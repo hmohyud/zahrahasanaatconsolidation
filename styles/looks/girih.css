@@ -1,0 +1,67 @@
+/* ========================================================================
+   LOOKS: SINGLE PIECES OF GEOMETRY (lib/looks.mjs: ART; drawn by
+   scripts/ornaments/girih-art.mjs)
+
+   Each is cut as a mask out of the section's --gold-line, deep on a light
+   ground and light on a dark one, and has two drawings. Where the words keep
+   to one side (.part--left, .part--right) the large one stands in the room
+   beside them, turned over when that is the left one. Elsewhere, and on phones,
+   the small one stands over the words, for the tiles under them.
+
+     .art--inlay     star pattern in an upper corner, coming apart into its pieces
+     .art--tiles     wall of star and cross tiles, going up from the foot
+     .art--stardome  stars around a centre at the window's edge, growing towards
+                     the words
+     .art--screen    turned wood from the top to the foot, thinner and thinner in
+                     the light that comes from the words
+     .art--vault     stalactite vault, hanging from the upper edge in points of
+                     unequal length
+     .art--knots     straps woven around stars; three strands of them run out towards the words
+   ======================================================================== */
+.art--inlay { --small: url('../art/girih-inlay-small.svg'); --large: url('../art/girih-inlay.svg'); }
+.art--tiles { --small: url('../art/girih-tiles-small.svg'); --large: url('../art/girih-tiles.svg'); }
+.art--stardome { --small: url('../art/girih-stardome-small.svg'); --large: url('../art/girih-stardome.svg'); }
+.art--screen { --small: url('../art/girih-screen-small.svg'); --large: url('../art/girih-screen.svg'); }
+.art--vault { --small: url('../art/girih-vault-small.svg'); --large: url('../art/girih-vault.svg'); }
+.art--knots { --small: url('../art/girih-knots-small.svg'); --large: url('../art/girih-knots.svg'); }
+
+:is(.art--inlay, .art--tiles, .art--stardome, .art--screen, .art--vault, .art--knots) { --piece: var(--small); --place: right top; --size: min(100%, 26rem) auto; }
+.art--tiles { --place: right bottom; }
+:is(.art--inlay, .art--tiles, .art--stardome, .art--screen, .art--vault, .art--knots)::before {
+  inset: 0;
+  background: var(--gold-line);
+  -webkit-mask: var(--piece) var(--place) / var(--size) no-repeat;
+  mask: var(--piece) var(--place) / var(--size) no-repeat;
+}
+
+/* between two sections on the same paper the words keep their whole distance, and where the edge of the section cuts a
+   drawing it is seen */
+.part:is(.art--inlay, .art--stardome, .art--screen, .art--vault, .art--knots) { --band-above: var(--band); }
+.part:is(.art--inlay, .art--stardome, .art--screen, .art--vault), .art--screen + .part { border-top: 1px solid var(--color-border); }
+
+@media (max-width: 959px) {
+  /* the words begin below the drawing, or end above it: so far from the edge of the section, whatever --band is */
+  .art:is(.art--inlay, .art--stardome, .art--screen) { --room-above: calc(min(29vw, 7.5rem) - var(--band)); }
+  .art:is(.art--vault, .art--knots) { --room-above: calc(min(36vw, 9.4rem) - var(--band)); }
+  .art.art--tiles { --room-below: calc(min(36vw, 9.4rem) - var(--band)); }
+}
+@media (min-width: 960px) {
+  :is(.art--inlay, .art--tiles, .art--stardome, .art--screen, .art--vault, .art--knots) { --size: 26vw auto; }
+  .art--tiles:not(.part--left, .part--right) { --room-below: 5rem; }
+
+  :is(.art--inlay, .art--tiles, .art--stardome, .art--screen, .art--vault, .art--knots):is(.part--left, .part--right) { --piece: var(--large); --size: contain; }
+  :is(.art--inlay, .art--tiles, .art--stardome, .art--screen, .art--vault, .art--knots).part--left::before { left: calc(-1 * clamp(3.5rem, 7vw, 6.5rem)); }
+  :is(.art--inlay, .art--tiles, .art--stardome, .art--screen, .art--vault, .art--knots).part--right::before { right: calc(-1 * clamp(3.5rem, 7vw, 6.5rem)); transform: scaleX(-1); }
+  /* as high as the words, but no larger than it was drawn for: then it keeps to the top, the foot or the middle */
+  :is(.art--inlay, .art--tiles, .art--stardome, .art--vault, .art--knots):is(.part--left, .part--right)::before { max-height: 42rem; margin-block: 0 auto; }
+  .art--tiles:is(.part--left, .part--right)::before { margin-block: auto 0; }
+  .part.art--knots:is(.part--left, .part--right) { grid-template-rows: minmax(clamp(20rem, 30vw, 34rem), auto); }   /* few words leave it its height */
+  .art--stardome:is(.part--left, .part--right)::before { margin-block: auto; }
+  /* the screen is higher than the section, which shows as much of it as it has room for */
+  .art--screen:is(.part--left, .part--right) { --size: min(100%, 42rem) auto; --place: right center; }
+}
+/* the knots go on growing with the window: from here on the one paragraph beside them is a statement, in the letters of a lead */
+@media (min-width: 1500px) {
+  .art--knots:is(.part--left, .part--right) > .part-words > .prose--first:only-child:has(> p:only-child) { --initial: 3.35em; }
+  .art--knots:is(.part--left, .part--right) > .part-words > .prose--first:only-child > p:only-child { font: 500 1.6rem / 1.5 var(--font-display); text-wrap: pretty; }
+}

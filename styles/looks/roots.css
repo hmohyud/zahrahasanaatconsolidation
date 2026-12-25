@@ -1,0 +1,166 @@
+/* ========================================================================
+   LOOKS: SINGLE PIECES for About, the Centre and Community Outreach
+   (lib/looks.mjs: ART, RELATED; drawn by scripts/ornaments/roots/)
+
+     .art--canopy      a great tree over the words, whose longest root comes
+                       up on their other side as a shoot
+     .art--astrolabe   an astrolabe that hangs from the upper edge, its rule
+                       turned to a star by the heading
+     .art--house       a house cut open, on the section's foot; a path runs
+                       from its gate under the words
+     .art--quarter     an old quarter from above, with one way through its
+                       lanes that comes out at the heading
+     .art--doors       a lane at night: far off its doors are shut, each
+                       nearer one stands further open and lets out more light
+
+   Each of these is drawn twice. The large drawing stands in the room that is
+   left beside words set on one side; it is drawn for one side and mirrored
+   for the other. The tree is whole around a quotation. Everywhere else, and
+   on phones, the small drawing stands under the words. The window is
+   measured in em: it counts as smaller for a reader who has set larger
+   letters, because the drawings grow with the letters.
+
+     .related--court   the court of the centre, in which the pictures of the
+                       closing links stand; not on phones
+   ======================================================================== */
+:is(.art--astrolabe, .art--house, .art--quarter, .art--doors)::before {
+  right: 0;
+  bottom: 0;
+  background: var(--gold-line);
+  /* the fade over the drawing over nothing, as in grounds.css: where a drawing does not arrive there is nothing */
+  -webkit-mask: var(--fade), var(--piece) 0 0 / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--piece) 0 0 / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
+}
+
+/* ---------- small ---------- */
+.art--astrolabe { --piece: url('../art/astrolabe-phone.svg'); --room-below: 11rem; }
+.art--astrolabe::before { right: -7.5rem; width: 28.125rem; aspect-ratio: 450 / 195; background-size: 140% 100%; background-position: 60% 0; } /* its light falls on the star */
+.art--house { --piece: url('../art/house-phone.svg'); --room-below: 17rem; }
+.art--house::before { left: -1.25rem; width: 30.75rem; height: 17.73rem; background-size: 120% 100%; }
+.art--quarter { --piece: url('../art/quarter-phone.svg'); --room-below: 14rem; }
+.art--quarter::before { left: 0; width: 51rem; aspect-ratio: 960 / 300; }
+.art--doors { --piece: url('../art/doors-phone.svg'); --room-below: 19.9rem; }
+.art--doors::before { width: 60rem; aspect-ratio: 960 / 364; }
+@media (min-width: 30em) {
+  .art--house { --piece: url('../art/house.svg'); --room-below: 24rem; }
+  .art--house::before { left: -27rem; width: 105rem; height: 25.18rem; background-size: 86% 100%; }
+  .art--quarter { --room-below: 16.5rem; }
+  .art--quarter::before { width: 60rem; }
+}
+@media (min-width: 40em) {
+  .art--astrolabe { --room-below: 15rem; }
+  .art--astrolabe::before { right: -10rem; width: 37.5rem; }
+  .art--doors { --room-below: 24rem; }
+  .art--doors::before { width: 72rem; }
+}
+@media (min-width: 60em) {
+  .art--house::before { left: auto; right: -3.25rem; }
+  /* from edge to edge, its lower streets under the section's foot */
+  .art--quarter::before { bottom: auto; top: calc(100% - 18.75rem); width: 100%; }
+}
+
+/* the tree: two of its boughs over the words, the root and its shoot under them. It stands outside the window, on the left */
+.art--canopy { --piece: url('../art/canopy-phone.svg'); --room-above: 5.5rem; --room-below: 4rem; }
+.art--canopy::before, .art--canopy::after {
+  grid-area: auto;
+  right: 0;
+  width: 60rem;
+  background: var(--gold-line) 100% 0 / 60% 100%;
+  -webkit-mask: var(--piece) 0 0 / 60rem 18.5rem no-repeat;
+  mask: var(--piece) 0 0 / 60rem 18.5rem no-repeat;
+}
+.art--canopy::before { top: -1rem; height: 12.75rem; }
+.art--canopy::after { bottom: 0; height: 4.875rem; -webkit-mask-position: 0 100%; mask-position: 0 100%; }
+/* where more of it is seen, its highest leaves are; and the words begin under the last petal, also in a section that has less room above */
+@media (min-width: 28em) {
+  .art--canopy { --room-above: calc(12.5rem - var(--band-above, var(--band))); }
+  .art--canopy::before { top: 0; }
+}
+@media (min-width: 60em) {
+  .art--canopy::before, .art--canopy::after { left: 0; right: auto; }
+}
+
+/* ---------- large ----------
+   --in: where the drawing begins, seen from the words. Less than nothing is the gap between them and the room.
+   --fade: where a drawing that its own sheet cuts off dissolves, beside words that are longer than it */
+@media (min-width: 60em) {
+  :is(.part--left, .part--right):is(.art--astrolabe, .art--house, .art--quarter) { --room-below: 0rem; }
+  .part--left:is(.art--astrolabe, .art--house, .art--quarter, .art--doors)::before { left: var(--in); right: auto; }
+  .part--right:is(.art--astrolabe, .art--house, .art--quarter, .art--doors)::before { left: auto; right: var(--in); }
+  .part--right:is(.art--astrolabe, .art--house, .art--doors)::before, .part--left.art--quarter::before { scale: -1 1; }
+
+  /* the star stands before a heading on the right, and after one on the left */
+  :is(.part--left, .part--right).art--astrolabe { --piece: url('../art/astrolabe-narrow.svg'); --in: calc(100% - 27.5rem); }
+  :is(.part--left, .part--right).art--astrolabe::before { top: 0; bottom: auto; width: 35rem; aspect-ratio: 560 / 760; }
+
+  :is(.part--left, .part--right).art--house { --in: -35rem; --room-above: 3rem; }
+  :is(.part--left, .part--right).art--house::before { width: 122.5rem; height: 29.375rem; }
+
+  /* across the space between the columns */
+  :is(.part--left, .part--right).art--quarter { --piece: url('../art/quarter.svg'); --in: calc(-0.85 * clamp(3.5rem, 7vw, 6.5rem)); --fade: linear-gradient(#000 calc(100% - 9rem), transparent); --room-above: 3rem; --room-below: 3.5rem; }
+  :is(.part--left, .part--right).art--quarter::before { top: -1rem; width: 56.3125rem; aspect-ratio: 1060 / 820; }
+
+  :is(.part--left, .part--right).art--doors { --piece: url('../art/doors.svg'); --in: -48.75rem; --fade: linear-gradient(transparent, #000 5rem); --room-above: 3rem; --room-below: 11rem; }
+  .part--right.art--doors { --room-below: 13.5rem; } /* its far houses stand under the beginning of the last line */
+  :is(.part--left, .part--right).art--doors::before { width: 97.5rem; aspect-ratio: 1560 / 680; }
+}
+@media (min-width: 77.5em) {
+  /* in a smaller window it hangs further out: its light passes the words */
+  .part--left.art--astrolabe { --piece: url('../art/astrolabe.svg'); --in: calc(100% - 53.75rem + max(0rem, 45.75rem - 50vw)); }
+  .part--left.art--astrolabe::before { width: 61.25rem; aspect-ratio: 980 / 720; }
+  :is(.part--left, .part--right).art--quarter::before { top: -2.5rem; width: 66.25rem; }
+  :is(.part--left, .part--right).art--doors { --in: -43.75rem; }
+  .part--left.art--doors { --room-below: 9rem; }
+}
+
+/* the whole tree, around a quotation. --side is how much of the drawing lies before the quotation's first letters: a
+   longer one lets the tree grow, and it grows away from them */
+.art--canopy { --tree: url('../art/canopy-narrow.svg'); --side: 25%; --rise: 37.5rem; --shape: 1200 / 600; }
+@media (min-width: 77.5em) {
+  .art--canopy { --tree: url('../art/canopy.svg'); --side: 36.06%; --rise: 40.625rem; --shape: 1616 / 650; }
+}
+@media (min-width: 60em) {
+  .art--canopy:not(:has(> :not(h2, blockquote, .arabic-line))) { --room-above: calc(11.5rem - var(--band-above, var(--band))); --room-below: 0rem; }
+  .art--canopy:not(:has(> :not(h2, blockquote, .arabic-line)))::before {
+    inset: auto auto 0 calc(50% - 20.75rem);
+    translate: calc(-1 * var(--side));
+    width: auto;
+    height: max(var(--rise), 100% - 2rem);
+    aspect-ratio: var(--shape);
+    background: var(--gold-line) 0 0 / 170% 100%;
+    -webkit-mask: var(--tree) 0 0 / 100% 100% no-repeat;
+    mask: var(--tree) 0 0 / 100% 100% no-repeat;
+  }
+  .art--canopy:not(:has(> :not(h2, blockquote, .arabic-line)))::after { content: none; mask: none; } /* no mask, or its drawing is fetched all the same */
+}
+
+/* ---------- closing links in the court of the centre ----------
+   Tall pictures (components/Related.tsx, .related--tall in pieces.css) that stand in a drawing, under a large heading. It is
+   measured by their row, 1280 of its units wide: before each of four pictures lies one thing, the pool, the path to the gate
+   and two of the columns. From there it runs on to the edges of the window */
+@media (min-width: 60em) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  .related.related--court { isolation: isolate; overflow: clip; text-align: left; }
+  .related--court .related-title { max-width: 9em; margin: 0; font-size: min(5vw, clamp(2.6rem, 1.4rem + 2.6vw, 4.1rem)); line-height: 1.05; }
+  .related--court .related-links { position: relative; margin-top: 25.5%; }
+  .related--court .related-links::before {
+    --piece: url('../art/court.svg');
+    --fade: linear-gradient(90deg, transparent, #000 30%);
+    content: '';
+    position: absolute;
+    z-index: -1;
+    left: -50%;
+    bottom: 100%;
+    width: 253.125%;
+    aspect-ratio: 3240 / 1000;
+    translate: 0 30%;
+    background: linear-gradient(90deg, rgb(var(--gold-deep)) 35%, var(--color-accent-deep) 90%); /* deeper the nearer */
+    -webkit-mask: var(--fade), var(--piece) 0 0 / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+    -webkit-mask-composite: source-in, source-over;
+    mask: var(--fade), var(--piece) 0 0 / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+    mask-composite: intersect, add;
+    pointer-events: none;
+  }
+  .related.related--court .tile { height: clamp(18rem, 27vw, 24.5rem); }
+}

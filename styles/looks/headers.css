@@ -1,0 +1,325 @@
+/* ========================================================================
+   LOOKS: PAGE HEADERS — the top of every inner page: its words, its photo
+   (lib/looks.mjs: HEADER_PHOTOS) or the gold behind them (HEADERS,
+   .page-hero--<value>), and the same gold in the tile beside a link to the
+   page (.tile--<value>).
+   ======================================================================== */
+.page-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  min-height: clamp(14.5rem, 11rem + 10vw, 22.5rem);
+  padding-block: clamp(3rem, 2.4rem + 2.6vw, 4.75rem) clamp(2.75rem, 2.2rem + 2.2vw, 4.25rem);
+  color: white;
+  text-align: center;
+}
+.page-hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: radial-gradient(90% 130% at 50% 0, var(--head-1), transparent), linear-gradient(var(--head-2), var(--head-3));
+}
+
+/* ---------- the words ----------
+   Where gold lies behind them they reach no further than --words to either side: a title too long for that takes two
+   lines. Over a photo they may take more room. */
+.page-hero-inner { max-width: max(26rem, 2 * var(--words, 23.75rem)); margin-inline: auto; }
+.page-hero .eyebrow { color: var(--color-accent-pale); margin-bottom: 0.9rem; }
+.page-hero h1 { color: white; letter-spacing: 0.005em; text-wrap: balance; overflow-wrap: anywhere; }
+.page-hero--mid h1 { font-size: clamp(2.3rem, 1.75rem + 2.2vw, 3.75rem); }
+.page-hero--long h1 { font-size: clamp(2rem, 1.65rem + 1.5vw, 3.05rem); line-height: 1.16; }
+:is(.page-hero--mid, .page-hero--long) .page-hero-inner { max-width: clamp(21.5rem, 72vw, 2 * var(--words, 27rem)); }
+.page-hero p {
+  max-width: min(39rem, 2 * var(--words, 20rem));
+  margin: 1rem auto 0;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: clamp(1rem, 0.92rem + 0.25vw, 1.15rem);
+  line-height: 1.7;
+  text-wrap: balance;
+}
+.page-hero .hero-divider {
+  width: 154px;
+  height: 12px;
+  margin: 1.1rem auto 0;
+  background:
+    var(--orn-lozenge-dark) center / 36px 12px no-repeat,
+    linear-gradient(to right, transparent, var(--color-accent)) left center / 54px 1px no-repeat,
+    linear-gradient(to left, transparent, var(--color-accent)) right center / 54px 1px no-repeat;
+}
+
+/* ---------- a photo ----------
+   Only the photo, the words and the short line above the title: no gold on it, no frame. On phones and tablets it has
+   a window of its own above the words. On a wide screen they stand at its foot, or beside it. */
+.page-hero--image {
+  --hero-photo: var(--hero-img);
+  padding-bottom: clamp(2.25rem, 1.8rem + 1.6vw, 3.25rem);
+  background: linear-gradient(var(--head-2), var(--head-3));
+}
+/* Clear: the photo as it is. Most photos have their faces in the upper third, so that is what shows above the words */
+.page-hero--image .page-hero-bg { background: var(--hero-photo) var(--hero-pos, 50% 22%) / cover no-repeat; }
+/* Darkened, also the old small photos: printed in the page's green, like a plate in a book. From below: the photo
+   without its colours, its lights turned green, its blacks lifted to the green of the page */
+.page-hero--dark .page-hero-bg {
+  background-color: #808080;
+  background-image: linear-gradient(var(--head-3), var(--head-3)), linear-gradient(var(--print-1), var(--print-2)), var(--hero-photo);
+  background-blend-mode: screen, multiply, luminosity;
+  filter: saturate(0.7) brightness(1.06);
+}
+.page-hero--image .page-hero-inner { position: relative; display: flex; flex-direction: column; align-items: center; }
+.page-hero--image :is(h1, p) { order: 1; }
+.page-hero--image .eyebrow { color: var(--color-accent-bright); }
+.page-hero--image .hero-divider { width: 56px; height: 1px; margin: 0 auto 1.1rem; background: var(--color-accent); }
+/* a breath of tone keeps a white wall from running into the menu bar */
+.page-hero--image .page-hero-inner::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -60rem -100vw -4rem;
+  background: var(--head-1);
+  mix-blend-mode: multiply;
+  opacity: var(--glass);
+}
+
+/* --window: how high its window is; --clear: the part of it that is quite clear, for it runs out into the green under it;
+   --words-in: how far the words come up into it */
+@media (max-width: 959px) {
+  .page-hero--image { --window: min(64vw, 56vh); --clear: 62%; --words-in: 3.4rem; --glass: 0.1; min-height: 0; padding-top: calc(var(--window) - var(--words-in)); }
+  .page-hero--image .page-hero-bg {
+    --run-out: linear-gradient(#000 var(--clear), rgba(0, 0, 0, 0.6) calc(var(--clear) + 16%), rgba(0, 0, 0, 0.22) calc(var(--clear) + 32%), transparent);
+    inset: 0 0 auto;
+    height: var(--window);
+    background-position: var(--hero-pos-phone, var(--hero-pos, 50% 22%));
+    -webkit-mask-image: var(--run-out);
+    mask-image: var(--run-out);
+  }
+  /* nothing lies on a whole one, and its own shape says how high it is */
+  .page-hero--whole { --window: min(100vw / var(--shape, 1.5), 72vh); --clear: 100%; --words-in: -2.25rem; --glass: 0; }
+}
+/* (a whole one with a focal point of its own for phones is cut there like the others) */
+@media (max-width: 700px) { .page-hero--image:is(:not(.page-hero--whole), [style*='--hero-pos-phone']) { --window: min(64vw, 56vh); --clear: 44%; --words-in: 3.4rem; --glass: 0.1; } }
+
+@media (min-width: 960px) {
+  /* Clear and darkened: behind the words the photo is seen through glass in the colour of the page, which reaches as high as they do */
+  :is(.page-hero--clear, .page-hero--dark) { --glass: 1; align-items: end; min-height: min(clamp(29rem, 36vw, 39rem), 76vh); }
+  .page-hero--dark { --glass: 0.62; min-height: min(clamp(20rem, 30vw, 32rem), 70vh); }
+  :is(.page-hero--clear, .page-hero--dark) .page-hero-inner::before {
+    -webkit-mask-image: linear-gradient(rgba(0, 0, 0, 0.1) 51rem, rgba(0, 0, 0, 0.2) 53.4rem, rgba(0, 0, 0, 0.52) 56.4rem, rgba(0, 0, 0, 0.83) 60rem, rgba(0, 0, 0, 0.9) 67rem, #000);
+    mask-image: linear-gradient(rgba(0, 0, 0, 0.1) 51rem, rgba(0, 0, 0, 0.2) 53.4rem, rgba(0, 0, 0, 0.52) 56.4rem, rgba(0, 0, 0, 0.83) 60rem, rgba(0, 0, 0, 0.9) 67rem, #000);
+  }
+  /* what is black in the photo turns green there, not blacker */
+  :is(.page-hero--clear, .page-hero--dark) .page-hero-inner::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -9rem -100vw -4rem;
+    background: linear-gradient(var(--head-2), var(--head-3));
+    -webkit-mask-image: linear-gradient(transparent, rgba(0, 0, 0, 0.2) 9rem, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.66));
+    mask-image: linear-gradient(transparent, rgba(0, 0, 0, 0.2) 9rem, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.66));
+  }
+
+  /* Whole: the photo stands at the right as it was taken, and the words beside it, from the page's edge on. Its shape
+     (--shape) says how high the header is. The title is as large as its place allows, also for its longest word */
+  .page-hero--whole {
+    --glass: 0;
+    --photo: min(60vw, 72vh * var(--shape, 1.5), 48rem * var(--shape, 1.5));
+    --beside: calc(100vw - var(--photo) - max(var(--gutter), (100vw - var(--page-width)) / 2) - clamp(2rem, 4vw, 4rem));
+    min-height: calc(var(--photo) / var(--shape, 1.5));
+    padding-block: 2rem;
+    text-align: left;
+  }
+  .page-hero--whole .page-hero-bg { left: auto; width: var(--photo); }
+  .page-hero--whole > .container { width: 100%; }
+  .page-hero--whole .page-hero-inner { align-items: start; width: var(--beside); max-width: none; margin: 0; }
+  .page-hero--whole h1 { font-size: min(var(--beside) * 0.15, var(--beside) * 1.95 / var(--longest, 12), 4.5rem); }
+  .page-hero--whole p { margin-inline: 0; }
+  .page-hero--whole .hero-divider { margin-inline: 0; }
+}
+
+/* ---------- the gold behind them ----------
+   One body of gold to a header, and the empty side is its balance. Each drawing lies in the ground, comes in from
+   an edge and dissolves before it reaches the words. --words is how far these reach to either side of the middle: it
+   grows with the size of the title, and is less for a short one. --clear is the soft opening round them. The files
+   are drawn by scripts/ornaments/headers.mjs. */
+.page-hero--orn {
+  --words: calc(5.1 * clamp(2.6rem, 1.8rem + 3.6vw, 4.75rem));
+  --clear: radial-gradient(calc(1.3 * var(--words)) 72% at 50% 53%, transparent 78%, #000);
+}
+.page-hero--orn.page-hero--short { --words: calc(4 * clamp(2.6rem, 1.8rem + 3.6vw, 4.75rem)); }
+.page-hero--orn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  -webkit-mask-image: var(--clear);
+  mask-image: var(--clear);
+}
+
+/* Star lattice: carved wood at both sides, one sheet of gold seen through it */
+.page-hero--lattice::before {
+  --near: calc(var(--words) - 2rem);
+  --far: calc(var(--words) + 8rem);
+  background: linear-gradient(98deg, #b08d3f, #f0d99f calc(25% - var(--far) / 2), #c9a853 calc(50% - var(--far)), rgba(201, 168, 83, 0) calc(50% - var(--near)) calc(50% + var(--near)), #c9a853 calc(50% + var(--far)), #ecd292 calc(75% + var(--far) / 2), #a5853b);
+  -webkit-mask: url('../art/header-lattice.svg') center / 11.5rem auto;
+  mask: url('../art/header-lattice.svg') center / 11.5rem auto;
+}
+/* Star rosette: a great one at the right, in the circles it was set out with */
+.page-hero--rosette::before {
+  --size: clamp(30rem, 66vw, 82rem);
+  background: var(--art-header-rosette) right calc((50vw - var(--words)) * 0.46 - var(--size) / 2) top calc(10vw - var(--size) / 2) / var(--size) auto no-repeat;
+}
+/* Linked medallions: one of them, bound to the next above and below by two straps. It begins where the words end */
+.page-hero--roundel::before {
+  --size: clamp(22rem, 36vw, 30rem);
+  background: var(--art-header-roundel) right min(-4rem, 50vw - var(--words) - var(--size)) center / var(--size) auto no-repeat;
+}
+/* Arch: the fluted hood of a niche opens round the title */
+.page-hero--keel::before {
+  --clear: radial-gradient(clamp(17rem, 40vw, 36rem) 74% at 50% 58%, rgba(0, 0, 0, 0.24) 60%, #000);
+  background: var(--art-header-keel) center bottom / max(60rem, 100vw) auto no-repeat;
+}
+/* Vine: out of the lower corner and along the foot, in smaller and smaller coils */
+.page-hero--vine::before { background: var(--art-header-vine) left clamp(-3rem, 4vw - 5rem, 1rem) bottom / auto min(104%, 27rem, 30vw) no-repeat; }
+/* Arcade: al-Azhar's court from the front. It begins whole at the left and is lost in light on its way to the right */
+.page-hero--arcade::before {
+  --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 5rem), rgba(0, 0, 0, 0.26) calc(50% - var(--words) + 2rem), rgba(0, 0, 0, 0.08) calc(50% - var(--words) + 8rem), transparent 50%);
+  background: var(--art-header-arcade) left clamp(-7rem, 4vw - 8rem, 0rem) bottom / auto max(18rem, 94%) repeat-x;
+}
+/* Palmettes: carved stucco, in the green's own light and shade */
+.page-hero--palmettes::before {
+  --clear: radial-gradient(clamp(18rem, 41vw, 40rem) 82% at 50% 50%, rgba(0, 0, 0, 0.07) 44%, #000);
+  background: var(--art-header-palmettes) center / 11rem auto;
+}
+/* Rock crystal: one great half-palmette opens from the lower corner */
+.page-hero--crystal::before { background: var(--art-header-crystal) left -1.2rem bottom -1.6rem / auto min(125%, 36vw) no-repeat; }
+/* Plain green: a quiet ground and one fine line, which runs out to both sides */
+.page-hero--plain::before {
+  inset: auto 0 0;
+  height: 1px;
+  background: linear-gradient(to right, transparent 12%, var(--color-accent) 50%, transparent 88%);
+  -webkit-mask: none;
+  mask: none;
+  opacity: 0.8;
+}
+/* Great wheel: goldsmith's filigree rises at the lower left */
+.page-hero--wheel::before {
+  --size: clamp(24rem, 92vw - 21rem, 88rem);
+  background: var(--art-header-wheel) left calc(6vw - var(--size) / 2) bottom calc(-2vw - var(--size) / 2) / var(--size) auto no-repeat;
+}
+/* Orange bough: hangs in from the upper right */
+.page-hero--bough::before { background: var(--art-header-bough) right top / auto min(104%, 29vw) no-repeat; }
+/* Colonnade: runs in from the right edge, away behind the title */
+.page-hero--colonnade::before {
+  --clear: linear-gradient(to left, #000 calc(50% - var(--words) - 4rem), rgba(0, 0, 0, 0.22) calc(50% - var(--words) + 2rem), rgba(0, 0, 0, 0.1) calc(50% - var(--words) + 9rem), transparent 60%);
+  background: var(--art-header-colonnade) right min(0px, 50vw - var(--words) - 14rem) bottom / auto max(100%, 25.5vw) no-repeat;
+}
+/* (beside the words its arches would run through the letters of a long title) */
+@media (min-width: 701px) and (max-width: 1439px) { .page-hero--colonnade::before { --clear: linear-gradient(to left, #000 calc(50% - var(--words) - 4rem), transparent calc(50% - var(--words) + 1rem)); } }
+/* Great tent: its roof sweeps in from the upper left */
+.page-hero--tent::before {
+  --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 3rem), transparent calc(50% - var(--words) + 2.5rem));
+  background: var(--art-header-tent) left top / auto min(100%, 27vw) no-repeat;
+}
+/* Carved stair: climbs to the right edge */
+.page-hero--stair::before { background: var(--art-header-stair) right bottom / auto min(112%, 30.3vw) no-repeat; }
+
+/* ---------- on phones ----------
+   The words take the whole width, so each drawing has a composition of its own above or below them. */
+@media (max-width: 700px) {
+  .page-hero--image { --hero-photo: var(--hero-img-phone, var(--hero-img)); }
+  .page-hero--orn {
+    --clear: linear-gradient(#000 3.4rem, transparent 6rem calc(100% - 4.6rem), #000 calc(100% - 2.6rem));
+    padding-block: 4.25rem 3.25rem;
+  }
+  .page-hero--orn p { max-width: none; }
+  .page-hero--lattice::before {
+    background: radial-gradient(84% 60% at 50% 54%, rgba(201, 168, 83, 0) 60%, #e6ca82);
+    -webkit-mask-size: 6.5rem auto;
+    mask-size: 6.5rem auto;
+  }
+  /* these two run out round their own middle, which lies at the upper right */
+  .page-hero--rosette, .page-hero--roundel { --clear: radial-gradient(11rem 7rem at calc(100% - 0.7rem) 0.2rem, #000 56%, transparent); }
+  .page-hero--rosette::before { --size: 21rem; background-position: right calc(0.9rem - var(--size) / 2) top calc(0rem - var(--size) / 2); }
+  .page-hero--roundel::before { background-position: right -7.5rem top -8.6rem; background-size: 16rem auto; }
+  .page-hero--keel { padding-top: 5.4rem; }
+  .page-hero--keel::before {
+    --clear: linear-gradient(#000 3.4rem, rgba(0, 0, 0, 0.24) 5.5rem);
+    background-position: center top -2.4rem;
+    background-size: 52rem auto;
+  }
+  .page-hero--vine { padding-block: 3.5rem 6.25rem; }
+  .page-hero--vine::before {
+    --clear: linear-gradient(to top, #000 4.6rem, transparent 6.9rem);
+    background-position: left -0.9rem bottom;
+    background-size: auto 8.25rem;
+  }
+  .page-hero--arcade { padding-block: 3rem 7rem; }
+  .page-hero--arcade::before {
+    --clear: linear-gradient(to right, #000 34%, rgba(0, 0, 0, 0.3) 72%, transparent);
+    background-position: left -1.2rem bottom;
+    background-size: auto 6.2rem;
+  }
+  .page-hero--palmettes::before {
+    --clear: radial-gradient(84% 60% at 50% 54%, rgba(0, 0, 0, 0.12) 58%, #000 96%);
+    background-size: 6.4rem auto;
+  }
+  .page-hero--crystal { padding-block: 3.25rem 7.1rem; }
+  .page-hero--crystal::before {
+    --clear: none;
+    background-position: left -0.8rem bottom -0.8rem;
+    background-size: auto 7.4rem;
+  }
+  .page-hero--wheel { padding-block: 3.25rem 6.25rem; }
+  .page-hero--wheel::before {
+    --clear: linear-gradient(to top, #000 4.8rem, transparent 6.9rem);
+    --size: 23rem;
+    background-position: left calc(1.6rem - var(--size) / 2) bottom calc(-1.6rem - var(--size) / 2);
+  }
+  .page-hero--bough { padding-top: 5rem; }
+  .page-hero--bough::before { --clear: linear-gradient(#000 5.4rem, transparent 8.4rem); background-size: auto 9rem; }
+  .page-hero--colonnade { padding-block: 3rem 6.5rem; }
+  .page-hero--stair { padding-block: 3rem 7.75rem; } /* its handrail rises to the right, where the last line ends */
+  .page-hero--colonnade::before {
+    --clear: linear-gradient(to top, #000 4.4rem, transparent 7rem);
+    background-position: right bottom;
+    background-size: auto 7.75rem;
+  }
+  .page-hero--stair::before {
+    --clear: linear-gradient(to top, #000 4.8rem, transparent 7.2rem);
+    background-size: auto 9.2rem;
+  }
+  .page-hero--tent { padding-block: 9.6rem 3rem; }   /* it stands above the words, with its ropes and pegs */
+  .page-hero--tent::before { --clear: linear-gradient(#000 0 0); background-size: auto 8.8rem; }
+}
+
+/* ---------- the same in small: the tile beside a link to the page ----------
+   Sized by the tile's height, since that is what they all share; the best of each drawing lies in the upper part,
+   for the page's name stands over the lower one when a tile fills its link. */
+.tile::before { content: ''; position: absolute; inset: 0; background-repeat: no-repeat; }
+.tile--photo::before { display: none; }
+.tile--lattice::before {
+  background: linear-gradient(100deg, #a5853b, #ecd292 26%, #c9a853 48%, #f0d99f 72%, #b08d3f);
+  -webkit-mask: url('../art/header-lattice.svg') 50% 40% / auto 64%;
+  mask: url('../art/header-lattice.svg') 50% 40% / auto 64%;
+}
+.tile--arcade::before { background: var(--art-header-arcade) center bottom / auto 93% repeat-x; }
+.tile--rosette::before { background-image: var(--art-header-rosette); background-position: 50% 59%; background-size: auto 190%; }
+.tile--roundel::before { background-image: var(--art-header-roundel); background-position: 50% 94%; background-size: auto 118%; }
+.tile--keel::before { background-image: var(--art-header-keel); background-position: center bottom; background-size: auto 107%; }
+.tile--vine::before { background-image: var(--art-header-vine); background-position: 5% bottom; background-size: auto 129%; }
+.tile--palmettes::before { background: var(--art-header-palmettes) 50% 30% / auto 68%; }
+.tile--crystal::before { background-image: var(--art-header-crystal); background-position: left bottom; background-size: auto 141%; }
+.tile--plain::before { background-image: var(--orn-lozenge-dark); background-position: 50% 42%; background-size: 60px auto; }
+.tile--wheel::before { background-image: var(--art-header-wheel); background-position: 50% 61%; background-size: auto 175%; }
+.tile--bough::before { background-image: var(--art-header-bough); background-position: right top; background-size: auto 108%; }
+.tile--colonnade::before { background-image: var(--art-header-colonnade); background-position: right top; background-size: auto 108%; }
+.tile--tent::before { background-image: var(--art-header-tent); background-position: left top; background-size: auto 125%; }
+.tile--stair::before { background-image: var(--art-header-stair); background-position: right 40%; background-size: auto 121%; }
+
+/* ---------- where gold would be in the way ---------- */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .page-hero--orn::before { display: none; }
+}

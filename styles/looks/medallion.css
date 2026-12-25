@@ -1,0 +1,150 @@
+/* ========================================================================
+   LOOKS: THE CARD "COUNTED IN GOLD BEADS" (components/blocks/medallion.tsx). Its words and its gold: facts.css
+
+     .beads--round .beads--foot .beads--side .beads--corner   what its medallion is a part of
+   ======================================================================== */
+.highlight-card--medallion .ground { fill: var(--petal); }
+.highlight-card--medallion .milled { fill: none; stroke: var(--gold-2); stroke-dasharray: 0.4 1.2; }
+
+/* the grains appear row by row when the fact comes into view (.reveal, public/site.js); otherwise they are all there */
+@media (prefers-reduced-motion: no-preference) {
+  .beads .row { transition: opacity 0.4s calc(var(--row) * 1s); }
+  html.js:not(.cms-frame) .beads .fact:not(.visible) .row { opacity: 0; }
+}
+
+/* ---------- one column, on a phone or beside a drawing: the medallion grows from the right, and the other facts hang below
+   it on a straight thread ---------- */
+.beads {
+  --fan: calc(min(38cqi, 10.5rem) * var(--drawings));   /* from the middle of the medallion to the tips of its petals */
+  --beside: max(0rem, var(--fan) * 1.16 + (0.5rem - var(--right)) * var(--drawings));   /* what it takes from the words, with its rays and a little air */
+  --stones: calc(4.25rem * var(--drawings));            /* the column of the stones, its largest one, and a sign */
+  --widest: calc(var(--stones) * 1.24);
+  --sign: calc(var(--stones) * 0.94);
+  --between: calc(0.9rem * var(--drawings));
+  --field: calc(clamp(6.5rem, 26cqi, 9.5rem) * var(--drawings));   /* of the grains that nobody can count */
+  --clear: max(0rem, var(--field) + 0.75rem - var(--right) - var(--stones) - var(--between));
+  --air: 1.35rem;
+  --up: 0rem;
+  --column: calc(100cqi - var(--stones) - var(--between));
+}
+.beads > .highlight-head, .beads .lead > .fact-words { margin-right: var(--beside); }
+.beads > .highlight-head + * { --up: 3rem; }
+.beads > :is(ul, ol) { display: grid; gap: var(--air); }
+.beads .fact { display: grid; grid-template-columns: minmax(0, 1fr) var(--stones); align-items: center; column-gap: var(--between); }
+.beads .fact-words { grid-area: 1 / 1; }
+.beads .fact :is(.stone, .sign) { grid-area: 1 / 2; justify-self: center; }
+.beads .fact::before { content: ''; position: absolute; z-index: -1; inset: 0 calc(var(--stones) / 2) calc(var(--air) * -1) auto; border-right: 1px solid var(--gold-2); opacity: calc(var(--drawings) * 0.7); }
+.beads .fact:last-child::before { bottom: 50%; }
+.beads .thread { display: none; }
+
+.stone--count { --w: 10px; margin-block: -0.75rem; width: calc(min(0.5rem, var(--widest) / var(--largest)) * var(--size)); }
+.stone--bead { width: calc(var(--stones) * 0.2); }
+.beads .sign { width: var(--sign); }
+/* the field of grains runs out over the edge, and the words end before it */
+.beads .sign--many { position: absolute; right: calc(var(--right) * -1); width: var(--field); translate: 0 -12%; }
+.beads .fact--many .stone--bead { visibility: hidden; }
+.beads .fact--many > .fact-words { margin-right: var(--clear); }
+
+.beads .lead { grid-template-columns: minmax(0, 1fr); align-content: center; min-height: calc(var(--fan) * 2.2 - var(--up)); font-size: clamp(1.3rem, 4.6cqi, 1.6rem); }
+.beads .lead::before { top: 50%; }
+.beads .lead .fact-figure { --large: clamp(5.2rem, 24cqi, 7.5rem); --column: calc(100cqi - var(--beside)); margin-left: -0.03em; }
+/* it has a line of its own because the spaces around it are too wide for another word. Across a block or a line
+   end, the browser's search would not find "120 people" */
+.beads .lead .fact-space { word-spacing: 100cqi; }
+/* a very large number, or something that is not counted, leads with its sign instead */
+.medallion, .beads .lead > .sign { --lit: 0.15; position: absolute; top: calc(50% - var(--up) / 2); right: calc(var(--right) * -1); width: calc(var(--fan) * 1.16); translate: 0 -50%; scale: -1 1; }
+.beads .lead > .sign { scale: none; }
+
+/* a whole round */
+.beads--round { --fan: calc(min(21cqi, 7rem) * var(--drawings)); --beside: calc(var(--fan) * 2.24); }
+.beads--round .lead > :is(.medallion, .sign) { top: calc(var(--up) * -1); right: calc(var(--fan) * -0.16); width: calc(var(--fan) * 2.32); translate: none; }
+.beads--round .lead { min-height: calc(var(--fan) * 2.32 - var(--up)); }
+.beads--round .lead .fact-figure { --large: clamp(3.75rem, 17cqi, 6rem); }
+/* a quarter, in the corner. The thread comes down behind it */
+.beads--corner { --fan: calc(min(44cqi, 13rem) * var(--drawings)); }
+.beads--corner .lead { position: static; min-height: 0; }
+.beads--corner .lead::before { content: none; }
+.beads--corner .lead + .fact::before { top: -50rem; }
+.beads--corner .lead > .fact-words { margin-right: calc(var(--fan) * 0.45); }
+.beads--corner .medallion { top: 0; right: 0; translate: none; }
+
+/* turned over in a left column (facts.css) the lines begin on the side of the gold: all that lead at one distance, beside
+   the medallion, and the others at another, beside the thread */
+@media (min-width: 960px) {
+  :is(.part--left > .part-words, .part--with-card.part--right) > .fact-box .beads .lead > .fact-words { margin-right: var(--beside); }
+  :is(.part--left > .part-words, .part--with-card.part--right) > .fact-box .beads:has(.fact--many) .fact:not(.lead) > .fact-words { margin-right: var(--clear); }
+}
+
+/* ---------- a tablet: the other facts in two columns ----------
+   With a field of grains among them they stay in one, and the field is as small as on a phone, clear of its neighbours */
+@container card (min-width: 40rem) and (max-width: 55.99rem) {
+  .beads:has(.fact:nth-child(5)) { --field: calc(7rem * var(--drawings)); }
+  .beads--many { --column: calc(50cqi - 1rem - var(--stones) - var(--between)); }
+  .beads--many > :is(ul, ol) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; }
+  .beads--many .lead, .beads--many .fact:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .beads--many .fact:not(.lead) { grid-template-columns: var(--stones) minmax(0, 1fr); }
+  .beads--many .fact:not(.lead) > .fact-words { grid-column: 2; }
+  .beads--many .fact:not(.lead) > :is(.stone, .sign) { grid-column: 1; }
+  .beads--many .fact:not(.lead)::before { right: auto; left: calc(var(--stones) / 2); }
+  .beads--many .lead::before { content: none; }
+  .beads--many .fact:nth-child(-n + 3)::before { top: 50%; }
+  .beads--many .fact:nth-last-child(-n + 2)::before { bottom: 50%; }
+}
+
+/* ---------- wide: the medallion to the left, and the others beside it on a thread that swings out ---------- */
+@container card (min-width: 56rem) {
+  .beads {
+    --fan: calc(min(20cqi, 16.75rem) * var(--drawings));
+    --stones: calc(clamp(5rem, 8.2cqi, 6.5rem) * var(--drawings));
+    --widest: calc(var(--stones) * 1.12);
+    --sign: calc(var(--stones) * 0.78);
+    --between: 1.25rem;
+    --field: calc(9rem * var(--drawings));
+    --clear: max(0rem, var(--field) + 1rem - var(--right));
+    --sway: calc(min(5.5cqi, 4.5rem) * var(--drawings));
+    --text: min(26cqi, 19rem);      /* the words of the leading fact */
+    --begin: max(0rem, var(--fan) * 1.16 + (1.5rem - var(--left)) * var(--drawings));   /* where they begin */
+    --shift: calc(var(--above) * 0.5rem);
+    --column: 30cqi;
+    --middle: calc(50% + (var(--over) - var(--under) + var(--shift)) / 2);   /* of the leading words, which stand below the heading */
+    display: grid;
+  }
+  .beads > .highlight-head, .beads > :is(ul, ol) { grid-area: 1 / 1; }
+  .beads > .highlight-head { align-self: start; width: var(--text); margin-right: 0; }
+  .beads > :is(ul, ol) { gap: 0; grid-template: repeat(var(--rows), auto) / max(43%, var(--begin) + var(--text)) minmax(0, 1fr); column-gap: 2rem; min-height: calc(var(--fan) * 2.2); }
+  .beads .fact { grid-column: 2; grid-template-columns: var(--stones) minmax(0, 1fr); padding: 0.7rem 0 0.7rem calc(var(--sway) * var(--at)); }
+  .beads .fact-words { grid-column: 2; max-width: 30rem; }
+  .beads .fact :is(.stone, .sign) { grid-column: 1; }
+  .beads :is(.stone--bead, .sign--names) { rotate: var(--lean); }
+  .beads .fact::before { content: none; }
+  .beads .thread { display: block; position: absolute; z-index: -1; top: 0; left: calc(var(--stones) / 2); width: var(--sway); height: 100%; overflow: visible; fill: none; stroke: var(--gold-2); stroke-opacity: 0.7; }
+  .beads .thread path { vector-effect: non-scaling-stroke; }
+  .beads .thread--in { top: calc(var(--long) * -1); height: var(--long); }
+  .beads .thread--out { top: 100%; height: var(--long); }
+  .beads .fact--many .stone--bead { visibility: visible; }
+
+  .beads .lead { position: static; grid-area: 1 / 1 / -1 / 2; grid-template-columns: minmax(0, 1fr); align-self: center; min-height: 0; padding: var(--shift) 0 0 var(--begin); font-size: clamp(1.35rem, 2cqi, 1.6rem); }
+  .beads .lead > .fact-words { grid-column: 1; margin: 0; }
+  .beads .lead .fact-figure { --large: clamp(7rem, 13cqi, 11rem); --column: var(--text); }
+  .medallion, .beads .lead > .sign { --lit: -0.15; top: var(--middle); left: 0; right: auto; scale: none; }
+  .beads .lead > .sign--many { scale: -1 1; }
+
+  .beads--side > :is(ul, ol) { min-height: calc(var(--fan) * 2.2 + var(--above) * 1rem); }   /* its tips keep clear of the heading */
+  /* half a round rises from the foot, to the right of the words, as far from their last letters as from the thread */
+  .beads--foot { --fan: calc(min(19cqi, 16rem) * var(--drawings)); --begin: 0rem; --sway: calc(min(8.5cqi, 7rem) * var(--drawings)); --text: min(23cqi, 18rem); }
+  .beads--foot > :is(ul, ol) { grid-template-columns: max(43%, var(--text) + var(--fan) * 1.2) minmax(0, 1fr); min-height: calc(var(--fan) * 1.68 + 0.85rem); }
+  .beads--foot .lead { align-self: start; padding-top: calc(var(--above) * 1rem + 0.85rem); }
+  .beads--foot .lead > .fact-words { max-width: var(--text); }
+  .beads--foot .medallion { --lit: 0.17; --lit-y: -0.15; top: 100%; left: calc(var(--left) + var(--text) + var(--fan) * 0.77); transform-origin: 0 50%; rotate: -90deg; }
+  /* a whole round, to the right of the words */
+  .beads--round { --fan: calc(min(12cqi, 9.5rem) * var(--drawings)); --begin: 0rem; --sway: calc(min(4.5cqi, 3.5rem) * var(--drawings)); }
+  .beads--round > :is(ul, ol) { grid-template-columns: max(43%, var(--text) + var(--fan) * 2.4) minmax(0, 1fr); }
+  .beads--round .lead > .fact-words { max-width: var(--text); }
+  .beads--round .lead .fact-figure { --large: clamp(5rem, 8cqi, 7rem); --column: var(--text); }
+  .beads--round .lead > :is(.medallion, .sign) { top: var(--middle); right: auto; left: calc(var(--left) + var(--text)); translate: 0 -50%; }
+  /* a quarter rises from the corner below the words */
+  .beads--corner { --fan: calc(min(22cqi, 17rem) * var(--drawings)); --begin: 0rem; }
+  .beads--corner .lead { align-self: start; padding: calc(var(--above) * 1rem) 0 calc(var(--fan) * 1.1); }
+  .beads--corner .lead > .fact-words { margin: 0; }
+  .beads--corner .medallion { --lit-y: 0.17; top: auto; bottom: 0; scale: 1 -1; }
+}

@@ -1,0 +1,198 @@
+/* ========================================================================
+   LOOKS: GROUNDS — what lies behind a section, where someone chose it, and
+   the mark over its heading
+   (lib/looks.mjs: GROUNDS, ART, HEADINGS; components/RichBody.tsx sets the classes)
+
+     .part--ivory  .part--sand  .part--green  .part--night    its colour
+     .on-dark      the last two: light words, and lighter gold
+     .part--photo  a photo behind it, under a wash of its colour: var(--behind), var(--focus)
+     .art .art--<value>                                       gold in the ground
+     .part--left  .part--right   words on that side; the drawing, or the photo,
+                   stands in the room on the other (styles/page.css)
+     .medal .medal--<value>  .ruled                           a medallion, or a line, at the heading
+   ======================================================================== */
+
+/* ---------- the four grounds ----------
+   `--cloth` is the plain material, `--ground` all that lies behind the words: the same, or a photo under a wash of its colour
+   (`--tint`). Green and dark are lit from the upper left, and have the faint grain of cloth, which also keeps their shades from
+   breaking into steps. `--gold-line` is the gold that shows on it */
+.part {
+  --cloth: var(--color-background);
+  --tint: 247, 240, 226;
+  --ground: var(--cloth);
+  --gold-line: linear-gradient(100deg, #8a6a16, #d3b264 22%, #b08a34 45%, #c9a64f 63%, #8a6a16 82%, #b08a34);
+  background: var(--ground);
+}
+.part--sand { --cloth: var(--color-light-gray); --tint: 239, 229, 209; }
+.part--green { --tint: var(--green-wash); --cloth: url('../art/ground-grain.svg'), radial-gradient(75% 150% at 0 var(--light, 0%), rgba(255, 255, 255, 0.055), transparent), linear-gradient(97deg, var(--green-1), var(--green-2) 55%, var(--green-3)); }
+.part--night { --tint: var(--night-wash); --cloth: url('../art/ground-grain.svg'), radial-gradient(75% 150% at 0 var(--light, 0%), rgba(240, 225, 180, 0.06), transparent), linear-gradient(97deg, var(--night-1), var(--night-2) 55%, var(--night-3)); }
+/* two neighbours on the same ground are one sheet, and its light goes on; without a heading between them so do the words.
+   (:where() counts for nothing, so a drawing that asks for a line or for room gets it) */
+.part:where(:is(.part--ivory + .part--ivory, .part--sand + .part--sand, .part--green + .part--green, .part--night + .part--night):not(.part--photo)) { --band-above: calc(var(--band) * 0.55); --light: -100%; margin-top: -1px; border-top: 0; }
+.part:where(:is(.part--ivory + .part--ivory, .part--sand + .part--sand, .part--green + .part--green, .part--night + .part--night):not(.part--photo, .part--headed, :has(> .part--headed))) { --band-above: 0rem; }
+
+/* On a dark ground the colours change their parts, so that every piece stays readable without a rule of its own */
+.on-dark {
+  --gold-line: linear-gradient(100deg, #9d7c33, #f6e2b0 22%, #cfae58 45%, #f3dca3 63%, #9d7c33 82%, #cfae58);
+  --color-foreground: #f4ecda;
+  --color-muted: #d9cfb5;
+  --color-secondary: #fbf4e4;                       /* small headings, figures, plates of buttons */
+  --color-primary: var(--color-accent-pale);        /* links, the line around what has the focus */
+  --color-primary-dark: #f6e6b4;
+  --color-accent-deep: var(--color-accent-pale);
+  --color-surface: rgba(255, 255, 255, 0.05);
+  --color-light-gray: rgba(255, 255, 255, 0.05);
+  --color-border: rgba(236, 213, 146, 0.28);
+  --orn-lozenge: var(--orn-lozenge-dark);
+  color: var(--color-foreground);
+}
+.page-content .on-dark :is(h2, h3, h4) { color: #fdf7e8; }
+
+/* ---------- the mark over a heading ----------
+   Nine medallions take turns, starting from a different one on each page. By itself none stands in a section that has gold of
+   its own, and a page with a single heading has a line instead */
+.medal--rosette { --medal: url('../art/medal-rosette.svg'); }
+.medal--almond { --medal: url('../art/medal-almond.svg'); }
+.medal--palmette { --medal: url('../art/medal-palmette.svg'); }
+.medal--squares { --medal: url('../art/medal-squares.svg'); }
+.medal--drop { --medal: url('../art/medal-drop.svg'); }
+.medal--knot { --medal: url('../art/medal-knot.svg'); }
+.medal--niche { --medal: url('../art/medal-niche.svg'); }
+.medal--sun { --medal: url('../art/medal-sun.svg'); }
+.medal--pomegranate { --medal: url('../art/medal-pomegranate.svg'); }
+/* on a dark ground they are cut out of the lighter gold */
+:is(.on-dark.medal, .on-dark .medal) > :first-child::before { background: var(--gold-line); -webkit-mask: var(--medal) center / contain no-repeat; mask: var(--medal) center / contain no-repeat; }
+
+/* ---------- a photo behind ----------
+   clearer behind the heading; from the first words on so far under its wash that they can be read over any photo, with
+   links and small words a shade stronger than on plain ground */
+.part--photo {
+  --veil: 0.8;
+  --clear: 8rem;
+  --ground: linear-gradient(rgba(var(--tint), var(--veil)), rgba(var(--tint), 0.87) var(--clear)), var(--behind) var(--focus, center) / cover no-repeat;
+  --color-primary: var(--color-secondary);
+  --color-muted: #4c4437;
+  --color-accent-deep: #5e470a;
+}
+.part--photo.on-dark { --veil: 0.7; --color-foreground: #fbf5e8; --color-primary: #f6e6b4; --color-muted: #e6dcc3; --color-accent-deep: #f6e6b4; }
+
+/* ---------- gold in the ground ----------
+   Every drawing is its section's ::before and ::after, behind the words. Each .art--<value> says where they stand;
+   under .part--left and .part--right their box is the room beside the words, elsewhere the section */
+.art { position: relative; isolation: isolate; overflow: clip; }
+.art::before, .art::after { content: ''; position: absolute; z-index: -1; pointer-events: none; }
+/* None of it for a reader who asked for more contrast or for colours of their own, nor the room that a drawing asks for:
+   this wins over the sheet of every drawing */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .art::before, .art::after, .medal > :first-child::before, .ruled > :first-child::after, .opening-art { display: none; }
+  .art { --room-above: 0rem !important; --room-below: 0rem !important; min-height: 0 !important; grid-template-rows: auto !important; }
+  .part--photo { --ground: var(--cloth); }
+}
+
+/* The drawings of scripts/ornaments/grounds.mjs are cut out of the gold: `--drawing` is the shape, `--lay` how it lies in its
+   box, `--fade` how it dissolves towards the words, `--art` how strong it is. `--size` is the size of those that are not bands */
+.part { --art: 0.62; --lay: 0 0 / 100% 100% no-repeat; --fade: linear-gradient(#000 0 0); }
+.on-dark { --art: 0.78; }
+:is(.art--vine, .art--rosette, .art--lattice, .art--shell, .art--ring, .art--braid, .art--arcade, .art--tiraz, .art--flecks)::before,
+:is(.art--merlons, .art--tiraz)::after {
+  background: var(--gold-line);
+  /* the fade over the drawing over nothing: where a drawing does not arrive there is nothing, and not a field of gold */
+  -webkit-mask: var(--fade), var(--drawing) var(--lay), linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--drawing) var(--lay), linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
+  opacity: var(--art);
+}
+
+/* the vine stands in a lower corner, climbs the edge of the window and runs out along the foot */
+.art--vine { --size: clamp(23rem, 62vw, 34rem); --drawing: url('../art/ground-vine.svg'); --fade: radial-gradient(120% 90% at 100% 100%, #000 20%, rgba(0, 0, 0, 0.2) 48%, rgba(0, 0, 0, 0.1)); --room-below: 3rem; }
+.art--vine::before { inset-inline-end: 0; bottom: 0; height: var(--size); aspect-ratio: 640 / 840; }
+/* the rosette rises half out of the window's edge, beside the heading */
+.art--rosette { --size: clamp(19rem, 56vw, 30rem); --drawing: url('../art/ground-rosette.svg'); --fade: radial-gradient(60% 45% at 50% 22%, #000 55%, rgba(0, 0, 0, 0.26) 80%); }
+.art--rosette::before { inset-inline-end: calc(var(--size) / -2); top: calc(var(--size) * -0.37); width: var(--size); aspect-ratio: 1; }
+/* the lattice stands whole in its corner and comes undone towards the words */
+.art--lattice { --size: clamp(19rem, 54vw, 30rem); --drawing: url('../art/ground-lattice.svg'); --fade: radial-gradient(75% 33% at 100% 0, #000 40%, rgba(0, 0, 0, 0.24)); }
+.art--lattice::before { inset-inline-end: 0; top: 0; width: var(--size); aspect-ratio: 784 / 966; }
+/* the shell stands on the ground, behind the last lines */
+.art--shell { --size: clamp(21rem, 56vw, 32rem); --drawing: url('../art/ground-shell.svg'); --fade: linear-gradient(to top, #000 36%, rgba(0, 0, 0, 0.28) 50%, rgba(0, 0, 0, 0.15)); --room-below: 5.5rem; }
+.art--shell::before { inset-inline-end: calc(var(--size) / -6); bottom: 0; width: var(--size); aspect-ratio: 2; }
+/* the ring curves in from above, around the heading */
+.art--ring { --size: clamp(26rem, 74vw, 40rem); --drawing: url('../art/ground-ring.svg'); --fade: linear-gradient(#000 62%, rgba(0, 0, 0, 0.24) 78%); }
+.art--ring::before { inset-inline-end: calc(var(--size) / -2); top: calc(var(--size) * -0.54); width: var(--size); aspect-ratio: 1; }
+/* merlons: the section's ground itself ends in them, and rises into the one before. It lies over the plain ground of the section,
+   so that the words can be read before the drawing has arrived */
+.art--merlons { --art: 1; --rise: 30px; --drawing: url('../art/ground-rim.svg'); --lay: 50% 0 / auto 100% repeat-x; --fade: linear-gradient(to right, #000 25%, rgba(0, 0, 0, 0.4)); --room-above: 1rem; overflow: visible; }
+.art.art--merlons { border-top-color: transparent; }
+.art--merlons::before {
+  --cut: url('../art/ground-merlons.svg') 50% 0 / auto var(--rise) repeat-x, linear-gradient(#000 0 0) 0 100% / 100% calc(100% - var(--rise) + 1px) no-repeat;
+  inset: calc(-1 * var(--rise)) 0 0;
+  background: var(--ground);
+  -webkit-mask: var(--cut);
+  mask: var(--cut);
+}
+.art--merlons::after { inset: calc(-1 * var(--rise)) 0 auto; height: calc(var(--rise) * 68 / 48); }
+:where(.part:has(+ .art--merlons)) { --room-below: 1.75rem; }
+/* a broad woven band along the top, running out to the right */
+.art--braid { --art: 1; --drawing: url('../art/ground-braid.svg'); --lay: 0 0 / auto 100% repeat-x; --fade: linear-gradient(to right, #000 25%, rgba(0, 0, 0, 0.1) 95%); --room-above: 2.25rem; }
+.art--braid::before { inset: 0 0 auto; height: 2.75rem; }
+/* a row of niches at the foot, open on one side */
+.art--arcade { --drawing: url('../art/ground-arcade.svg'); --lay: 0 100% / auto 100% repeat-x; --fade: linear-gradient(to right, #000 20%, rgba(0, 0, 0, 0.12) 88%); --room-below: 7.25rem; }
+.art--arcade::before { inset: auto 0 0; height: 9rem; }
+/* the border of a robe: on a phone it lies along the foot */
+.art--tiraz { --art: 0.85; --drawing: url('../art/ground-tiraz.svg'); --lay: 0 0 / 100% auto repeat-y; }
+/* flecks of gold leaf, drifting in from an upper corner; the drawing has them in the lower left */
+.art--flecks { --size: clamp(34rem, 84vw, 46rem); --drawing: url('../art/ground-flecks.svg'); --fade: linear-gradient(to top, #000 13%, rgba(0, 0, 0, 0.3) 23%); }
+.art--flecks::before { right: 0; top: 0; width: var(--size); aspect-ratio: 960 / 620; rotate: 180deg; }
+
+@media (max-width: 959px) {
+  .art--tiraz { --room-below: 2.5rem; }
+  .art--tiraz::before { left: 0; bottom: 0; width: 2.5rem; height: 100vw; transform-origin: 0 100%; transform: translateY(-2.5rem) rotate(90deg); --fade: linear-gradient(to top, #000 30%, rgba(0, 0, 0, 0.15)); }
+}
+
+@media (min-width: 960px) {
+  .part--photo { --clear: 12rem; }
+  .art--vine { --size: clamp(36rem, 100%, 52rem); --room-below: 0rem; }
+  .art--rosette { --size: 41rem; }
+  .art--rosette::before { inset-inline: calc(var(--size) / -2) auto; }
+  .art--lattice { --size: 44rem; --fade: radial-gradient(95% 22% at 100% 0, #000 40%, rgba(0, 0, 0, 0.14)); }
+  .art--shell { --size: 44rem; --room-below: 7.5rem; }
+  .art--shell::before { inset-inline-end: 12%; }
+  .art--ring { --size: 57rem; }
+  .art--ring::before { inset-inline: -30rem auto; top: -37rem; }
+  .art--merlons { --rise: 48px; --room-above: 1.75rem; }
+  :where(.part:has(+ .art--merlons)) { --room-below: 2.5rem; }
+  .art--braid { --room-above: 3.75rem; }
+  .art--braid::before { height: 5rem; }
+  .art--arcade { --room-below: 11.25rem; }
+  .art--arcade::before { height: 13.4rem; }
+  .art--tiraz::before { inset-block: 0; inset-inline-start: 0; width: round(min(7rem, max(var(--gutter), (100vw - var(--page-width)) / 2) * 0.72), 1px); --fade: linear-gradient(#000 45%, transparent 96%); }
+  .art--flecks { --size: 62rem; }
+
+  /* In the room beside the words they stand at their full strength. Written for the room on the right, and turned over for the
+     other. (:where() leaves the last word to the drawings of the other files, which come after these) */
+  :where(.part--left, .part--right).art { --art: 1; --fade: linear-gradient(#000 0 0); --room-above: 0rem; --room-below: 0rem; }
+  .part--right:is(.art--vine, .art--rosette, .art--lattice, .art--shell, .art--ring, .art--braid, .art--arcade, .art--tiraz)::before, .part--right:is(.art--tiraz, .art--merlons)::after { direction: rtl; scale: -1 1; }
+  :is(.part--left, .part--right).art--vine { --size: min(100%, 52rem, 50vw); }
+  :is(.part--left, .part--right).art--rosette::before { inset-inline: auto -12rem; top: calc(50% - var(--size) / 2); }
+  :is(.part--left, .part--right).art--lattice { --size: max(100% + 4rem, 33rem); --fade: linear-gradient(to left, #000 30vw, transparent 46vw); }
+  :is(.part--left, .part--right).art--shell { --size: calc(100% + 5rem); }
+  :is(.part--left, .part--right).art--shell::before { inset-inline-end: -5rem; }
+  :is(.part--left, .part--right).art--ring { --size: min(57rem, 63vw); }
+  :is(.part--left, .part--right).art--ring::before { inset-inline: auto calc(var(--size) * -0.386); top: calc(var(--size) * -0.526); }
+  :is(.part--left, .part--right).art--merlons { --room-above: 1.75rem; }
+  :is(.part--left, .part--right).art--merlons::before { grid-area: auto; }
+  :is(.part--left, .part--right).art--merlons::after { inset: 0; height: auto; --lay: 100% 100% / auto 6rem; --fade: linear-gradient(to left, #000 30%, transparent); }
+  :is(.part--left, .part--right).art--braid::before { inset: 0; height: auto; --lay: 0 0 / auto 4.75rem; --fade: linear-gradient(to left, #000 30%, transparent); }
+  :is(.part--left, .part--right).art--arcade::before { height: min(25rem, 88%); --lay: 100% 100% / auto 100% repeat-x; --fade: linear-gradient(to left, #000 55%, transparent); }
+  :is(.part--left, .part--right).art--tiraz::before { inset-inline: auto 34%; width: 9.5rem; }
+  :is(.part--left, .part--right).art--tiraz::after { inset-block: 0; inset-inline-end: 6%; width: 4.5rem; --fade: linear-gradient(to top, #000 40%, transparent 92%); }
+  :is(.part--left, .part--right).art--flecks { --size: min(62rem, 66vw); --fade: linear-gradient(to right, #000 45%, rgba(0, 0, 0, 0.3) 62%); }
+  :is(.part--left, .part--right).art--flecks::before { top: auto; bottom: 0; rotate: none; }
+  .part--left.art--flecks::before { scale: -1 1; }
+  .part--right.art--flecks::before { inset-inline: 0 auto; }
+
+  /* a photo in that room, dissolving towards the words */
+  :is(.part--left, .part--right).part--photo:not(.art) { position: relative; isolation: isolate; background: var(--cloth); }
+  :is(.part--left, .part--right).part--photo:not(.art)::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--behind) var(--focus, center) / cover no-repeat; -webkit-mask: linear-gradient(to right, transparent, #000 45%); mask: linear-gradient(to right, transparent, #000 45%); }
+  .part--right.part--photo:not(.art)::before { -webkit-mask: linear-gradient(to left, transparent, #000 45%); mask: linear-gradient(to left, transparent, #000 45%); }
+}

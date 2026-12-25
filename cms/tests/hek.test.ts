@@ -7,7 +7,7 @@
  * It also runs the real editing script (cms/hek/frame.js) on a real working
  * copy, inside a small stand-in for a browser, and checks the decisions the
  * editor screen makes (what it takes from the page, what it stores, what it
- * lets be approved). Every tool that deletes its output folder is only ever
+ * lets be published). Every tool that deletes its output folder is only ever
  * pointed at throwaway copies made here.
  */
 import { spawnSync } from 'child_process';
@@ -19,6 +19,7 @@ import vm from 'vm';
 import { parse } from 'parse5';
 import { analyse, annotate, applyChanges, outputProblem, pageBase, pageIndex, renderInline, splice } from '../hek/core.mjs';
 import { describeDoc, diffLines, setHekPage, summariseDiff } from '../shared/describe.mjs';
+import { urlProblem } from '../shared/urls.mjs';
 import { validateDoc } from '../shared/validate.mjs';
 
 const repo = process.cwd();
@@ -373,7 +374,7 @@ async function main() {
   const sizedOut = applyChanges(sized, { base: pageBase(sized), images: { [analyse(sized)[0].key]: { src: 'images/new.png' } } }).html;
   check(sizedOut === '<p><img  src="images/new.png" alt="Old"></p>', `a replaced picture takes its other sizes with it (${sizedOut})`);
 
-  // ---- what an approver is told (findings 26 and 29)
+  // ---- a change in plain words (findings 26 and 29)
   const page = pageIndex(atlas);
   const links = page.pieces.filter((p: any) => p.kind === 'link');
   const contribute = links.filter((p: any) => p.was.includes('contribute.zahrahasanaat.org'));
@@ -472,7 +473,7 @@ async function main() {
   fs.writeFileSync(path.join(copy, 'atlas.html'), handEdited);
   const stale = tool('bake.mjs', [copy, out]);
   check(stale.status === 2 && fs.readFileSync(path.join(out, 'atlas.html'), 'utf8') === handEdited, `after a hand edit the build is marked failed and the page is built exactly as written (${stale.status})`);
-  check(/::error::atlas[.]html: changes refused, page left as it is [(]the page was edited by hand after these changes were made[.] Build and deploy the editor again/.test(stale.stdout) && stale.stdout.includes('send it for approval again'), `and the message says what to do (${stale.stdout})`);
+  check(/::error::atlas[.]html: changes refused, page left as it is [(]the page was edited by hand after these changes were made[.] Build and deploy the editor again/.test(stale.stdout) && stale.stdout.includes('publish it again'), `and the message says what to do (${stale.stdout})`);
   put(path.join(copy, 'cms-content', 'page.atlas.json'), JSON.stringify({ links: changes.links }));
   check(tool('bake.mjs', [copy, out]).status === 2 && fs.readFileSync(path.join(out, 'atlas.html'), 'utf8') === handEdited, 'changes that carry no fingerprint at all are refused the same way');
   fs.copyFileSync(path.join(hek, 'atlas.html'), path.join(copy, 'atlas.html'));
@@ -666,6 +667,16 @@ async function main() {
   const odd = `https://contribute.zahrahasanaat.org.give.example/give${NBSP}now?campaign=11530`;
   b.tell({ type: 'set', kind: 'link', key: mail.key, value: odd });
   check(el(b, mail).getAttribute('href') === 'https://example.org/form' && last(b.posted).how === 'refused', 'an address the page will not use is not shown, and the page says that too');
+  // the editing script has its own, shorter rules for links: they take every address in use, and none that could run something or that only looks like a page of the site
+  const shows = (value: string) => {
+    b.tell({ type: 'set', kind: 'link', key: mail.key, value });
+    return last(b.posted).how === 'ok' && el(b, mail).getAttribute('href') === value;
+  };
+  const inUse = new Set([...indexPieces, ...pieces].filter((p) => p.kind === 'link' && p.href).map((p) => p.href)); // (the main page's name at the top has an empty one)
+  check(inUse.size > 10, `the two pages have links to test with (${inUse.size})`);
+  for (const href of inUse) check(!urlProblem(href, 'link') && shows(href), `a link that is on the pages today can still be used: ${href} (${urlProblem(href, 'link') || 'not shown'})`);
+  for (const href of ['http://example.org/', '//evil.example', './/evil.example', 'atlas.html//evil.example', 'javascript:alert(1)', 'sms:+100']) check(!!urlProblem(href, 'link') && !shows(href), `the editor refuses ${href}, and the page does not show it`);
+  shows('https://example.org/form');
   b.tell({ type: 'set', kind: 'img', key: image.key, value: { src: 'https://cdn.example/logo.webp' } });
   check(el(b, image).getAttribute('src') === image.src && last(b.posted).how === 'refused', 'a picture kept at another address is never fetched to be looked at: it counts as not shown');
   b.tell({ type: 'set', kind: 'img', key: image.key, value: { src: 'images/hek2025/img-0166.webp', alt: 'Participants' } });
@@ -690,16 +701,19 @@ async function main() {
   check(held === 11, "a form in the editor's copy is never sent, by the browser or by the page's own code");
   const editing = [...b.posted];
 
-  // a waiting request: the page shows exactly what is stored, and takes no changes
-  const request = { links: { [contributeLink.key]: 'https://atlas-giving.example/donate' }, text: { [heading.key]: [{ t: 'text', v: 'The heading as requested' }] } };
+  // while something is being published: the page shows exactly what is on its way, and takes no changes
+  const onItsWay = { links: { [contributeLink.key]: 'https://atlas-giving.example/donate' }, text: { [heading.key]: [{ t: 'text', v: 'The heading as published' }] } };
   b = browser(copyAtlas);
-  b.tell({ type: 'init', locked: true, changes: request, media: {} });
-  check(last(b.posted).type === 'applied' && last(b.posted).missing.length + last(b.posted).refused.length === 0, 'a sound request is shown in full');
-  check(el(b, contributeLink).getAttribute('href') === 'https://atlas-giving.example/donate' && el(b, heading).textContent === 'The heading as requested', 'the locked page shows the stored request');
+  b.tell({ type: 'init', changes: {}, media: {} });
+  b.doc.fire('click', { target: el(b, heading) });
+  check(el(b, heading).isContentEditable, 'a piece of text is open for typing');
+  b.tell({ type: 'init', locked: true, changes: onItsWay, media: {} });
+  check(last(b.posted).type === 'applied' && last(b.posted).missing.length + last(b.posted).refused.length === 0, 'sound changes are shown in full');
+  check(el(b, contributeLink).getAttribute('href') === 'https://atlas-giving.example/donate' && el(b, heading).textContent === 'The heading as published', 'the locked page shows what is being published');
   check(b.doc.querySelectorAll('[data-cms-changed]').length === 2 && el(b, contributeLink).getAttribute('data-cms-changed') === '', 'and marks each changed piece');
   b.doc.fire('click', { target: el(b, heading) });
   check(!el(b, heading).isContentEditable && b.doc.querySelectorAll('[contenteditable]').length === 0, 'nothing on a locked page can be typed into');
-  el(b, heading).childNodes[0].nodeValue = 'Typed during review';
+  el(b, heading).childNodes[0].nodeValue = 'Typed while it was on its way';
   el(b, heading).fire('input');
   el(b, heading).fire('blur');
   b.runTimers();
@@ -711,6 +725,17 @@ async function main() {
   b.doc.fire('click', { target: el(b, contributeLink) });
   check(last(b.posted).type === 'select' && last(b.posted).key === contributeLink.key, 'a link can still be clicked to look at it');
   check(!last(b.doc.querySelectorAll('style')).textContent.includes('cursor:text'), 'and the page no longer looks editable');
+  // afterwards it is open again, and a piece that was open before is listened to only once
+  let typedByPage = 0;
+  (b.doc as any).execCommand = () => (typedByPage += 1) > 0;
+  b.tell({ type: 'init', locked: false, changes: onItsWay, media: {} });
+  b.doc.fire('click', { target: el(b, heading) });
+  check(el(b, heading).isContentEditable && el(b, heading).textContent === 'The heading as published' && last(b.doc.querySelectorAll('style')).textContent.includes('cursor:text'), 'when that is over the page can be typed into again, starting from what was sent');
+  el(b, heading).fire('keydown', { key: 'Enter' });
+  check(typedByPage === 1, `and one press of Enter is one line break (${typedByPage})`);
+  el(b, heading).childNodes[0].nodeValue = 'Typed afterwards';
+  el(b, heading).fire('blur');
+  check(b.of('text').length === 1 && JSON.stringify(last(b.of('text')).nodes) === JSON.stringify([{ t: 'text', v: 'Typed afterwards' }]), 'and what is typed is reported again, once');
 
   // what the page cannot show exactly as stored is reported, never passed over
   b = browser(copyAtlas);
@@ -745,55 +770,48 @@ async function main() {
     check(editing.every((m) => H.fromFrame(m, P, false) !== null), `the editor understands everything the editing script says (${JSON.stringify(editing.find((m) => H.fromFrame(m, P, false) === null))})`);
     const text = (k: any, nodes: any = [{ t: 'text', v: 'x' }]) => ({ source: 'hek-frame', type: 'text', key: k, changed: true, nodes });
     check(JSON.stringify(H.fromFrame(text(heading.key), P, false)) === JSON.stringify({ type: 'text', key: heading.key, nodes: [{ t: 'text', v: 'x' }] }), 'typed text for a piece of the page is taken');
-    check(H.fromFrame(text(heading.key), P, true) === null, 'but not while a change is waiting for approval: the page is locked');
+    check(H.fromFrame(text(heading.key), P, true) === null, 'but not while something is being published: the page is locked');
     check(H.fromFrame(text('t-0000000000'), P, false) === null && H.fromFrame(text(contributeLink.key), P, false) === null && H.fromFrame(text('__proto__'), P, false) === null, 'nor for a label the page does not have, or one of another kind');
     check(H.fromFrame(text(heading.key, 'x'), P, false) === null && H.fromFrame({ ...text(heading.key), changed: 'yes' }, P, false) === null && H.fromFrame({ ...text(heading.key), source: 'someone-else' }, P, false) === null, 'nor in any other shape, or from anything but the editing script');
     check(JSON.stringify(H.fromFrame({ source: 'hek-frame', type: 'select', kind: 'link', key: 'l-0000000000' }, P, false)) === JSON.stringify({ type: 'select', kind: null, key: '' }), 'a click reported with a made-up label selects nothing, so no edit can be steered onto another button');
     check(H.fromFrame({ source: 'hek-frame', type: 'select', kind: 'link', key: contributeLink.key, href: 'https://lie.example/', label: 'Lie' }, P, true).key === contributeLink.key && !('href' in H.fromFrame({ source: 'hek-frame', type: 'select', kind: 'link', key: contributeLink.key, href: 'https://lie.example/' }, P, true)), 'what a link says and where it goes is never taken from the page');
-    check(['save', 'publish', 'approve', 'init', 'set', undefined].every((type) => H.fromFrame({ source: 'hek-frame', type, key: heading.key, nodes: [], changed: true }, P, false) === null), 'no other kind of message does anything');
+    check(['save', 'publish', 'discard', 'init', 'set', undefined].every((type) => H.fromFrame({ source: 'hek-frame', type, key: heading.key, nodes: [], changed: true }, P, false) === null), 'no other kind of message does anything');
     const told = H.fromFrame({ source: 'hek-frame', type: 'applied', base: 'not-a-fingerprint', missing: ['t-0000000000', 7, '<img>'], refused: 'all' }, P, true);
     check(told.shown.base === '' && JSON.stringify(told.shown.missing) === JSON.stringify(['t-0000000000']) && told.shown.refused.length === 0, 'what the page reports is tidied before it is used');
 
     // what is stored
     const mine = { text: { [heading.key]: [{ t: 'text', v: 'x' }] }, links: {}, junk: 1, base: 'f'.repeat(64) };
     const kept2 = H.toStore(mine, P);
-    check(JSON.stringify(kept2) === JSON.stringify({ text: mine.text, base }), `a draft or request is stored with the fingerprint of the copy of the page it was made on, and nothing else (${JSON.stringify(kept2)})`);
+    check(JSON.stringify(kept2) === JSON.stringify({ text: mine.text, base }), `changes are stored with the fingerprint of the copy of the page they were made on, and nothing else (${JSON.stringify(kept2)})`);
     check(H.storedProblems(kept2).length === 0 && H.storedProblems({ ...kept2, base: 'x' }).length === 1 && H.storedProblems({ ...kept2, scripts: {} }).length === 1 && H.storedProblems(hostile['script link on a button']).length === 1 && H.storedProblems([]).length === 1, 'what is stored is checked in full, the fingerprint too');
 
-    // what may be approved
+    // what may be published
     const seen = { base, missing: [], refused: [] };
-    const asked = { links: { [contributeLink.key]: 'https://atlas-giving.example/donate' }, base };
-    check(H.approvalProblem(asked, P, seen) === '', 'a sound request, made on this copy of the page and shown in full, may be approved');
-    check(H.approvalProblem(asked, P, null) !== '', 'not before the page has shown it');
-    check(H.approvalProblem({ ...asked, base: pageBase(handEdited) }, P, seen).includes('earlier copy of the page') && H.approvalProblem({ links: asked.links }, P, seen) !== '', 'not if it was made on another copy of the page, or does not say (so a label worked out from a newer page cannot be approved unseen)');
-    check(H.approvalProblem(asked, P, { ...seen, missing: [contributeLink.key] }).includes('not shown on the page') && H.approvalProblem(asked, P, { ...seen, refused: [contributeLink.key] }) !== '', 'not while any of it is not shown on the page');
-    check(H.approvalProblem(asked, P, { ...seen, base: pageBase(handEdited) }) !== '', "not if the page on screen is not the copy the editor's own list describes");
-    check(H.approvalProblem({ ...hostile['script link on a button'], base }, P, seen).includes('does not pass'), 'and not if it does not pass the checks');
-    check(H.sendProblems(kept2, P, seen).length === 0 && H.sendProblems(kept2, P, null).length === 1 && H.sendProblems(kept2, P, { ...seen, missing: [heading.key] }).length === 1 && H.sendProblems({ ...hostile['script link on a button'], base }, P, seen).length === 1, 'the same holds for sending a request in the first place');
+    const link = { links: { [contributeLink.key]: 'https://atlas-giving.example/donate' }, base };
+    const why = (content: any, shown: any): string => H.publishProblems(content, P, shown).join(' | ');
+    check(why(link, seen) === '' && why(kept2, seen) === '', `sound changes, shown in full on the page, may be published (${why(link, seen)}${why(kept2, seen)})`);
+    check(why(link, null).includes('not finished loading'), 'not before the page has shown them');
+    check(why(link, { ...seen, missing: [contributeLink.key] }).includes('not shown on the page') && why(link, { ...seen, refused: [contributeLink.key] }).includes('not shown on the page'), 'not while any of them is not shown on the page');
+    check(why(link, { ...seen, base: pageBase(handEdited) }).includes('do not match'), "not if the page on screen is not the copy the editor's own list describes");
+    check(why({ ...hostile['script link on a button'], base }, seen) !== '', 'and not if they do not pass the checks');
+    check(H.toStore({ ...link, base: pageBase(handEdited) }, P).base === base, 'changes made on an earlier copy of the page are published for the copy they are shown on now');
     check(JSON.stringify(H.without({ text: { a: [], b: [] }, links: { c: 'x' } }, ['a', 'c'])) === JSON.stringify({ text: { b: [] } }) && JSON.stringify(H.without({ text: { a: [], b: [] }, links: { c: 'x' } }, ['a', 'c'], true)) === JSON.stringify({ text: { a: [] }, links: { c: 'x' } }), 'changes the page does not show can be taken out, and are listed first');
 
-    // what an approver compares comes from storage alone
-    const store: Record<string, any> = { pending: asked, published: { links: { [mail.key]: 'https://example.org/form' }, base } };
-    const calls: string[] = [];
-    const backend = { loadContent: async (_site: string, _id: string, which: string) => (calls.push(which), store[which] === undefined ? null : JSON.parse(JSON.stringify(store[which]))) };
-    const sources = H.reviewSources(backend, 'hek', 'page.atlas', 2);
-    check(H.reviewSources.length === 4 && JSON.stringify(await sources.loadWaiting()) === JSON.stringify(asked) && JSON.stringify(await sources.loadCurrent()) === JSON.stringify(store.published) && calls.join() === 'pending,published', '"What would change" reads the request and the published version from storage each time, and is given nothing from the screen');
-    store.pending = { ...asked, links: { [contributeLink.key]: 'https://changed.example/' } };
-    check((await sources.loadWaiting()).links[contributeLink.key] === 'https://changed.example/', 'so it always shows the request as it is stored now');
-    check(JSON.stringify(await H.reviewSources(backend, 'hek', 'page.atlas', 0).loadCurrent()) === '{}', 'a page nothing has been published for is compared with the page as written');
-    delete store.published;
-    let failed = false;
-    await sources.loadCurrent().catch(() => (failed = true));
-    check(failed, 'a published version that cannot be loaded is a failure, not "nothing there"');
-
-    // the screen itself: wired to the above, and locked while a change waits
+    // the screen itself: wired to the above, and locked while something is on its way
     const screen = fs.readFileSync(path.join(repo, 'cms', 'admin', 'HekEditor.tsx'), 'utf8');
-    check(screen.includes('{...reviewSources(backend, site, entry.id, state.publishedRev)}') && !/loadWaiting=[{]/.test(screen), 'the review bar on the screen gets both sides of the comparison from storage');
-    check(screen.split(SPACE).join(' ').includes("const update = useCallback( (next: Changes, where = 'panel') => { if (lockedRef.current) return;") && screen.includes('lockedRef.current = waiting || frozen;'), 'no change is recorded while the page is locked');
-    check(screen.includes("post({ type: 'init', changes: changesRef.current, media: media.current, locked: waitingRef.current })"), 'the page is told when it is locked');
+    const flat = screen.split(SPACE).join(' ');
+    check(flat.includes("const update = useCallback( (next: Changes, where = 'panel') => { if (lockedRef.current) return;") && screen.includes('lockedRef.current = !!busy;'), 'no change is recorded while the page is locked');
     check(
-      (screen.match(/[.]then[(][(]m[)] => m && reload[(]m[)][)]/g) || []).length >= 3 && screen.split(SPACE).join(' ').includes('forget(); // what was kept here is now the request return reload(m);') && screen.includes('return reload(state);'),
-      'after sending, approving, sending back or discarding, the screen is loaded again from what is stored',
+      screen.includes("post({ type: 'init', changes: changesRef.current, media: media.current, locked: lockedRef.current })") && flat.includes("if (ready) post({ type: 'init', changes: changesRef.current, media: media.current, locked: !!busy }); // eslint-disable-next-line react-hooks/exhaustive-deps }, [busy]);"),
+      'the page is told when it is locked, and when it is open again',
+    );
+    check(
+      flat.includes("const sent = toStore(changesRef.current, page); const found = publishProblems(sent, page, shownRef.current); if (found.length) {") && (screen.match(/backend[.]publish[(]/g) || []).length === 1 && screen.includes("(await confirm()) ? backend.publish(site, ref(), 'publish', sent, rev) : null"),
+      'publishing takes exactly the changes that were checked, and only from a person whose sign-in is recent',
+    );
+    check(
+      flat.includes('forget(); // what was kept here is now published setDirty(false); return reload(m);') && flat.includes('setShowVersions(false); forget(); return reload(state);'),
+      'after publishing or discarding, the screen is loaded again from what is stored',
     );
     check(screen.includes("window.dispatchEvent(new Event('cms-activity'))"), 'work on the page is passed on to the editor as activity');
     check(screen.includes("historyNow.current[says.type]();") && screen.includes("m.type === 'undo' || m.type === 'redo'"), 'Ctrl+Z and Ctrl+Y on the page undo and redo whole steps in the editor');

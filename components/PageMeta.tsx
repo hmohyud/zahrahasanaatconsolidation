@@ -33,6 +33,9 @@ export default function PageMeta({
   const name = site.siteTitle;
   const full = !title ? `${name} — Service. Education. Harmony.` : title.includes(name) ? title : `${title} — ${name}`;
   const address = HOME && file !== undefined ? `${HOME}/${file}` : '';
+  // who the site belongs to, for search engines: only what the footer says too
+  const { brandText, contactEmail, social } = site.footer;
+  const owner = address && !file && { '@context': 'https://schema.org', '@type': 'NGO', name, url: address, logo: `${HOME}/apple-touch-icon.png`, description: brandText, email: contactEmail, sameAs: social?.map((s) => s.href) };
   const image = `${HOME}/assets/share/${picture ? (file || 'index.html').replace(/\.html$/, '') : 'zahra-hasanaat'}.jpg`;
 
   return (
@@ -49,6 +52,7 @@ export default function PageMeta({
       {address && <meta property="og:image:width" content="1200" />}
       {address && <meta property="og:image:height" content="630" />}
       {address && <meta name="twitter:card" content="summary_large_image" />}
+      {owner && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(owner).replace(/</g, '\\u003c') }} />}
     </Head>
   );
 }

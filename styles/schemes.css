@@ -1,0 +1,110 @@
+/* ========================================================================
+   THE LOOK OF THE WHOLE SITE — what its settings choose (lib/looks.mjs:
+   SITE_LOOKS), as classes of the page's root. Without them the site is as the
+   other files draw it. These rules come last: they change what those set.
+
+     .colours--<value>   garden tile indigo wine ink
+     .gold--quiet        lines, dividers and medallions stay
+     .gold--none         nor these, and what was gold is the grey of stone
+     .titles--<value>    amiri inter
+     .spacing--compact
+   ======================================================================== */
+
+/* ---------- colours ----------
+   Each scheme sets the tokens of globals.css anew. Paper, ink and gold stay as they are.
+   scripts/check-colours.mjs computes the contrast of every pair in every scheme. */
+.colours--garden {
+  --color-primary: #2e5f37; --color-primary-dark: #25502e; --color-primary-light: #e8f2e6; --color-secondary: #1e4128;
+  --ground-1: #26512f; --ground-2: #254c2f; --ground-3: #1e3f27; --ground-4: #1a3521; --ground-5: #192f1e;
+  --color-dark-lighter: #202f23; --color-dark: #1a251c; --wash: 12, 24, 15; --green-wash: 30, 63, 39; --print-1: #5a8862; --print-2: #406948;
+}
+.colours--tile {
+  --color-primary: #076874; --color-primary-dark: #045964; --color-primary-light: #e4f1f3; --color-secondary: #0d4750;
+  --ground-1: #025760; --ground-2: #10535b; --ground-3: #0d4750; --ground-4: #0e3b43; --ground-5: #10343b;
+  --color-dark-lighter: #1b353b; --color-dark: #16292e; --wash: 5, 24, 28; --green-wash: 13, 71, 80; --print-1: #3b8893; --print-2: #226972;
+}
+.colours--indigo {
+  --color-primary: #375087; --color-primary-dark: #2c4375; --color-primary-light: #e8edf6; --color-secondary: #21345c;
+  --ground-1: #2b4271; --ground-2: #293e69; --ground-3: #213358; --ground-4: #1c2a49; --ground-5: #1a263f;
+  --color-dark-lighter: #222b3d; --color-dark: #1b2130; --wash: 14, 21, 35; --green-wash: 33, 51, 88; --print-1: #607ab0; --print-2: #465d8b;
+}
+.colours--wine {
+  --color-primary: #84353a; --color-primary-dark: #722c31; --color-primary-light: #f8e9e7; --color-secondary: #582328;
+  --ground-1: #6d2b30; --ground-2: #652a2e; --ground-3: #532226; --ground-4: #441e20; --ground-5: #3b1b1d;
+  --color-dark-lighter: #372223; --color-dark: #2a1a1b; --wash: 32, 16, 16; --green-wash: 83, 34, 38; --print-1: #ad6365; --print-2: #88484b;
+}
+.colours--ink {
+  --color-primary: #674831; --color-primary-dark: #563c28; --color-primary-light: #f2ece3; --color-secondary: #3c352e;
+  --ground-1: #4d453c; --ground-2: #484139; --ground-3: #3b342d; --ground-4: #322d27; --ground-5: #2c2721;
+  --color-dark-lighter: #2b2722; --color-dark: #221e1a; --wash: 24, 20, 17; --green-wash: 59, 52, 45; --print-1: #897866; --print-2: #6a5b4b;
+}
+/* the shades that the design as it was made mixes for one place each are here steps of the scheme */
+[class*='colours--']:not(.colours--green) {
+  --head-1: var(--ground-1); --head-2: var(--ground-3); --head-3: var(--ground-5);
+  --green-1: var(--ground-1); --green-2: var(--ground-3); --green-3: var(--ground-5);
+  --night-1: var(--color-dark-lighter); --night-2: var(--color-dark); --night-3: rgb(var(--wash)); --night-wash: var(--wash);
+  --film: var(--wash); --film-mid: var(--wash); --shade: var(--wash);
+}
+
+/* ---------- gold ----------
+   What was chosen for a page's own sections is left out where the page is composed (lib/looks.mjs: drawsGold);
+   these are the drawings that the styles put into a ground by themselves. Lines, dividers, frames and medallions stay,
+   and the vine on a story without a photo. */
+:is(.gold--quiet, .gold--none) .index-page::before,
+:is(.gold--quiet, .gold--none) :is(.btn-row--panels a, .related--court .related-links)::before,
+:is(.gold--quiet, .gold--none) :is(.site-nav, .lost-page, .search-page .page-hero-bg, .sprig)::after { content: none; }
+:is(.gold--quiet, .gold--none) :is(.video-cover--lotus, .video-cover--binding, .video-cover--petals) { background-image: none; }
+:is(.gold--quiet, .gold--none) .sprig { padding: 0; }
+:is(.gold--quiet, .gold--none) .index-page { --band: 0px; }
+@media (min-width: 60em) { :is(.gold--quiet, .gold--none) .related--court .related-links { margin-top: 2.5rem; } }
+
+/* none: what is left of it, words and hairlines, has the grey of stone, as light or as dark as the gold was */
+.gold--none {
+  --color-accent: #b2ac9e; --color-accent-deep: #645e52; --color-accent-pale: #dfd8cc; --color-accent-bright: #f3efe7;
+  --gold: 183, 177, 165; --gold-deep: 149, 144, 132;
+  --orn-lozenge: radial-gradient(circle, var(--color-accent) 2px, transparent 2.6px); --orn-lozenge-dark: var(--orn-lozenge);
+  --orn-mark: radial-gradient(closest-side, var(--color-accent-deep) 48%, transparent 62%);
+  --orn-mark-open: radial-gradient(closest-side, transparent 34%, var(--color-accent-deep) 46% 58%, transparent 70%);
+  --orn-strand: linear-gradient(transparent calc(50% - 0.5px), var(--color-accent) 0 calc(50% + 0.5px), transparent 0); --orn-strand-dark: var(--orn-strand);
+  --orn-twist: var(--orn-strand); --orn-twist-dark: var(--orn-strand); --orn-twig: var(--orn-strand); --orn-twig-dark: var(--orn-strand);
+  --orn-numeral: radial-gradient(closest-side, transparent calc(100% - 2px), var(--color-accent) calc(100% - 1.5px) calc(100% - 0.5px), transparent); --orn-numeral-dark: var(--orn-numeral);
+}
+.gold--none, .gold--none :is(.part, .on-dark) { --gold-line: linear-gradient(var(--color-accent) 0 0); }
+.gold--none .on-dark { --color-primary-dark: var(--color-accent-bright); --color-border: color-mix(in srgb, var(--color-accent-pale) 28%, transparent); }
+.gold--none .part--photo.on-dark { --color-primary: var(--color-accent-bright); --color-accent-deep: var(--color-accent-bright); }
+.gold--none :is(.tile--plain, .site-footer)::before { content: none; }
+.gold--none .page-content .portal-wait { background-image: none; }
+
+/* ---------- headings ----------
+   Amiri takes the place of the title typeface wherever that is used. It has one weight and no italics here, and browsers
+   make none up: quotations and captions stand upright. */
+.titles--amiri { --font-display: 'Amiri', 'Title stand-in', Georgia, 'Times New Roman', serif; font-synthesis: none; }
+.titles--amiri :is(em, i):not(figcaption *) { font-synthesis: style; }
+.titles--amiri :is(h1, h2, h3, h4, h6, .figure-number) { font-feature-settings: 'pnum'; }   /* else its 1 stands as wide as the other figures */
+
+/* Inter, the typeface of the text, takes the headings and what stands for one, the names of pages in lists for instance.
+   Quotations, captions and large figures keep their letters. Its small letters are taller than those of the other two, so
+   it is set smaller. */
+:where(.titles--inter) :is(h1, h2, h3, h4, h6),
+.titles--inter :is(.hero h1, .site-title, .footer-brand h2, .part--headed > p:first-child, .portal-title, .video-title, .timeline-date),
+.titles--inter :is(.contents a, .related-links a, .btn-row--panels a, .search-group li, .search-field input, .lost-page a, .theme) { font-family: var(--font-primary); font-size-adjust: 0.45; font-weight: 500; letter-spacing: -0.018em; }
+.titles--inter :is(h1, .hero h1) { letter-spacing: -0.025em; }
+@media (max-width: 959.98px) { .titles--inter .menu > li > a { font-family: var(--font-primary); font-size-adjust: 0.45; font-weight: 500; letter-spacing: -0.018em; } }
+@media (min-width: 960px) { .titles--inter .has-wide > .submenu > li > a { font-family: var(--font-primary); font-size-adjust: 0.45; font-weight: 500; letter-spacing: -0.018em; } }
+
+/* ---------- spacing ----------
+   Compact: less room over and under each section, between its pieces, and in the top of a page. On a narrow screen, where
+   drawings stand over and under the words and not beside them, the top of a page and a section with a drawing keep theirs. */
+.spacing--compact { --between-pieces: clamp(1.5rem, 1.2rem + 1vw, 2.1rem); }
+.spacing--compact .section { padding-block: 2.25rem; }
+.spacing--compact .home { --space: clamp(2.75rem, 1.9rem + 3vw, 5rem); }
+@media (max-width: 959.98px) { .spacing--compact :is(.part:not(.art), .related) { --band: 1.75rem; } }
+@media (min-width: 960px) {
+  .spacing--compact .page-main { --band: clamp(2.25rem, 1.6rem + 1.2vw, 3.1rem); }
+  .spacing--compact .section { padding-block: clamp(3rem, 2rem + 2.2vw, 4.5rem); }
+  .spacing--compact .page-hero:where(:not(.page-hero--joined, .search-page *)) { min-height: clamp(11.5rem, 9rem + 7vw, 17rem); padding-block: 2.5rem; }
+  .spacing--compact :is(.page-hero--joined, .search-page .page-hero) { padding-top: 3.25rem; }
+  .spacing--compact .page-hero--dark { min-height: min(24vw, 60vh); }
+  .spacing--compact .page-hero--clear { min-height: min(28vw, 64vh); }
+  .spacing--compact .page-hero--whole { --photo: min(50vw, 60vh * var(--shape, 1.5)); min-height: calc(var(--photo) / var(--shape, 1.5)); }
+}

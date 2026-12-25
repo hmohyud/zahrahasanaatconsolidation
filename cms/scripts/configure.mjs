@@ -168,8 +168,8 @@ const editorCsp = [
 // Pictures and video load from its own address (data: and blob: are pictures the
 // editor has handed over that the website does not have yet) or from the public
 // website, and from nowhere else: an address typed or planted in a document is
-// never fetched while an owner is looking at it, so nothing can be shown to the
-// approver and then swapped for visitors. (The only exceptions are the kept
+// never fetched while someone is looking at it, so nothing can be shown to them
+// before they publish and then swapped for visitors. (The only exceptions are the kept
 // files above.) Other sites can be framed only if they are on the list below.
 // Scripts run only from the frame's own address (FRAME_SCRIPTS, passed as `more`
 // below): a page being looked at can then never pull in a script from another
@@ -254,7 +254,7 @@ fs.writeFileSync(
     {
       ...auth,
       firestore: { rules: 'cms/firebase/firestore.rules' },
-      // the one piece of server code: it starts the publish workflow when an edit is approved
+      // the one piece of server code: when someone publishes, it starts the publish workflow and writes the email to everyone
       functions: [{ source: 'cms/functions', runtime: 'nodejs22', ignore: ['node_modules', '.git', '*.log', '*.local'] }],
       hosting: [
         {

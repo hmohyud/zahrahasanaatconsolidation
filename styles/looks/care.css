@@ -1,0 +1,115 @@
+/* ========================================================================
+   LOOKS: FOOD, MEDICINE, WELLNESS (lib/looks.mjs: ART and TOPICS; the
+   drawings are scripts/ornaments/care.mjs)
+
+     .art--pot         a cooking pot on the ground line, its steam rising to the words
+     .art--herbs       healing plants, their roots running back under the words
+     .art--pond        water lilies on a pond, from above, its rings opening towards the words
+     .topics--beside   short topics below each other, beside the gallery above them
+
+   How a drawing is described (--drawing, --lay, --fade, --art, --room-below) is
+   said in styles/looks/grounds.css. They are drawn for the room beside the words
+   (.part--left, .part--right).
+   ======================================================================== */
+
+:is(.art--pot, .art--herbs, .art--pond)::before {
+  background: var(--gold-line);
+  -webkit-mask: var(--drawing) var(--lay);
+  mask: var(--drawing) var(--lay);
+  opacity: var(--art);
+}
+/* The steam dissolves at the upper edge of its room, wherever that is. The empty layer last: Chrome leaves a drawing that
+   does not arrive out of the mask, and the fade by itself would show a sheet of gold */
+.art--pot::before {
+  -webkit-mask: var(--fade), var(--drawing) var(--lay), linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--drawing) var(--lay), linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
+}
+
+/* ---------- under the words, which leave them room: on every phone, and where the words have no side ---------- */
+.art--pot { --drawing: url('../art/pot.svg'); --lay: left bottom -2rem / 25rem auto no-repeat; --fade: linear-gradient(to top, #000 78%, transparent); --art: 0.86; --room-below: 10.5rem; }
+.art--herbs { --drawing: url('../art/herbs-low.svg'); --lay: right bottom / 25rem auto no-repeat; --art: 1; --room-below: 10.5rem; }
+.art--pond { --drawing: url('../art/pond-low.svg'); --lay: right bottom / 30rem auto no-repeat; --art: 1; --room-below: 12.5rem; }
+:is(.art--pot, .art--herbs, .art--pond)::before { inset: auto 0 0; height: calc(var(--band) + var(--room-below) - 0.5rem); }
+
+@media (min-width: 960px) {
+  .art--pot { --lay: left bottom -4rem / 44rem auto no-repeat; --room-below: 17rem; }
+  .art--herbs { --drawing: url('../art/herbs.svg'); --lay: right bottom / auto 100% no-repeat; --room-below: 18rem; }
+  .art--pond { --lay: right bottom / 40rem auto no-repeat; --room-below: 15.5rem; }
+
+  /* ---------- beside the words ----------
+     the pot is drawn for the room on the left, the plants and the pond for the one on the right; on the other side they are turned over.
+     From the window's edge into the gap before the words, on a band high enough for the steam */
+  :is(.part--left, .part--right).art--pot { --lay: left bottom / 100% auto no-repeat; --fade: linear-gradient(to top, #000 84%, transparent); --room-below: 0rem; grid-template-rows: minmax(40rem, auto); }
+  :is(.part--left, .part--right).art--pot::before { inset: 0 -3.5rem 0 0; height: auto; }
+  .part--left.art--pot::before { inset: 0 0 0 -3.5rem; scale: -1 1; }
+
+  /* the whole section is theirs: they grow beside the words, and the words leave a strip at the foot for the roots.
+     On a narrow window the outermost is cut by its edge, so that the seedling keeps clear of the words. In pixels: the
+     room beside the words stays the same for a reader who has set larger letters, and so do the plants */
+  :is(.part--left, .part--right).art--herbs { --lay: right min(0px, (100vw - 1440px) * 0.24) bottom / auto min(100%, 20vw + 270px) no-repeat; --room-below: 3rem; grid-template-rows: minmax(22rem, auto); }
+  :is(.part--left, .part--right).art--herbs::before { grid-area: auto; inset: 0; height: auto; }
+
+  /* the section is a window on the pond, high enough for the two large leaves: its edges cut the rest; towards the words the rings fade */
+  :is(.part--left, .part--right).art--pond { --drawing: url('../art/pond.svg'); --lay: right min(0px, (100vw - 1440px) * 0.15) center / clamp(35rem, 45.5vw, 41rem) auto no-repeat; --room-below: 0rem; grid-template-rows: minmax(26rem, auto); }
+  :is(.part--left, .part--right).art--pond::before { inset: 0 0 0 -5rem; height: auto; }
+  .part--right.art--pond::before { inset: 0 -5rem 0 0; }
+  .part--right:is(.art--herbs, .art--pond)::before { scale: -1 1; }
+}
+@media (min-width: 1700px) {
+  :is(.part--left, .part--right).art--pot { --lay: left bottom / 88% auto no-repeat; }
+}
+
+/* ---------- large words beside their heading (lib/looks.mjs: TEXTS, beside) ----------
+   The heading has a third of the width, the words the rest; what follows them in the section has the whole width */
+.prose--beside { font: 500 1.35rem / 1.42 var(--font-display); text-wrap: pretty; }
+@media (min-width: 960px) {
+  .prose--beside { --initial: 2; --initial-size: 3.28em; max-width: 58rem; margin-inline: auto; font: 500 clamp(1.5rem, 1.1rem + 0.9vw, 1.85rem) / 1.5 var(--font-display); }
+  .part--headed:has(> :first-child + .prose--beside) { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); column-gap: clamp(3rem, 5.5vw, 5rem); align-items: baseline; }
+  .part--headed:has(> :first-child + .prose--beside) > * { grid-column: 1 / -1; }
+  .page-content .part--headed > :first-child:has(+ .prose--beside) { grid-column: 1; font-size: clamp(2.6rem, 1.5rem + 2vw, 3.4rem); line-height: 1.08; }
+  .page-content .part--headed > :first-child + .prose--beside { grid-column: 2; max-width: none; margin: 0; }
+  /* there, and over the topics below, the heading begins on the left like them */
+  .page-content .part--headed > :first-child:has(+ :is(.prose--beside, .topics--beside)) { margin-inline: 0; text-align: left; }
+  .part--headed > :first-child:has(+ :is(.prose--beside, .topics--beside))::before, .part--headed > :first-child:has(+ :is(.prose--beside, .topics--beside))::after { margin-left: 0; }
+}
+
+/* ---------- short topics beside photos (lib/looks.mjs: TOPICS, beside) ----------
+   They stand below each other. On a wide screen the other half belongs to the gallery right before them, or to the photo row
+   right after them, whose words then stand under its photo; the shorter of the two stays in view beside the longer. With no
+   photos next to them, and on a narrower screen, they have the whole width: the heading on the left, its words on the right */
+@container topics (min-width: 40rem) {
+  .topics--beside .topic-grid { gap: 0; }
+  .topics--beside .topic { grid-column: 1 / -1; padding: 1.6rem 0; }
+}
+@container topics (min-width: 56rem) {
+  .topics--beside .topic { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(3rem, 5.5vw, 5rem); }
+}
+@media (min-width: 960px) {
+  .topics--beside .topic :is(h3, h4), .page-content .part > .topics--beside + .media-row > .media-row-body > :is(h2, h3, h4):first-child { font-size: 1.6rem; }
+}
+@media (min-width: 1200px) {
+  .topics--beside .topic-words, .part > .topics--beside + .media-row > .media-row-body { font-size: 0.94em; line-height: 1.75; }
+  .part:has(> .gallery + .topics--beside, > .topics--beside + .media-row) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2.25rem, 1.8rem + 1.6vw, 3.25rem) 5rem; align-items: start; }
+  .page-content .part:has(> .gallery + .topics--beside, > .topics--beside + .media-row) > * { grid-column: 1 / -1; margin-block: 0; }
+  .page-content .part > :is(.gallery:has(+ .topics--beside), .gallery + .topics--beside, .topics--beside:has(+ .media-row), .topics--beside + .media-row) { position: sticky; top: calc(var(--header-height) + 1.5rem); grid-column: 1; }
+  .page-content .part > :is(.gallery + .topics--beside, .topics--beside + .media-row) { grid-column: 2; }
+  /* narrower than 600px a gallery is laid out as on a phone: in few, large rows (styles/looks/photos.css) */
+  .part > .gallery:has(+ .topics--beside) { max-width: 599px; }
+
+  /* a photo row after them begins beside the section's heading, which stands over the topics */
+  .page-content .part > .topics--beside + .media-row, .part > .topics--beside + .media-row > .media-row-body { display: block; }
+  .page-content .part > .topics.topics--beside + .media-row > .media-row-media { margin: 0 calc(-1 * var(--far, 0px)) 1.6rem 0; }
+  .page-content .part--headed > :first-child:has(+ .topics--beside + .media-row) { grid-column: 1; }
+  .part--headed > :first-child + .topics--beside + .media-row { grid-row: 1 / span 2; }
+}
+
+/* ---------- small headings before a photo row, all on one side (.part--with-photo in styles/looks/gather.css): the row's own is one of them ---------- */
+@media (min-width: 44.5em) {
+  .page-content .part--with-photo > .part-words > .prose > :is(h3, h4),
+  .page-content .part--with-photo > .part-words:has(> .prose > :is(h3, h4)) + .media-row > .media-row-body > :is(h2, h3, h4):first-child { font-size: 1.6rem; }
+}
+@media (min-width: 960px) {
+  .part--with-photo > .part-words:has(> .prose > :is(h3, h4)) + .media-row > .media-row-body { margin-top: 2.25rem; }
+}

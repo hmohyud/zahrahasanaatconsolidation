@@ -1,10 +1,10 @@
 name: Publish edits from the site editor
 
-# Puts what has been approved in the site editor onto the website: reads the
+# Puts what has been published in the site editor onto the website: reads the
 # newly published documents, checks every one again, writes them into content/,
 # commits them and starts the site deployment.
 #
-# Started the moment an edit is approved, by the function in cms/functions
+# Started the moment an edit is published, by startPublish in cms/functions
 # (which only the database can start), and once a day by the timer below, as a
 # safety net in case that start was missed.
 #
@@ -22,6 +22,10 @@ name: Publish edits from the site editor
 #           no packages, and refuses any file outside the content folders and
 #           any change that is not part of what the fetch job read in this run.
 #
+# No document can hold up the others: one that is damaged, far too large or
+# otherwise unfit is refused by itself, once, and has to be published again. A
+# run takes on what it can finish; if more is waiting, it starts the next one.
+#
 # This file is the one thing in the repository that neither the commit job's
 # token nor an installed GitHub app can change (that takes the separate
 # "workflows" permission). So what the other two jobs are held to is written
@@ -34,7 +38,7 @@ name: Publish edits from the site editor
 # reads no documents and commits nothing.
 on:
   schedule:
-    - cron: '23 4 * * *' # once a day; approvals start this workflow straight away
+    - cron: '23 4 * * *' # once a day; publishing starts this workflow straight away
   workflow_dispatch:
     inputs:
       rehearse:
@@ -58,6 +62,7 @@ jobs:
       id-token: write # sign in to Google without a stored key
     outputs:
       changed: ${{ steps.fetch.outputs.changed }}
+      more: ${{ steps.fetch.outputs.more }}
       # What the commit job may accept from this run: the exact files, and
       # what the record of applied versions may then show. These are job
       # outputs, not files handed on: the apply job cannot replace them.
@@ -73,14 +78,16 @@ jobs:
           node-version: 22
           package-manager-cache: false
 
-      # Only the two reviewed scripts are checked out, so no other file from the repository
-      # is in the folder while this job can reach the database.
+      # Only the two reviewed scripts are checked out, and the record of what has been applied
+      # (without it every page would be read again on every run), so no other file from the
+      # repository is in the folder while this job can reach the database.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
             /cms/pipeline/fetch.mjs
             /cms/tests/rehearsal.mjs
+            /content/.cms-manifest.json
           sparse-checkout-cone-mode: false
 
       # The scripts this job runs come from the repository, where whatever can
@@ -93,7 +100,7 @@ jobs:
         id: reviewed
         run: |
           sha256sum --check --strict <<'REVIEWED'
-          7b0bc11fdb114f5daf6c932648f5281ad58b3600d57670435a80d8767f570dc0  cms/pipeline/fetch.mjs
+          16ee76540b009b2e18be3038f43d886cc2c9a5a3e880377eb08eca4eb5f01c0c  cms/pipeline/fetch.mjs
           5d10538a6b53da38a8fcdca6c4bf110ab4a43f474e45ebdfc6ddb6794e47abf8  cms/tests/rehearsal.mjs
           REVIEWED
 
@@ -137,16 +144,20 @@ jobs:
     needs: fetch
     if: needs.fetch.outputs.changed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45 # a run brings at most 15 documents, and publish.ts gives each one up to a minute
     permissions:
       contents: read
     outputs:
       changed: ${{ steps.apply.outputs.changed }}
       refused: ${{ steps.apply.outputs.refused }}
     steps:
+      # With its history, but without the older versions of the files: publish.ts asks when a page
+      # was last changed in the repository, so that a newer change there is not undone.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -171,9 +182,11 @@ jobs:
           if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
           if [ "$code" -eq 2 ]; then echo "refused=true" >> "$GITHUB_OUTPUT"; else echo "refused=false" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Check the whole site's content once more
+      # Only the files written just now: whatever is wrong with another one, holding up this run
+      # would not put it right.
+      - name: Check the files once more, and the code that checks and draws them
         if: steps.apply.outputs.changed == 'true'
-        run: npx tsx cms/tests/content.test.mjs
+        run: npx tsx cms/tests/content.test.mjs --changed
 
       - name: Package the changes for the commit job
         id: package
@@ -204,6 +217,7 @@ jobs:
       REHEARSE: ${{ inputs.rehearse == true }}
       CHANGED: ${{ needs.apply.outputs.changed }}
       REFUSED: ${{ needs.apply.outputs.refused }}
+      MORE: ${{ needs.fetch.outputs.more }}
     steps:
       # Nothing from npm runs in this job, and no script from the repository:
       # only these two actions, git, gh, and the runner's own python3 for the
@@ -244,7 +258,7 @@ jobs:
           fi
           # ...and part of what the fetch job read from the database in this run. The job in between
           # installs packages, and one of those could otherwise hand on a change to any page or setting,
-          # or mark approvals that are still to come as applied already. (-I: python loads nothing from
+          # or mark versions that are still to come as dealt with already. (-I: python loads nothing from
           # this folder.)
           python3 -I - <<'CHECK'
           import json, os, subprocess, sys
@@ -269,7 +283,7 @@ jobs:
                   found = json.loads(git('cat-file', 'blob', spec).decode('utf-8'))
               except ValueError:
                   stop('the record of what has been applied cannot be read')
-              if type(found) is not dict or type(found.get('docs')) is not dict:
+              if type(found) is not dict or type(found.get('docs')) is not dict or type(found.get('refused', {})) is not dict:
                   stop('the record of what has been applied is not in its usual form')
               return found
 
@@ -293,22 +307,25 @@ jobs:
           # 2. the record must say exactly which database and which publish count this run read...
           before = record(('ls-tree', '--name-only', 'HEAD'), 'HEAD:' + RECORD) or {'seq': 0, 'docs': {}}
           after = record(('ls-files',), ':' + RECORD)
-          if after is None or set(after) - {'project', 'seq', 'docs'}:
+          if after is None or set(after) - {'project', 'seq', 'docs', 'refused'}:
               stop('the record of what has been applied is missing, or holds something it should not')
           if after.get('project') != project or type(after.get('seq')) is not int or after['seq'] != seq:
               stop('the record of what has been applied does not match the database and the publish count this run read')
-          # ...and a document's entry may only appear or change to the version this run read. After a move
-          # to another database the record starts afresh, as in the publish step; otherwise none may go.
+          # ...and a document's entry, among those applied or those refused, may only appear or change to
+          # the version this run read. After a move to another database the record starts afresh, as in
+          # the publish step; otherwise none may go, except a refused one that is now applied.
           moved = bool(before.get('project')) and before.get('project') != project
-          was = {} if moved else before['docs']
-          now = after['docs']
-          agrees = lambda versions, name: type(versions.get(name)) is int and versions[name] == now[name]
-          unread = sorted(name for name in now if type(now[name]) is not int or not (agrees(was, name) or agrees(read, name)))
-          if unread:
-              stop('the record of what has been applied claims documents or versions that this run did not read', unread)
-          lost = sorted(name for name in was if name not in now)
-          if lost:
-              stop('the record of what has been applied has lost documents', lost)
+          for part in ('docs', 'refused'):
+              was = {} if moved else before.get(part, {})
+              now = after.get(part, {})
+              agrees = lambda versions, name: type(versions.get(name)) is int and versions[name] == now[name]
+              unread = sorted(name for name in now if type(now[name]) is not int or not (agrees(was, name) or agrees(read, name)))
+              if unread:
+                  stop('the record of what has been applied claims documents or versions that this run did not read', unread)
+              applied = lambda name: name in read and after['docs'].get(name) == read[name]
+              lost = sorted(name for name in was if name not in now and not (part == 'refused' and applied(name)))
+              if lost:
+                  stop('the record of what has been applied has lost documents', lost)
           print('Every change is part of what this run read from the database.')
           CHECK
           git diff --cached --no-renames --stat
@@ -321,12 +338,15 @@ jobs:
           if git diff --cached --quiet; then echo "Nothing to commit."; exit 0; fi
           git config user.name "Site editor"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Publish edits approved in the site editor"
+          # (the publish step knows its own commits by this message)
+          git commit -q -m "Publish edits from the site editor"
           if ! git push origin HEAD:main; then
             echo "::error::The site changed while this ran; the next run will try again."
             exit 1
           fi
           if [ "$CHANGED" = "true" ]; then gh workflow run pages.yml --ref main; fi
+          # only once this run's part is on main: so the next run begins where this one ended, and none starts for nothing
+          if [ "$MORE" = "true" ]; then gh workflow run cms-publish.yml --ref main; fi
 
       - name: Rehearsal finished
         if: env.REHEARSE == 'true'
@@ -336,5 +356,5 @@ jobs:
       - name: Flag edits that were refused
         if: env.REFUSED == 'true'
         run: |
-          echo "::error::Some approved edits were refused and left off the website. The apply job's log says which, and why."
+          echo "::error::Some published edits were refused and left off the website. The apply job's log says which, and why. Each has to be published again."
           exit 1

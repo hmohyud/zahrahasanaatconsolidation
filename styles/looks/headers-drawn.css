@@ -1,0 +1,60 @@
+/* ========================================================================
+   LOOKS: PAGE HEADERS, DRAWN — eight more for behind a page's title
+   (lib/looks.mjs: HEADERS), from the buildings of Fatimid Cairo and from
+   its potters' workshops, and the same in the tile beside a link to the page. They work like those in
+   headers.css. All come in from the right. The body of each stands where the
+   words end (--words) and is as large as the room beside them lets it be; on
+   a small tablet the window's edge takes a little of it.
+   Drawn by scripts/ornaments/buildings.mjs (the bowl by lustre/dish.mjs),
+   each as a large picture and as a small one: plainer, with heavier lines.
+   ======================================================================== */
+/* --wide is how wide the body of the large one is, measured by the height of the picture */
+.page-hero--door, .tile--door { --large: url('../art/header-door.svg'); --small: url('../art/header-door-small.svg'); --wide: 0.63; }
+.page-hero--dome, .tile--dome { --large: url('../art/header-dome.svg'); --small: url('../art/header-dome-small.svg'); --wide: 0.74; }
+.page-hero--niche, .tile--niche { --large: url('../art/header-niche.svg'); --small: url('../art/header-niche-small.svg'); --wide: 0.9; }
+.page-hero--courtyard, .tile--courtyard { --large: url('../art/header-courtyard.svg'); --small: url('../art/header-courtyard-small.svg'); --wide: 0.78; }
+.page-hero--arches, .tile--arches { --large: url('../art/header-arches.svg'); --small: url('../art/header-arches-small.svg'); --wide: 0.76; }
+.page-hero--knocker, .tile--knocker { --large: url('../art/header-knocker.svg'); --small: url('../art/header-knocker-small.svg'); --wide: 0.72; }
+.page-hero--tree, .tile--tree { --large: url('../art/header-tree.svg'); --small: url('../art/header-tree-small.svg'); --wide: 0.66; }
+.page-hero--dish, .tile--dish { --large: var(--art-header-dish); --small: var(--art-header-dish-small); } /* these hold greens of the scheme */
+
+:is(.page-hero--door, .page-hero--dome, .page-hero--niche, .page-hero--courtyard, .page-hero--arches, .page-hero--knocker, .page-hero--tree)::before {
+  --high: clamp(4rem + 14vw, (50vw - var(--words)) / var(--wide), 6rem + 22.5vw);
+  --clear: radial-gradient(calc(1.3 * var(--words)) 64% at 50% 52%, transparent 78%, #000);
+  background: var(--large) right min(0px, 50vw - var(--words) - var(--wide) * var(--high)) bottom / auto min(100%, var(--high)) no-repeat;
+}
+.page-hero--knocker::before { background-position-y: top; } /* it hangs */
+/* The bowl's rim begins where the words end, and its middle lies at the window's edge or behind it. The wider the room, the larger the bowl */
+.page-hero--dish::before { background: var(--large) left calc(50vw + var(--words) - 1rem) center / auto max(100%, (50vw - var(--words) + 1rem) / 1.142) no-repeat; }
+
+/* ---------- on phones: the small picture below the words ---------- */
+@media (max-width: 700px) {
+  :is(.page-hero--door, .page-hero--dome, .page-hero--niche, .page-hero--courtyard, .page-hero--arches, .page-hero--knocker, .page-hero--tree, .page-hero--dish) { padding-block: 3rem 8.25rem; }
+  :is(.page-hero--door, .page-hero--dome, .page-hero--niche, .page-hero--courtyard, .page-hero--arches, .page-hero--knocker, .page-hero--tree, .page-hero--dish)::before {
+    --clear: none;
+    background: var(--small) right bottom / auto 8rem no-repeat;
+  }
+  .page-hero--knocker::before { background-size: auto 8.5rem; }
+}
+
+/* ---------- in the tile beside a link to the page ----------
+   The small picture in a row of links. A tile as large as a photo shows the large one: its upper part where the
+   page's name stands on the lower one, else all of it. */
+.tile--door { --in-a-row: right 20% top / auto 150%; }
+.tile--dome { --in-a-row: right 14% top / auto 130%; }
+.tile--niche { --in-a-row: right 27% top / auto 130%; --from-right: 25%; }
+.tile--courtyard { --in-a-row: right 22% top / auto 110%; }
+.tile--arches { --in-a-row: right top / auto 110%; }
+.tile--knocker { --in-a-row: right 4% top / auto 116%; }
+.tile--tree { --in-a-row: right 12% top / auto 125%; }
+.tile--dish { --in-a-row: 62% top / auto 112%; }
+:is(.tile--door, .tile--dome, .tile--niche, .tile--courtyard, .tile--arches, .tile--knocker, .tile--tree, .tile--dish)::before { background: var(--picture, var(--small) var(--in-a-row)) no-repeat; }
+@media (min-width: 45em) {
+  .related--tiles .tile { --picture: var(--large) right min(0px, var(--from-right, 8%)) top / auto 122%; }
+  /* the lamp in its niche and the fountain in its court hang low: these two are small enough to show them above the words */
+  .related--tiles .tile--niche { --picture: var(--large) right min(0px, 50%) top 0.2rem / auto 76%; }
+  .related--tiles .tile--courtyard { --picture: var(--large) right min(0px, 30%) top 0.2rem / auto 80%; }
+  .related--tall .tile { --picture: var(--large) right min(0px, var(--from-right, 8%)) bottom / auto 90%; }
+  .related--tall .tile--knocker::before { background-position-y: top; }
+  .related--tall .tile--dish::before { background-size: auto 104%; } /* no edge of the bowl is cut in the open */
+}

@@ -1,53 +1,80 @@
 /**
- * Generates public/search-index.json — the data behind the site's search box.
- * Runs automatically before `next build` (npm "prebuild" hook), so the index
- * can never drift from the content.
+ * Writes public/search-index.json, which the site's search (public/search.js) looks through: the words of every
+ * page and story, section by section, and the other sites that the menu leads to. Pages come before stories.
+ * It runs before every build (npm "prebuild"), so the search always knows what the pages say.
  */
 import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
+import { parseMDX } from '@tinacms/mdx';
+import { bodyField } from '../lib/blocks.mjs';
 
-const ROOT = process.cwd();
-const OUT = path.join(ROOT, 'public', 'search-index.json');
+const read = (...file) => fs.readFileSync(path.join(process.cwd(), 'content', ...file), 'utf8');
+const site = JSON.parse(read('settings', 'site.json'));
+const home = JSON.parse(read('settings', 'home.json'));
 
-/** MDX/markdown -> plain readable text. */
-function plain(md) {
-  return md
-    .replace(/<\/?[A-Z][\w]*[^>]*>/g, ' ') // component tags
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ') // images
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // links -> label
-    .replace(/^\s*\|.*\|\s*$/gm, ' ') // tables
-    .replace(/[#>*_`~-]+/g, ' ') // markdown punctuation
-    .replace(/\\([<>{}])/g, '$1') // unescape
-    .replace(/\s+/g, ' ')
-    .trim();
+const INLINE = ['text', 'a', 'break', 'img'];
+/** What a block shows besides the text in it. The description of a photo is not here: only screen readers have it */
+const SHOWN = ['heading', 'email', 'phone', 'hours', 'address', 'note', 'caption'];
+
+const tidy = (text) => String(text).replace(/\s+/g, ' ').trim();
+const textOf = (node) => (node.type === 'break' ? ' ' : node.text ?? (node.children || []).map(textOf).join(''));
+
+/** The words of a page as its readers see them: headings, paragraphs, points of a list, details of a block */
+function* piecesOf(node) {
+  if (node.name === 'Section') return; // only settings
+  if (node.name === 'ButtonRow') return; // the names of other pages
+  const children = node.props?.children?.children || node.children || [];
+  if (children.some((child) => INLINE.includes(child.type))) {
+    const text = tidy(textOf({ children }));
+    // a whole sentence set as a heading is a quotation; a verse in Arabic would be cut short in a result
+    if (!/^[\u0600-\u06ff]/.test(text)) yield { heading: /^h[1-6]$/.test(node.type) && text.length <= 90, text };
+  } else for (const child of children) yield* piecesOf(child);
+  for (const field of SHOWN) if (node.props?.[field]) yield { text: tidy(node.props[field]) };
 }
 
-const docs = [];
-
-for (const [dir, type] of [
-  [path.join(ROOT, 'content', 'pages'), 'Page'],
-  [path.join(ROOT, 'content', 'stories'), 'Story'],
-]) {
-  if (!fs.existsSync(dir)) continue;
-  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.mdx'))) {
-    const slug = f.replace(/\.mdx$/, '');
-    // De-linked entities (kept live at their URLs but no longer part of the
-    // Zahra Hasanaat presentation) stay out of search.
-    if (/^(mazaar|syedna-)/.test(slug)) continue;
-    const { data, content } = matter(fs.readFileSync(path.join(dir, f), 'utf8'));
-    const text = plain(content);
-    docs.push({
-      t: data.title || slug, // title
-      u: `${slug}.html`, // url
-      k: type, // kind
-      s: data.subtitle || data.date || '', // sub-line
-      x: text.slice(0, 260), // excerpt shown in results
-      b: text.slice(0, 4000).toLowerCase(), // body used for matching
-    });
+/** The sections of a page, each [heading, text]. What stands before the first heading has none */
+function sectionsOf(body) {
+  const sections = [['', '']];
+  for (const { heading, text } of piecesOf(body)) {
+    const last = sections[sections.length - 1];
+    if (heading) sections.push([text, '']);
+    else if (text) last[1] += `${last[1] && (/[.!?:;,]$/.test(last[1]) ? ' ' : ' · ')}${text}`;
   }
+  return sections.filter(([heading, text]) => heading || text);
 }
 
-fs.mkdirSync(path.dirname(OUT), { recursive: true });
-fs.writeFileSync(OUT, JSON.stringify(docs));
-console.log(`search index: ${docs.length} documents -> public/search-index.json`);
+/** A page for the index: its address, the small line over its title, the title, and its sections */
+const doc = (u, over, t, sections) => ({ u, e: over.flat().filter(Boolean).join(' · '), t: tidy(t), b: sections });
+
+function docsIn(folder) {
+  const dir = path.join(process.cwd(), 'content', folder);
+  if (!fs.existsSync(dir)) return []; // every page in it was taken off the website
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.mdx'));
+  return files.map((file) => {
+    const slug = file.replace(/[.]mdx$/, '');
+    const { data, content } = matter(read(folder, file));
+    const lead = data.subtitle ? [['', tidy(data.subtitle)]] : [];
+    const over = [data.eyebrow, (data.tags || []).join(', '), data.date];
+    return doc(`${slug}.html`, over, data.title || slug, [...lead, ...sectionsOf(parseMDX(content, bodyField, (url) => url))]);
+  });
+}
+
+/** The other sites in the menu, under the names of the items they are found in */
+const otherSites = (items, over) =>
+  (items || []).flatMap(({ label, href, children }) => [
+    ...(label && /^https?:/.test(href) ? [doc(href, over, label, [])] : []),
+    ...otherSites(children, [...over, label]),
+  ]);
+
+const { title = 'Stories', eyebrow, subtitle } = site.storiesPage || {};
+const docs = [
+  // the pages about the mazaar and the Syednas are kept at their addresses, but nothing leads to them
+  ...docsIn('pages').filter(({ u }) => !/^(mazaar|syedna-)/.test(u)),
+  doc('stories.html', [eyebrow], title, subtitle ? [['', tidy(subtitle)]] : []),
+  ...otherSites(site.nav, []),
+  ...docsIn('stories'),
+].filter(({ u }, i, all) => all.findIndex((other) => other.u === u) === i); // the menu may lead to one site twice
+
+fs.writeFileSync(path.join(process.cwd(), 'public', 'search-index.json'), JSON.stringify(docs));
+console.log(`search index: ${docs.length} pages, stories and other sites -> public/search-index.json`);

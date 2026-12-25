@@ -1,0 +1,259 @@
+/* ========================================================================
+   LOOKS: SINGLE PIECES FOR HUMRAHE KHAIR AND TAQREEB (lib/looks.mjs: ART)
+   Each is drawn for one place, by scripts/ornaments/gather.mjs, and stands in
+   the room its section leaves (styles/page.css, styles/looks/grounds.css).
+
+     .art--table   an inlaid round table in perspective, for words on the left
+     .art--road    a caravan road with its halts, for words on the left, below each other
+     .art--circles circles that spread from several places and cross, for words on the left
+     .art--boats   boats whose sails are sewn of many cloths, for words on the right
+     .art--rays    rays of light that meet beside the words, for words on the left, on green
+     .art--trunk   the growth rings of a great tree, for words on the right
+     .art--streams many streams that become one river, beside a long text on the right
+     .art--columns unlike columns under one beam: along the foot, or beside a photo under its words
+   ======================================================================== */
+
+/* --w is the drawing's width; the table's middle lies at 2/3 of it, and at 16/21 of its height.
+   A phone sees its far edge, along the foot of the section */
+.art--table { --w: 68rem; --room-below: 15rem; }
+.art--table::before {
+  right: calc(5rem - var(--w) / 3);
+  bottom: calc(-3rem - var(--w) * 0.1333);
+  width: var(--w);
+  aspect-ratio: 25 / 14;
+  background: url('../art/gather-table.svg') 0 0 / 100% 100% no-repeat;
+  opacity: 0.85;
+  mask-image: linear-gradient(to top, #000 60%, transparent 88%);
+}
+@media (min-width: 960px) {
+  .art--table { --w: clamp(66rem, 104vw, 103rem); --room-below: 0rem; }
+  .art--table::before {
+    right: calc(max(2rem, 33vw - 24rem) - var(--w) / 3);
+    bottom: calc(3.2rem - var(--w) * 0.1333);
+    mask-image: linear-gradient(to right, transparent 25%, #000 46%);
+  }
+  .art--table .part-words > .prose { font: 500 clamp(1.45rem, 1.1rem + 0.8vw, 1.75rem) / 1.5 var(--font-display); }
+}
+
+/* With a tablet held upright the words already stand beside these five, as on a wide screen (styles/page.css). Below that the
+   drawings grow with the window */
+@media (min-width: 720px) and (max-width: 959px) {
+  .part:is(.part--left, .part--right):is(.art--road, .art--circles, .art--boats, .art--rays, .art--trunk) { display: grid; grid-template: minmax(20rem, auto) / minmax(0, 7fr) minmax(0, 5fr); column-gap: 3rem; }
+  .part.part--right:is(.art--boats, .art--trunk) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  :is(.art--road, .art--circles, .art--boats, .art--rays, .art--trunk) > .part-words { grid-area: 1 / 1; align-self: center; }
+  :is(.art--boats, .art--trunk).part--right > .part-words { grid-column: 2; }
+  :is(.art--road, .art--circles, .art--boats, .art--rays, .art--trunk) > .part-words ~ * { grid-column: 1 / -1; }
+  :is(.art--road, .art--circles, .art--rays).part--left::before { grid-area: 1 / 2 / 2 / auto; }
+  :is(.art--boats, .art--trunk).part--right::before { grid-area: 1 / auto / 2 / 2; }
+}
+
+/* the road comes over the upper edge, and the inn where it ends stands beside the last words. A phone sees the town, over the words */
+.art--road { --room-above: 13rem; }
+.art--road::before {
+  inset: 0 0 auto;
+  height: 17rem;
+  background: url('../art/gather-road.svg') 100% -36.6rem / 34rem auto no-repeat;
+  opacity: 0.86;
+  mask-image: linear-gradient(to top, transparent 12%, #000 52%);
+}
+@media (min-width: 720px) {
+  .art--road { --room-above: 0rem; }
+  .art--road::before {
+    inset: 0 0 0 -15rem;
+    height: auto;
+    background-position: 100% 100%;
+    background-size: clamp(43rem, 60vw, 54rem) auto;
+    mask-image: linear-gradient(to right, transparent, #000 24rem);
+  }
+}
+@media (min-width: 720px) and (max-width: 959px) { .art--road::before { background-position: right -4.5rem bottom; } }   /* its last halt would touch the words */
+/* beside longer words the upper edge can meet a halt: there the road comes out of the dark */
+@media (min-width: 720px) and (max-width: 79.99em) {
+  .art--road::before {
+    mask-image: linear-gradient(transparent, #000 7rem), linear-gradient(to right, transparent, #000 24rem);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+}
+
+/* the columns stand on the foot of the section */
+.art--columns { --room-below: 14.5rem; }
+.art--columns::before {
+  inset: auto 0 0;
+  height: 15rem;
+  background: url('../art/gather-columns.svg') 19% 100% / auto 100% no-repeat;
+}
+@media (min-width: 640px) {
+  .art--columns { --room-below: 17rem; }
+  .art--columns::before { height: 17.5rem; }
+}
+/* wider than the drawing: its beam runs out at the right edge */
+@media (min-width: 1056px) { .art--columns::before { background-position: 100% 100%; } }
+@media (min-width: 1200px) {
+  .art--columns { --room-below: 19.5rem; }
+  .art--columns::before { height: 21rem; }
+  /* with a photo on the left they stand beside it, and the beam carries the words */
+  .art--columns:has(> .media-row--inset:not(.media-row--right)) { --room-below: 0rem; }
+  .art--columns:has(> .media-row--inset:not(.media-row--right))::before {
+    --edge: max(var(--gutter), (100% - var(--page-width)) / 2);
+    --between: clamp(3rem, 5.5vw, 5rem);
+    left: calc(var(--edge) + (100% - 2 * var(--edge) - var(--between)) * 5 / 12 + var(--between));
+    background-position: 0 100%;
+  }
+  .art--columns > .media-row--inset:not(.media-row--right) { grid-template-rows: 0 auto auto 1fr; }
+  .art--columns > .media-row--inset:not(.media-row--right) .media-row-media { align-self: start; }
+  .art--columns > .media-row--inset:not(.media-row--right) .media-row-body { padding-bottom: calc(23rem - var(--band)); }
+}
+
+/* the circles spread from the right edge towards the words; on a phone they stand below them */
+.art--circles { --room-below: 21rem; }
+.art--circles::before {
+  inset: auto 0 0;
+  height: 24rem;
+  background: url('../art/gather-circles.svg') 100% 55% / 25rem auto no-repeat;
+  mask-image: linear-gradient(to top, #000 80%, transparent);
+}
+@media (min-width: 480px) { .art--circles::before { background-size: 100% auto; } }
+@media (min-width: 720px) {
+  .art--circles { --room-below: 0rem; }
+  .art--circles::before { inset: 0 0 0 -3rem; height: auto; background-position: 100% 48%; background-size: clamp(42rem, 50vw, 60rem) auto; mask-image: linear-gradient(to right, transparent, #000 9rem); }
+}
+
+/* the great boat comes in from the left edge, which min() keeps it at in a very wide window; on a phone they sail along the foot */
+.art--boats { --room-below: 17.5rem; }
+.art--boats::before {
+  inset: auto 0 0;
+  height: 19rem;
+  background: url('../art/gather-boats.svg') 45% 100% / auto 100% no-repeat;
+}
+@media (min-width: 480px) { .art--boats::before { background-position-x: 0; } }
+@media (min-width: 720px) {
+  .art--boats { --room-below: 0rem; }
+  .art--boats::before { inset: 0 -2.5rem 0 0; height: auto; background-position: min(0px, 100%) 100%; background-size: auto 80%; }
+}
+@media (min-width: 1200px) { .art--boats::before { background-size: auto min(100%, 52rem); } }
+
+/* the rays come in from the upper right and meet beside the words; on a phone, below them */
+.art--rays { --room-below: 17rem; }
+.art--rays::before {
+  inset: auto 0 0;
+  height: 19.5rem;
+  background: url('../art/gather-rays.svg') 0 100% / 38rem auto no-repeat;
+  opacity: 0.86;
+  mask-image: linear-gradient(to top, #000 84%, transparent);
+}
+@media (min-width: 480px) { .art--rays::before { background-size: 112vw auto; } }
+@media (min-width: 720px) {
+  .art--rays { --room-below: 0rem; }
+  .art--rays::before { inset: 0 0 0 -3rem; height: auto; background-size: clamp(72rem, 81vw, 100rem) auto; mask-image: none; }
+}
+
+/* the trunk is cut by the left edge; its thread ends beside the words. On a phone a quarter of it stands above them */
+.art--trunk { --room-above: 15.5rem; }
+.art--trunk::before {
+  inset: 0 0 auto;
+  height: 18rem;
+  background: url('../art/gather-trunk.svg') -1rem -20rem / 25rem auto no-repeat;
+}
+@media (min-width: 720px) {
+  .art--trunk { --room-above: 0rem; }
+  .art--trunk::before { inset: 0 -2.5rem 0 0; height: auto; background-position: 100% 50%; background-size: 40rem auto; }
+}
+@media (min-width: 1500px) { .art--trunk::before { background-position: 0 50%; background-size: contain; } }
+
+/* the river leaves at the foot of the section; however long the text is, its streams come in further up */
+.art--streams { --room-below: 17rem; }
+.art--streams::before {
+  inset: auto 0 0;
+  height: 20rem;
+  background: url('../art/gather-streams.svg') 62% 100% / 27rem auto no-repeat;
+  mask-image: linear-gradient(to top, #000 70%, transparent);
+}
+@media (min-width: 480px) {
+  .art--streams { --room-below: 24rem; }
+  .art--streams::before { height: 28rem; background-position: 50% 100%; background-size: 100% auto; }
+}
+@media (min-width: 960px) {
+  .art--streams { --room-below: 0rem; }
+  .art--streams::before { inset: 0 -1rem 0 0; height: auto; background-position: 100% 100%; background-size: max(38rem, 100%) auto; mask-image: none; }
+}
+
+/* ---------- a card that stands beside the words, like a printed sheet as high as they are ---------- */
+@media (min-width: 960px) {
+  .part--with-card > .part-words { align-self: start; }
+  .part--with-card > .part-words + .highlight-card { display: grid; grid-area: 1 / 2 / span 2; }
+  .part--with-card > .part-words + .highlight-card:not(.fact-box) { margin: 0; padding: clamp(2rem, 3vw, 3rem); }
+  .part--with-card.part--right > .part-words + .highlight-card { grid-column: 1; }
+  /* a last line after the card stands under the words */
+  .part--with-card > .highlight-card + .prose--centre { grid-area: 2 / 1; margin: 2.25rem 0 0; font-size: 1em; text-align: left; text-wrap: pretty; }
+  .part--with-card.part--right > .highlight-card + .prose--centre { grid-column: 2; }
+  .part--with-card .highlight-card:not(.fact-box) :is(.highlight-body, .highlight-grid, ol, ul) { display: flex; flex-direction: column; }
+  .part--with-card .highlight-card:not(.fact-box) :is(.highlight-grid, ol, ul, li:not(:last-child)) { flex: 1; }
+  .part--with-card .highlight-card:not(.fact-box) :is(h2, h3, h4) { margin-bottom: 1.25rem; font-size: 1.9rem; }
+  .part--with-card .highlight-card:not(.fact-box) li { font: 500 clamp(1.35rem, 0.9rem + 0.9vw, 1.6rem) / 1.3 var(--font-display); }
+  .part--with-card .highlight-card--steps li:not(:last-child) { min-height: auto; padding-bottom: 3.5rem; }   /* room for the thread, however many lines there are */
+}
+
+/* ---------- a photo row whose heading stands over its words ---------- */
+@media (min-width: 960px) {
+  .part.part--with-photo { --words: 1; --photo: 2; grid-template: 1fr auto auto 1fr / minmax(0, 5fr) minmax(0, 7fr); }
+  .part.part--with-photo.part--right { --words: 2; --photo: 1; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .part--with-photo > .part-words { grid-area: 2 / var(--words); }
+  .part--with-photo > .part-words + .media-row { display: contents; }
+  .part--with-photo > .part-words + .media-row > .media-row-body { grid-area: 3 / var(--words); margin-top: 1.4rem; }
+  .part--with-photo > .part-words + .media-row > .media-row-media { display: grid; grid-area: 1 / var(--photo) / -1; align-items: center; }
+}
+/* the photo, if it has no frame, fills the other side of the section as far as the window's edge. Not beside large
+   letters: the section would be so high that the photo loses the people at its sides */
+@media (min-width: 80em) {
+  .part--with-photo > .frame--none:last-child > .media-row-media:not(:has(figcaption)) { align-items: stretch; margin-block: calc(-1 * var(--band)); }
+  .part--with-photo > .frame--none:last-child > .media-row-media:not(:has(figcaption)) :is(.photo, img) { height: 100%; }
+}
+
+/* ---------- a card without a box. Its points stand beside the title, in the same two columns as a timeline ---------- */
+@media (min-width: 960px) {
+  .highlight-card.highlight-card--open { overflow: visible; padding: 0; border: 0; background: none; }
+  .highlight-card--open.highlight-card--points { --between: clamp(3rem, 5.5vw, 5rem); container: none; }
+  .highlight-card--open .highlight-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: var(--between); }
+  .highlight-card--open .highlight-grid > .highlight-head :is(h2, h3, h4) { margin: 0; font-size: 2.15rem; }
+  .highlight-card--open :is(ul, ol) { grid-column: 2; }
+  .highlight-card--open li { padding: 0; font: 500 1.5rem / 1.36 var(--font-display); }
+  .highlight-card--open li + li { margin-top: 1.1rem; }
+  .highlight-card--open ul > li::before { left: calc(var(--between) / -2 - 3px); }
+  .highlight-card--open ol > li::before { left: calc(var(--between) / -2 - 0.25em); font-size: 1.2em; line-height: 1.13; }
+  .highlight-card--open.highlight-card--points .highlight-rest { margin-left: calc((100% - var(--between)) * 5 / 12 + var(--between)); }
+  /* several of them: below each other, with a line between */
+  .cards:has(> .highlight-card--open) { display: block; }
+  .page-content .cards > .highlight-card--open + .highlight-card--open { margin-top: 2.25rem; padding-top: 2.25rem; border-top: 1px solid var(--hair); }
+  .cards > .highlight-card--open::after { content: none; }
+}
+
+/* ---------- a list in large words ---------- */
+@media (min-width: 960px) {
+  .page-content .list--large { margin-right: 0; font: 500 1.6rem / 1.36 var(--font-display); }
+  .page-content .list--large > li { margin-bottom: 1.15rem; padding-left: 0.5rem; text-wrap: pretty; }
+  .part > .list--large:not(.by-1) { columns: 2; column-gap: clamp(3.5rem, 7vw, 6.5rem); }
+  .part > .list--large > li { break-inside: avoid; }
+}
+
+/* ---------- a timeline: the dates on one side of a line, what happened on the other ---------- */
+.timeline { --date: 1.5rem; list-style: none; }
+.page-content .timeline { margin-inline: 0; padding: 0; }
+.timeline li { position: relative; margin: 0; padding: 1.4rem 0 1.5rem; }
+.timeline li::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, var(--hair), transparent); }
+.timeline li::after { content: ''; position: absolute; top: -4px; left: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--gold-ink); }
+.timeline li > div > :last-child { margin-bottom: 0; }
+.page-content .timeline-date { margin: 0 0 0.6rem; font: 500 var(--date) / 1.2 var(--font-display); color: var(--color-secondary); }
+.timeline-date strong { font-weight: inherit; }
+@media (min-width: 960px) {
+  .timeline { --date: clamp(1.6rem, 1rem + 1vw, 2rem); --between: clamp(3rem, 5.5vw, 5rem); --line: calc((100% - var(--between)) * 5 / 12 + var(--between) / 2); }
+  .timeline li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: var(--between); padding: 0 0 2.4rem; }
+  .timeline li > div { padding-top: 0.35rem; }
+  /* a thread from the date to its bead on the line */
+  .page-content .timeline-date { display: flex; gap: 1.25rem; margin: 0 calc(var(--between) / -2) 0 0; }
+  .timeline-date::after { content: ''; flex: 1; height: 1px; margin-top: 0.6em; background: linear-gradient(90deg, transparent, var(--hair)); }
+  .timeline li::after { top: calc(var(--date) * 0.6 - 4px); left: calc(var(--line) - 4px); }
+  /* the line runs from bead to bead, and fades out under the last one */
+  .timeline li::before { inset: calc(var(--date) * 0.6) auto calc(var(--date) * -0.6) var(--line); width: 1px; height: auto; background: var(--hair); }
+  .timeline li:last-child::before { bottom: 0; background: linear-gradient(var(--hair), transparent); }
+}

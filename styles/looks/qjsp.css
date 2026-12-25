@@ -1,0 +1,40 @@
+/* ========================================================================
+   LOOKS: THE SINGLE PIECES OF THE SCHOLARSHIP PROGRAM (lib/looks.mjs: ART)
+   Drawn by scripts/ornaments/qjsp.mjs; masks over the section's gold
+
+     .art--papyrus   grows out of its sheet at the edge of the window; its lowest
+                     strips run on as lines under the words
+     .art--olive     olive and roses held by one cord, opening towards the words
+     .art--binding   a gilded corner, its rings running out towards the words
+
+   On a wide screen each stands beside the words, the papyrus on their right, the
+   others on their left, or turned over for the other side; else under them.
+   ======================================================================== */
+.art:is(.art--papyrus, .art--olive, .art--binding)::before {
+  inset: 0;
+  background: var(--gold-line);
+  -webkit-mask: var(--piece) var(--place) no-repeat;
+  mask: var(--piece) var(--place) no-repeat;
+}
+.art--papyrus { --room-below: max(10.5rem, 27vw); --piece: url('../art/papyrus-low.svg'); --place: right bottom / max(24.375rem, 62vw) auto; }
+.art--olive { --room-below: max(12rem, 30vw); --piece: url('../art/olive-low.svg'); --place: left bottom / max(24.375rem, 58vw) auto; }
+.art--binding { --room-below: min(58vw, 18rem); --piece: url('../art/binding-low.svg'); --place: right bottom / min(78vw, 24rem) auto; }
+/* pieces for few words: where nothing but words stands beside them, a tablet is wide enough for both. The palmette tree
+   is one of them, too (illumination.css) */
+@media (min-width: 680px) and (max-width: 959px) {
+  .art:is(.art--olive, .art--binding, .art--margin-tree):has(> .part-words:only-child) { --room-below: 0rem; display: grid; align-content: center; min-height: 34vw; padding-left: 45vw; }
+  .art--olive:has(> .part-words:only-child) { --piece: url('../art/olive.svg'); --place: left bottom / 44vw auto; }
+  .art--binding:has(> .part-words:only-child) { --piece: url('../art/binding.svg'); --place: left top / 62vw auto; }
+  .art--margin-tree:has(> .part-words:only-child)::before { inset: 0.75rem auto 0.75rem 0; width: 42vw; height: auto; background: var(--piece) left center / contain no-repeat; }
+}
+@media (min-width: 960px) {
+  .art--papyrus { --piece: url('../art/papyrus.svg'); --place: right bottom / auto 27vw; }
+  .art--olive { --piece: url('../art/olive.svg'); --place: left bottom / auto 27vw; }
+  :is(.part--left, .part--right).art--papyrus { --room-below: 0rem; --place: right bottom / contain; }
+  :is(.part--left, .part--right).art--olive { --room-below: 0rem; --place: left bottom / contain; }
+  :is(.part--left, .part--right).art--binding { --room-above: 0rem; }
+  .art--binding { --room-above: 27vw; --room-below: 0rem; --piece: url('../art/binding.svg'); --place: left top / min(62vw, 64rem) auto; }
+  .part--left:is(.art--papyrus, .art--binding)::before { left: -10rem; }
+  .part--right:is(.art--papyrus, .art--binding)::before { right: -10rem; }
+  .part--right.art--papyrus::before, .part--left:is(.art--olive, .art--binding)::before { scale: -1 1; }
+}

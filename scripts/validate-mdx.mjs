@@ -1,42 +1,10 @@
 // Parses every converted file with @tinacms/mdx and reports any
-// invalid_markdown nodes (Tina's parse-failure marker).
+// invalid_markdown nodes (its mark for text it could not read).
 import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
 import { parseMDX } from '@tinacms/mdx';
-
-const leafTemplates = [
-    { name: 'Gallery', fields: [ { type: 'rich-text', name: 'children' }, { type: 'string', name: 'caption' } ] },
-    { name: 'Embed', fields: [
-      { type: 'string', name: 'url' }, { type: 'string', name: 'title' },
-      { type: 'number', name: 'aspect' } ] },
-    { name: 'VideoFile', fields: [
-      { type: 'string', name: 'src' }, { type: 'image', name: 'poster' } ] },
-    { name: 'ButtonRow', fields: [ { type: 'rich-text', name: 'children' } ] },
-    { name: 'Carousel', fields: [ { type: 'string', name: 'variant' }, { type: 'rich-text', name: 'children' } ] },
-    { name: 'PortalEmbed', fields: [
-      { type: 'string', name: 'url' }, { type: 'string', name: 'title' },
-      { type: 'number', name: 'minHeight' } ] },
-    { name: 'ContactCard', fields: [
-      { type: 'string', name: 'heading' }, { type: 'string', name: 'email' },
-      { type: 'string', name: 'phone' }, { type: 'string', name: 'hours' },
-      { type: 'string', name: 'address' }, { type: 'string', name: 'note' } ] },
-  ];
-
-const bodyField = {
-  type: 'rich-text', name: 'body', isBody: true,
-  templates: [
-    { name: 'MediaText', fields: [
-      { type: 'image', name: 'image' }, { type: 'string', name: 'alt' },
-      { type: 'string', name: 'layout' }, { type: 'boolean', name: 'mediaRight' },
-      { type: 'string', name: 'ratio' }, { type: 'string', name: 'focus' },
-      { type: 'string', name: 'caption' }, { type: 'boolean', name: 'illustration' },
-      { type: 'rich-text', name: 'children', templates: leafTemplates } ] },
-    { name: 'CoverCard', fields: [
-      { type: 'rich-text', name: 'children', templates: leafTemplates } ] },
-    ...leafTemplates,
-  ],
-};
+import { bodyField } from '../lib/blocks.mjs';
 
 function findInvalid(node, out) {
   if (!node || typeof node !== 'object') return;

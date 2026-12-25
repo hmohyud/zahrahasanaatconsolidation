@@ -5,10 +5,9 @@
  */
 import fs from 'fs';
 import path from 'path';
-import matter from 'gray-matter';
-import { parseMDX } from '@tinacms/mdx';
-import { getHome, getPage, getSite, getStory, listPageSlugs, listStorySlugs } from '../../lib/content';
-import { bodyField } from '../../tina/templates';
+import { listPageSlugs, listStorySlugs } from '../../lib/content';
+import { changedByHand } from '../pipeline/by-hand';
+import { readBack } from '../shared/format';
 
 const root = process.cwd();
 const outRoot = path.join(root, 'public', 'cms-data');
@@ -16,21 +15,25 @@ const out = path.join(outRoot, 'zh');
 fs.rmSync(outRoot, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
-const index: { id: string; kind: string; title: string }[] = [];
-function write(id: string, kind: string, title: string, data: any) {
-  delete data._sys;
+const index: { id: string; kind: string; title: string; changed?: number }[] = [];
+const byHand = changedByHand(root, 'content');
+/** When somebody last changed a document's file in the repository, wherever it stood then: on the website, or taken off it. */
+const changed = (place: string) => Math.max(...['content/', 'content/.removed/'].map((folder) => byHand.get(folder + place) || 0)) || undefined;
+/**
+ * Writes out one document exactly as its file has it, and notes when somebody
+ * last changed that file in the repository. The file is read
+ * directly, not through getPage() and its like in lib/content.ts: what the
+ * website adds there to show a page (the sizes of its photos, say) is no part
+ * of the page, and the checks would refuse to publish a page that has it.
+ */
+function write(id: string, kind: string, name: string, ...file: string[]) {
+  const data = readBack(kind, fs.readFileSync(path.join(root, 'content', ...file), 'utf8'));
   fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify(data));
-  index.push({ id, kind, title });
+  index.push({ id, kind, title: (kind === 'page' || kind === 'story') && data.title ? data.title : name, changed: changed(file.filter((part) => part !== '.removed').join('/')) });
 }
 
-for (const slug of listPageSlugs()) {
-  const d = getPage(slug);
-  write(`page.${slug}`, 'page', d.title || slug, d);
-}
-for (const slug of listStorySlugs()) {
-  const d = getStory(slug);
-  write(`story.${slug}`, 'story', d.title || slug, d);
-}
+for (const slug of listPageSlugs()) write(`page.${slug}`, 'page', slug, 'pages', `${slug}.mdx`);
+for (const slug of listStorySlugs()) write(`story.${slug}`, 'story', slug, 'stories', `${slug}.mdx`);
 
 // Pages and stories that were taken off the website. The publish step keeps
 // each one in content/.removed/ so it can be put back exactly as it was, and
@@ -49,17 +52,13 @@ for (const [folder, kind] of [
     const slug = file.slice(0, -'.mdx'.length);
     const id = `${kind}.${slug}`;
     if (index.some((entry) => entry.id === id)) continue; // it is on the website again: that copy is the one to open
-    // read the way lib/content.ts reads a page that is on the website
-    const { data, content } = matter(fs.readFileSync(path.join(dir, file), 'utf8'));
-    const body = parseMDX(content, bodyField as any, (url: string) => url);
-    const d = JSON.parse(JSON.stringify({ ...data, body }));
-    write(id, kind, d.title || slug, d);
+    write(id, kind, slug, '.removed', folder, file);
     removed++;
   }
 }
 
-write('settings.home', 'home', 'Homepage', getHome());
-write('settings.site', 'site', 'Menus & footer', getSite());
+write('settings.home', 'home', 'Homepage', 'settings', 'home.json');
+write('settings.site', 'site', 'Menus & footer', 'settings', 'site.json');
 fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify(index));
 
 // pictures already on the website, newest first, for the picture chooser

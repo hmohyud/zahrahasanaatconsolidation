@@ -1,20 +1,28 @@
 /**
  * Proves the editor's own screens by drawing the real ones (the whole editor:
- * list, page editor, review bar, sign-in) on a stand-in for the browser and
- * using them the way people do: clicking buttons, typing on the page, and
- * having a second person change things from "another computer".
+ * list, page editor, sign-in, people) on a stand-in for the browser and using
+ * them the way people do: clicking buttons, typing on the page, and having a
+ * second person change things from "another computer".
  *
+ *   - one person publishes, and is asked to sign in again first when their
+ *     sign-in is old, with nothing lost on the way;
+ *   - a draft left in the database from before never takes the place of the
+ *     page: the editor says that it is there, and whether it is what is shown;
  *   - the document list keeps itself fresh, so a change someone else made can
- *     be worked with, and unsaved work is never thrown away to do it;
- *   - a draft or request that cannot be opened never locks a document;
+ *     be worked with, and unpublished work is never thrown away to do it;
+ *   - a page that somebody changed in the repository after it was published
+ *     here opens as it is there, so that publishing it again does not undo that;
+ *   - nothing that cannot be opened or drawn locks a document, whether it is a
+ *     draft, what this computer keeps or what was published;
  *   - work inside the page frame counts as activity, and the editor remembers
  *     the person (no idle sign-out; a sign-in is asked for again after 30 days);
- *   - unsent changes are kept on this computer on every way out, without asking;
+ *   - unpublished changes are kept on this computer on every way out, without asking;
  *   - a page that is on the website can always be taken off it, and is never
  *     opened as an empty page;
  *   - a new page cannot take a web address that is already used;
- *   - a change cannot be approved while one of its pictures cannot be seen;
- *   - what the publish step would refuse is refused here first.
+ *   - a change cannot be published while one of its pictures cannot be shown;
+ *   - what the publish step would refuse is refused here first;
+ *   - the list of people still takes two owners, each with a recent sign-in.
  *
  * Nothing leaves this computer: the store is the editor's own demo store, and
  * the "website" is a handful of made-up pages.   Run: npx tsx cms/tests/editor.test.ts
@@ -65,13 +73,29 @@ function makeWindow(address: string): any {
   const w: any = domino.createWindow('<!doctype html><html><head></head><body><div id="root"></div></body></html>', address);
   w.localStorage = storage();
   w.sessionStorage = storage();
+  // what it lacks, and the pages of the website use
+  w.scrollTo = () => undefined;
+  w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  w.getSelection = () => ({ removeAllRanges() {}, addRange() {} });
+  w.document.createRange = () => ({ selectNodeContents() {}, collapse() {} });
+  Object.getPrototypeOf(w.document.querySelectorAll('p')).forEach = Array.prototype.forEach;
+  Object.defineProperty(w.HTMLFormElement.prototype, 'q', {
+    configurable: true,
+    get() {
+      return this.querySelector('[name="q"]');
+    },
+  });
   return w;
 }
 const win = makeWindow(`${EDITOR}/cms.html`);
 g.window = win;
 g.document = win.document;
+g.ResizeObserver = class {
+  observe() {}
+  disconnect() {}
+};
 Object.defineProperty(g, 'navigator', { value: win.navigator, configurable: true, writable: true });
-for (const name of ['HTMLElement', 'HTMLIFrameElement', 'Node', 'Element', 'Event', 'CustomEvent', 'MouseEvent']) g[name] = win[name];
+for (const name of ['HTMLElement', 'HTMLIFrameElement', 'Node', 'NodeFilter', 'Element', 'Event', 'CustomEvent', 'MouseEvent']) g[name] = win[name];
 
 // each page frame gets a pretend window that just keeps what the editor sends it
 const frameWindows = new WeakMap<any, any>();
@@ -89,10 +113,6 @@ Object.defineProperty(win.HTMLIFrameElement.prototype, 'contentWindow', {
 // "Are you sure?" questions: what was asked, and what the person answers
 let asked: string[] = [];
 let answer = true;
-win.confirm = (question: string) => {
-  asked.push(question);
-  return answer;
-};
 
 // the clock can be moved forward, and repeating timers are run by hand
 let ahead = 0;
@@ -156,14 +176,17 @@ async function main() {
   const { getBackend } = await import('../backend');
   const { createDemoBackend } = await import('../backend/demo');
   const admin: any = await import('../admin/AdminApp');
+  const { newDocProblem } = await import('../admin/Pages');
   const editor: any = await import('../admin/DocEditor');
+  const { whatIsWrong } = await import('../admin/NoEmail');
   const util: any = await import('../admin/util');
   const { validateDoc } = await import('../shared/validate.mjs');
   const AdminApp = admin.default;
   const backend: any = getBackend();
   const elsewhere: any = createDemoBackend(); // the same store, reached from "another computer": this window is never told
   const KEY = 'zh-cms-demo';
-  const OTHER = 'first.owner@example.org'; // the person at the editor here is second.owner@example.org
+  const ME = 'second.owner@example.org'; // the person at the editor here
+  const OTHER = 'first.owner@example.org'; // another owner, at another computer
 
   const readDb = () => JSON.parse(win.localStorage.getItem(KEY) || '{}');
   const editDb = (change: (db: any) => void) => {
@@ -182,7 +205,7 @@ async function main() {
     }
   }
   const ref = (id: string) => ({ id, kind: SITE[id] ? SITE[id].kind : id.startsWith('story.') ? 'story' : 'page', title: SITE[id] ? SITE[id].title : id });
-  /** Puts a document straight into the store, as a modified copy of the editor could. */
+  /** Puts a document straight into the store, as an earlier or a modified copy of the editor could. */
   const plant = (id: string, parts: { draft?: any; pending?: any; published?: any; meta?: any }) =>
     editDb((db) => {
       db.docs = db.docs || {};
@@ -195,7 +218,7 @@ async function main() {
         history: [],
       };
     });
-  /** The record of a request by the other owner, waiting for approval. */
+  /** The record of a change that was still waiting for approval when that ended (the other owner's, unless said otherwise). */
   const waiting = (extra: any = {}) => ({ rev: 1, pendingRev: 1, pendingBy: OTHER, pendingAt: realNow(), pendingAction: 'publish', hasDraft: false, ...extra });
 
   const settle = async (rounds = 8) => {
@@ -207,25 +230,42 @@ async function main() {
   };
   const $ = (sel: string): any => win.document.querySelector(sel);
   const $$ = (sel: string): any[] => Array.from(win.document.querySelectorAll(sel));
-  const text = (el: any) => (el ? String(el.textContent).split(/[ ]+/).join(' ').trim() : '');
-  const pane = () => text($('.cms-main'));
-  const button = (label: string) => $$('button').find((b) => text(b) === label) || null;
-  /** A button known by what it is called rather than what it shows (the arrows and icons in the bars). */
-  const labelled = (label: string) => $$('button').find((b) => b.getAttribute('aria-label') === label) || null;
-  /** Whether a button known by its label is switched off. */
-  const offL = (label: string) => !!labelled(label) && labelled(label).hasAttribute('disabled');
-  const off = (label: string) => !!(button(label) && button(label).hasAttribute('disabled'));
-  async function click(el: any) {
+  // a space that doesn't break reads as any other (lib/words.tsx)
+  const text = (el: any) => (el ? String(el.textContent).split(/[ \u00a0]+/).join(' ').trim() : '');
+  /** What something says, with what is behind each (?) in it */
+  const said = (el: any) => (el ? [text(el), ...Array.from(el.querySelectorAll('.cms-why')).map((why: any) => why.getAttribute('data-tip'))].join(' ') : '');
+  const pane = () => said($('.cms-main'));
+  /** A button, by what is written on it, or by its name where it only has a picture. `where`: only in there */
+  const button = (label: string, where = '') => $$(`${where} button`.trim()).find((b) => text(b) === label || b.getAttribute('aria-label') === label) || null;
+  const isOff = (b: any) => b.hasAttribute('disabled') || b.getAttribute('aria-disabled') === 'true';
+  const off = (label: string, where = '') => !!button(label, where) && isOff(button(label, where));
+  async function tap(el: any) {
     if (!el) throw new Error(`nothing to click (the screen says: ${pane().slice(0, 200)})`);
+    // (a browser sends the form when its button is clicked)
+    const form = el.getAttribute('type') === 'submit' && el.closest('form');
     await act(async () => {
       el.dispatchEvent(new win.Event('click', { bubbles: true, cancelable: true }));
+      if (form) form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
     });
     await settle();
   }
-  async function press(label: string) {
-    const b = button(label);
+  /** Clicks something, and answers whatever the editor asks about it. */
+  async function click(el: any) {
+    await tap(el);
+    await answerAll();
+  }
+  async function answerAll() {
+    for (let box = $('.cms-ask'); box; box = $('.cms-ask')) {
+      ahead += 1000; // it takes a moment to read
+      asked.push(said(box.closest('.cms-dialog').querySelector('.cms-dialog-head')));
+      const buttons = box.querySelectorAll('button');
+      await tap(buttons[answer ? 0 : buttons.length - 1]);
+    }
+  }
+  async function press(label: string, where = '') {
+    const b = button(label, where);
     if (!b) throw new Error(`there is no "${label}" button (the screen says: ${pane().slice(0, 200)})`);
-    if (b.hasAttribute('disabled')) throw new Error(`the "${label}" button is switched off`);
+    if (isOff(b)) throw new Error(`the "${label}" button is switched off`);
     await click(b);
   }
   /** Changes one of the editor's own boxes. (React only notices a value set the way a browser sets it.) */
@@ -242,7 +282,7 @@ async function main() {
   const tickBox = (input: any) => setBox(input, 'checked', true, 'click');
   /** Opens "All pages" (unless it is open already) and finds a page in it. Clicking anything in it closes it again. */
   async function listed(title: string) {
-    if (!$('.cms-drop[aria-label="All pages"]') && labelled('All pages')) await click(labelled('All pages'));
+    if (!$('.cms-drop[aria-label="All pages"]') && button('All pages')) await press('All pages');
     return $$('.cms-drop .cms-nav-item').find((b) => text(b.querySelector('.cms-nav-name')) === title) || null;
   }
   async function badge(title: string) {
@@ -254,12 +294,12 @@ async function main() {
     await listed('Homepage');
     return $$('.cms-drop .cms-nav-title button')[which];
   }
-  /** "Show pages taken off the website", in "All pages". */
+  /** Shows the pages taken off the website too, in "All pages". */
   async function showRemoved() {
     await listed('Homepage');
-    await tickBox($('.cms-drop .cms-check input'));
+    await click($('.cms-drop .cms-nav-off'));
   }
-  /** What this computer keeps of a page's unsent changes (written a moment after typing, and at once when the tab is hidden). */
+  /** What this computer keeps of a page's unpublished changes (written a moment after typing, and at once when the tab is hidden). */
   const kept = (id: string): any => {
     for (let i = 0; i < win.localStorage.length; i++) {
       const k = win.localStorage.key(i);
@@ -267,32 +307,40 @@ async function main() {
     }
     return null;
   };
-  const SAVED = 'Saved on this computer · not sent yet';
-  /** The page has changes of its own: just made (being kept), or kept on this computer. */
-  const changed = () => status() === 'Saving…' || status() === SAVED;
-  const detail = () => ($('.cms-status') && $('.cms-status').getAttribute('title')) || '';
   const status = () => text($('.cms-status'));
-  const banner = () => text($('.cms-main .cms-banner'));
-  const problems = () => text($('.cms-problems'));
+  /** What the status says to whoever rests the pointer on it. */
+  const detail = () => ($('.cms-status') && $('.cms-status').getAttribute('data-tip')) || '';
+  /** The page has changes of its own: just made (being kept), or kept on this computer. */
+  const changed = () => ['Saving…', 'Saved here'].includes(status());
+  /** The page is as the website has it, or will have it in a few minutes. */
+  const asPublished = () => ['On the website', 'Online soon', 'Published'].includes(status());
+  /** One of the lines above the page: 'draft' a draft was left in the database; 'stale' someone changed the page while it was open here; 'older' these changes began on an older version; 'email' nobody was emailed. */
+  const line = (name: string) => said($(`.cms-line[data-line="${name}"]`));
+  const problems = () => said($('.cms-problems'));
+  const notice = () => $$('.cms-notice').map(said).join(' ');
   const frame = () => $('iframe');
   const sentToFrame = (): any[] => (frame() ? frame().contentWindow.got : []);
   const shown = (): any => [...sentToFrame()].reverse().find((m) => m.type === 'doc') || null;
   const shownText = () => (shown() ? JSON.stringify(shown().data) : '');
+  /** Which opening of a page the page's window is at: one that is opened again has another. */
+  const turn = () => (shown() ? shown().turn : 0);
   let seq = 0;
   async function fromFrame(message: any, origin = PREVIEW, source?: any) {
     const ev: any = new win.Event('message');
-    ev.data = { source: 'zh-cms-frame', ...message };
+    ev.data = { source: 'zh-cms-frame', turn: turn(), ...message };
     ev.origin = origin;
     ev.source = source || frame().contentWindow;
     await act(async () => {
       win.dispatchEvent(ev);
     });
     await settle(3);
+    await answerAll();
   }
-  /** Lets the page frame of whatever is open say it is ready, so the editor sends it the document. */
+  /** Lets the page's window say that it has loaded. It says so once: the window stays, whatever page is opened. */
+  const loaded = new WeakSet<any>();
   async function frameReady() {
-    if (!frame()) return;
-    seq = 0;
+    if (!frame() || loaded.has(frame())) return;
+    loaded.add(frame());
     await fromFrame({ type: 'ready' });
   }
   /** Opens a document from the list. */
@@ -300,10 +348,29 @@ async function main() {
     await click(await listed(title));
     await frameReady();
   }
+  /** Throws away the changes that are not published. */
+  async function discard() {
+    await press('Earlier versions');
+    await press('Throw away', '.cms-dialog');
+    if ($('.cms-dialog')) await press('Close');
+  }
   /** Types on the page, the way the page frame reports it. */
   async function typeOnPage(...paragraphs: string[]) {
     seq += 1;
     await fromFrame({ type: 'patch', seq, path: ['body'], value: body(...paragraphs) });
+  }
+  /** "Take off the website" and "Put back on the website" among the settings of the page, which are in its window. */
+  const takeOff = () => fromFrame({ type: 'take-off' });
+  const putBack = () => fromFrame({ type: 'put-back' });
+  /** Types a code into the box that asks for one, and sends it. */
+  async function enterCode(code: string) {
+    await typeInto($('.cms-dialog .cms-code'), code);
+    await press('Continue');
+  }
+  /** The other owner sits down at this computer (the demo's own button). */
+  async function switchPerson() {
+    await press('Switch person');
+    await settle();
   }
   async function tick(ms: number) {
     for (const timer of timers.filter((x) => x.ms === ms)) {
@@ -359,6 +426,7 @@ async function main() {
     });
     await settle();
     await press(backend.mode === 'demo' ? 'Open the demo' : 'Sign in with Google');
+    await frameReady();
   }
   /** Closes the tab and opens the editor again, keeping what this computer stores. */
   async function reopenTab() {
@@ -371,6 +439,7 @@ async function main() {
     // the demo may still be signed in, as a real tab would be
     const signIn = button(backend.mode === 'demo' ? 'Open the demo' : 'Sign in with Google');
     if (signIn) await click(signIn);
+    await frameReady();
   }
   /** Replaces one of the store's operations for a while (to count calls, hold an answer back, or make it fail). */
   function swap(name: string, replacement: (real: (...args: any[]) => any) => (...args: any[]) => any) {
@@ -417,15 +486,14 @@ async function main() {
     await start();
     check(text($('.cms-where')).includes('Homepage') && !!frame(), `the editor opens on the homepage ("${text($('.cms-where'))}")`);
     check((await listed('About us')) && (await badge('About us')) === '', 'the list starts with the pages of the website');
-    await other(() => elsewhere.request('zh', ref('page.about'), 'publish', page('About us', 'Text the other owner wants.'), 0));
-    check((await badge('About us')) === '', 'nothing has told this window yet (so the next check is a real one)');
+    await other(() => elsewhere.publish('zh', { ...ref('page.about'), title: 'About the charity' }, 'publish', page('About the charity', 'Text by the other owner.'), 0));
+    check(!!(await listed('About us')), 'nothing has told this window yet (so the next check is a real one)');
     await comeBack();
-    check((await badge('About us')) === 'to approve', `coming back to the window shows the new request (badge: "${await badge('About us')}")`);
-    check(text($('.cms-approve')) === 'Pending 1', `and "Pending" counts it ("${text($('.cms-approve'))}")`);
+    check(!!(await listed('About the charity')) && !(await listed('About us')), 'coming back to the window shows it');
 
-    await other(() => elsewhere.saveDraft('zh', ref('page.contact'), page('Contact us', 'A draft by the other owner.'), 0));
+    await other(() => elsewhere.publish('zh', { ...ref('page.contact'), title: 'Contact and opening hours' }, 'publish', page('Contact and opening hours', 'New text.'), 0));
     await tick(60_000);
-    check((await badge('Contact us')) === 'draft', `the list is read again every minute (badge: "${await badge('Contact us')}")`);
+    check(!!(await listed('Contact and opening hours')) && !(await listed('Contact us')), 'the list is read again every minute, so a page published under a new title is listed under it');
 
     let reads = 0;
     const undo = swap('listDocs', (real) => (...args) => {
@@ -450,111 +518,116 @@ async function main() {
 
   await section('a document opens from its newest record', async () => {
     await start();
-    await other(() => elsewhere.request('zh', ref('page.about'), 'publish', page('About us', 'Text the other owner wants.'), 0));
-    // no coming back, no minute passing: the list on screen still knows nothing of the request
+    await other(() => elsewhere.publish('zh', ref('page.about'), 'publish', page('About us', 'Text the other owner published.'), 0));
+    // no coming back, no minute passing: the list on screen still knows nothing of it
     await openDoc('About us');
-    check(text($('.cms-review')).includes(`${OTHER} asked to publish these changes.`), 'the request that arrived meanwhile is there to review');
-    check(shownText().includes('Text the other owner wants.'), 'and the page shows what is waiting');
-    await press('Approve and publish');
-    check(stored('page.about').meta.publishedRev === 2 && !problems(), `it can be approved straight away (${problems() || 'no error'})`);
+    check(shownText().includes('Text the other owner published.') && asPublished() && detail().startsWith(`Published just now by ${OTHER}`), `what was published meanwhile is what opens ("${status()}", "${detail()}")`);
+    await typeOnPage('Text the other owner published.', 'And a line of mine.');
+    await press('Publish');
+    check(stored('page.about').meta.publishedRev === 2 && stored('page.about').meta.publishedBy === ME && !asked.length && !problems(), `and a change to it can be published straight away (${problems() || asked.join() || 'no error'})`);
 
     // the same when a "new" page turns out to have been created by someone else a moment earlier
     await click(await newButton(0));
     await typeInto($('.cms-dialog input'), 'Camp 2027');
-    await other(() => elsewhere.saveDraft('zh', { id: 'page.camp-2027', kind: 'page', title: 'Camp 2027' }, page('Camp 2027', 'What the other owner wrote.'), 0));
+    await other(() => elsewhere.publish('zh', { id: 'page.camp-2027', kind: 'page', title: 'Camp 2027' }, 'publish', page('Camp 2027', 'What the other owner wrote.'), 0));
     await press('Create');
-    await frameReady();
-    check(shownText().includes('What the other owner wrote.') && status().startsWith('Draft saved'), `it opens as the other person left it, not as an empty page that could never be sent ("${status()}")`);
+    check(shownText().includes('What the other owner wrote.') && detail().includes(`by ${OTHER}`), `it opens as the other person published it, not as an empty page that could never be published ("${detail()}")`);
     await typeOnPage('What the other owner wrote.', 'And a line of mine.');
     await happen('pagehide');
     check(!problems() && kept('page.camp-2027').body.children.length === 2 && changed(), `and can be worked on (${problems() || status()})`);
+    await openDoc('Contact us');
+    await openDoc('Camp 2027');
+    await press('Publish');
+    check(JSON.stringify(stored('page.camp-2027').published).includes('And a line of mine.') && !asked.length, `and published ("${status()}" ${problems()})`);
   });
 
-  await section('reading the list again never throws away unsent work', async () => {
+  await section('reading the list again never throws away unpublished work', async () => {
     await start();
     await openDoc('About us');
-    await typeOnPage('My own unsent words.');
+    await typeOnPage('My own unpublished words.');
     check(changed(), `typing on the page marks it changed ("${status()}")`);
-    await other(() => elsewhere.saveDraft('zh', ref('page.about'), page('About us', 'The other owner got there first.'), 0));
-    const theFrame = frame();
+    await other(() => elsewhere.publish('zh', ref('page.about'), 'publish', page('About us', 'The other owner got there first.'), 0));
+    const before = turn();
     await comeBack();
     await tick(60_000);
-    check(frame() === theFrame && shownText().includes('My own unsent words.') && changed(), 'the open page and its unsent words are left exactly as they were');
-    check(banner().includes(`${OTHER} changed this after it was opened here`), `a line above it says who changed it meanwhile ("${banner().slice(0, 80)}")`);
-    await press('Reload, keeping my changes');
-    await frameReady();
-    check(asked.length === 0 && shownText().includes('My own unsent words.') && changed() && !banner(), 'reloading asks nothing and keeps my words on top');
-    check(text($('.cms-notice')).includes('changed since you started your changes'), `and says the page changed meanwhile ("${text($('.cms-notice')).slice(0, 80)}")`);
+    check(turn() === before && shownText().includes('My own unpublished words.') && changed(), 'the open page and its unpublished words are left exactly as they were');
+    check(line('stale').startsWith(`${OTHER} changed this page meanwhile`), `a line above it says who changed it meanwhile ("${line('stale')}")`);
+    await press('Reload, keep mine');
+    check(asked.length === 0 && turn() > before && shownText().includes('My own unpublished words.') && changed() && !line('stale'), 'reloading asks nothing and keeps my words on top');
+    check(line('older').startsWith(`${OTHER} changed this page after you started`) && line('older').includes('Publishing them replaces what'), `and says that the page changed since they were begun ("${line('older')}")`);
   });
 
-  await section('a request refused because someone else got there first can be got past', async () => {
+  await section('nothing is published over what someone else published meanwhile, unless the person says so', async () => {
     await start();
     await openDoc('About us');
-    await typeOnPage('My own unsent words.');
-    await other(() => elsewhere.saveDraft('zh', ref('page.about'), page('About us', 'The other owner got there first.'), 0));
-    await press('Send for approval');
-    check(problems().includes('Someone else changed this page after you opened it'), `sending over the other change is refused (${problems().slice(0, 80)})`);
-    check(stored('page.about').draft.body.children[0].children[0].text === 'The other owner got there first.' && stored('page.about').meta.pendingRev === 0, 'nothing was overwritten');
-    check(shownText().includes('My own unsent words.') && changed(), 'and my words are still there');
-    check(banner().includes('changed this after it was opened here'), `the list was read again at once (the line above the page: "${banner().slice(0, 60)}")`);
+    await typeOnPage('My own unpublished words.');
+    await other(() => elsewhere.publish('zh', ref('page.about'), 'publish', page('About us', 'The other owner got there first.'), 0));
+    await press('Publish');
+    check(problems().includes('Someone else was quicker'), `publishing over the other change is refused (${problems().slice(0, 80)})`);
+    check(JSON.stringify(stored('page.about').published).includes('The other owner got there first.') && stored('page.about').meta.publishedRev === 1, 'nothing was overwritten');
+    check(shownText().includes('My own unpublished words.') && changed(), 'and my words are still there');
+    check(line('stale').includes('changed this page meanwhile'), `the list was read again at once (the line above the page: "${line('stale').slice(0, 60)}")`);
 
-    await press('Reload, keeping my changes');
-    await frameReady();
-    check(asked.length === 0 && shownText().includes('My own unsent words.') && !banner(), 'reloading keeps my words, without a question');
-    await press('Send for approval');
-    check(!problems() && JSON.stringify(stored('page.about').pending).includes('My own unsent words.') && status() === 'Waiting for approval', `then sending works, knowingly replacing the other change (${problems() || status()})`);
-    check(kept('page.about') === null, 'and this computer forgets what it kept, now that it is sent');
+    await press('Reload, keep mine');
+    check(asked.length === 0 && shownText().includes('My own unpublished words.') && !line('stale'), 'reloading keeps my words, without a question');
+    answer = false;
+    await press('Publish');
+    check(asked.length === 1 && asked[0].includes('changed after you started') && stored('page.about').meta.publishedRev === 1 && changed(), `publishing now asks first, and "no" changes nothing ("${asked.join()}")`);
+    answer = true;
+    await press('Publish');
+    check(asked.length === 2 && !problems() && JSON.stringify(stored('page.about').published).includes('My own unpublished words.') && asPublished(), `"yes" publishes mine, knowingly replacing the other change (${problems() || status()})`);
+    check(kept('page.about') === null, 'and this computer forgets what it kept, now that it is published');
+    await typeOnPage('My own unpublished words.', 'One more line.');
+    await press('Publish');
+    check(asked.length === 2 && stored('page.about').meta.publishedRev === 3, `a next change of mine starts from my own version, so nothing is asked (${asked.length} questions)`);
   });
 
   await section('with nothing unsaved, a document someone else changed is simply opened again', async () => {
     await start();
     await openDoc('Contact us');
-    check(status() === 'Same as the website' && !$('.cms-review'), 'the page is open, with nothing waiting');
-    await other(() => elsewhere.request('zh', ref('page.contact'), 'publish', page('Contact us', 'New opening hours.'), 0));
+    check(asPublished() && !detail() && shownText().includes('Original contact text.'), 'the page is open, as the website has always had it');
+    await other(() => elsewhere.publish('zh', ref('page.contact'), 'publish', page('Contact us', 'New opening hours.'), 0));
     await comeBack();
-    await frameReady();
-    check(text($('.cms-review')).includes('asked to publish these changes'), 'the request that has just arrived is there to approve');
-    check(banner().includes(`${OTHER} has just changed this`), `a line says why the page was opened again ("${banner().slice(0, 80)}")`);
-    check(shownText().includes('New opening hours.'), 'and the page shows the waiting version');
+    check(shownText().includes('New opening hours.') && detail().includes(`by ${OTHER}`), `the page shows what has just been published, and by whom ("${detail()}")`);
+    check(notice().includes(`${OTHER} has just changed this page`), `it is said why the page was opened again ("${notice()}")`);
 
-    // the other owner withdraws it at the very moment this one approves
-    await other(() => elsewhere.sendBack('zh', ref('page.contact'), 1));
-    await press('Approve and publish');
-    await frameReady();
-    check(stored('page.contact').meta.publishedRev === 0, 'the approval that came too late was refused');
-    check(banner().includes('That was not done') && !$('.cms-review'), `and the page is shown as it now stands, with the reason ("${banner().slice(0, 90)}")`);
+    // the other owner publishes once more at the very moment this one takes the page off the website
+    await other(() => elsewhere.publish('zh', ref('page.contact'), 'publish', page('Contact us', 'Even newer opening hours.'), 1));
+    await takeOff();
+    check(!stored('page.contact').meta.deleted && stored('page.contact').meta.rev === 2, 'what came too late was refused');
+    check(notice().includes(`Not done: ${OTHER} was quicker`) && shownText().includes('Even newer opening hours.'), `and the page is shown as it now stands, with the reason ("${notice()}")`);
   });
 
-  await section('every request reads the list again; an older reading never undoes a newer record', async () => {
+  await section('publishing reads the list again; an older reading never undoes a newer record', async () => {
     await start();
     await openDoc('About us');
     await typeOnPage('A sentence of mine.');
-    await other(() => elsewhere.request('zh', ref('page.contact'), 'publish', page('Contact us', 'Something else.'), 0));
+    await other(() => elsewhere.publish('zh', { ...ref('page.contact'), title: 'Contact and visits' }, 'publish', page('Contact and visits', 'Something else.'), 0));
 
-    // the list happens to be read while my request's answer is still on its way
-    const theFrame = frame();
-    const held = holdBack('request');
+    // the list happens to be read while the answer to my publishing is still on its way
+    const before = turn();
+    const held = holdBack('publish');
     try {
-      await click(button('Send for approval'));
+      await press('Publish');
       await comeBack();
-      check(frame() === theFrame && !banner(), `my own request, read back early, raises no alarm ("${banner().slice(0, 60)}")`);
+      check(turn() === before && !line('stale') && !notice(), `my own version, read back early, raises no alarm ("${line('stale')}${notice()}")`);
       await held.answer();
     } finally {
       held.undo();
     }
-    check(!banner() && status() === 'Waiting for approval', `and the request finishes as usual ("${status()}")`);
-    check((await badge('About us')) === 'to approve' && (await badge('Contact us')) === 'to approve', `afterwards the list shows both requests ("${await badge('About us')}", "${await badge('Contact us')}")`);
+    check(!line('stale') && !problems() && asPublished() && detail().includes(`by ${ME}`), `and publishing finishes as usual ("${status()}", "${detail()}")`);
+    check((await badge('About us')) === '' && !!(await listed('Contact and visits')), `afterwards the list shows what others did meanwhile ("${await badge('About us')}")`);
 
     // a change of my own made in another window is a different matter: after a moment a line says so
     await openDoc('Medical camp');
-    const storyFrame = frame();
-    await elsewhere.saveDraft('zh', ref('story.story-camp'), page('Medical camp', 'Saved from my other window.'), 0);
+    const story = turn();
+    await elsewhere.publish('zh', ref('story.story-camp'), 'publish', page('Medical camp', 'Published from my other window.'), 0);
     await comeBack();
-    check(frame() === storyFrame && !banner(), 'at first nothing is said (it could still be this window finishing something)');
+    check(turn() === story && !line('stale'), 'at first nothing is said (it could still be this window finishing something)');
     await act(async () => {
       await new Promise((r) => setTimeout(r, 4300));
     });
-    check(frame() === storyFrame && banner().includes('You (in another window'), `a few seconds on, the line is there ("${banner().slice(0, 60)}")`);
+    check(turn() === story && line('stale').startsWith('You (in another window)'), `a few seconds on, the line is there ("${line('stale')}")`);
 
     const mine = { id: 'page.a', kind: 'page', title: 'A', rev: 5, publishedRev: 0, pendingRev: 0, hasDraft: true, deleted: false };
     const merged = util.mergeMetas({ 'page.a': mine }, [
@@ -566,104 +639,648 @@ async function main() {
     check(util.mergeMetas(merged, [{ ...mine, rev: 6 }])['page.a'].rev === 6, 'a newer record replaces an older one');
   });
 
+  /* ---- one person publishes, with a recent sign-in */
+
+  /** The last sign-in was 13 hours ago: longer than publishing allows. */
+  const signInTooOld = () => editDb((db) => (db.signedInAt = Date.now() - 13 * 60 * 60_000));
+  await section('publishing with an old sign-in asks who is there, and carries on with nothing lost', async () => {
+    await start();
+    await openDoc('About us');
+    await typeOnPage('Words to publish.');
+    signInTooOld();
+    await press('Publish');
+    check(text($('.cms-dialog-head')).startsWith('Sign in again to publish') && text($('.cms-dialog')).includes(ME), `the person is asked to sign in again, by name (${text($('.cms-dialog')).slice(0, 100)})`);
+    check(stored('page.about') === null && shown().locked === true, 'nothing is published yet, and the page takes no changes meanwhile');
+    await press('Close');
+    check(!$('.cms-dialog') && stored('page.about') === null && !problems(), 'closing it publishes nothing');
+    check(shownText().includes('Words to publish.') && changed() && !off('Publish') && shown().locked === false, `and loses nothing ("${status()}")`);
+
+    await press('Publish');
+    await press('Continue');
+    check(said($('.cms-dialog')).includes('six digits in the authenticator app') && off('Continue'), 'after signing in, the code is asked for');
+    await typeInto($('.cms-dialog .cms-code'), '12a');
+    check($('.cms-dialog .cms-code').value === '12' && off('Continue'), 'half a code is not taken');
+    await enterCode('123456');
+    check(!$('.cms-dialog') && JSON.stringify(stored('page.about').published).includes('Words to publish.'), 'with the code, publishing carries on by itself');
+    check(asPublished() && kept('page.about') === null && !asked.length && !problems(), `exactly as if nothing had been asked ("${status()}" ${problems()})`);
+    await typeOnPage('Words to publish.', 'A second change.');
+    await press('Publish');
+    check(!$('.cms-dialog') && stored('page.about').meta.publishedRev === 2, 'the next change is published without asking again');
+
+    // taking a page off the website, and putting it back, change the website too
+    signInTooOld();
+    await takeOff();
+    check(text($('.cms-dialog-head')).startsWith('Sign in again to publish') && !stored('page.about').meta.deleted, 'taking a page off the website asks as well');
+    await press('Close');
+    check(!stored('page.about').meta.deleted && asPublished(), 'and closing that leaves the page where it is');
+
+    // someone else publishes the page while the question is on the screen
+    await typeOnPage('Words to publish.', 'A third change.');
+    await press('Publish');
+    await other(() => {
+      editDb((db) => (db.signedInAt = Date.now()));
+      return elsewhere.publish('zh', ref('page.about'), 'publish', page('About us', 'The other owner was quicker.'), 2);
+    });
+    await press('Continue');
+    await enterCode('123456');
+    check(problems().includes('Someone else was quicker') && JSON.stringify(stored('page.about').published).includes('The other owner was quicker.') && changed(), `a version published meanwhile is not replaced, and my words are kept (${problems().slice(0, 80)})`);
+
+    // the question on the screen is only a help: it is the store that refuses an old sign-in
+    await press('Reload, keep mine');
+    signInTooOld();
+    const undo = swap('mustConfirm', () => async () => null);
+    try {
+      await press('Publish');
+      check(problems().includes('Not published. Your changes are kept.') && stored('page.about').meta.publishedRev === 3 && changed(), `without the question, publishing is still refused (${problems().slice(0, 90)})`);
+    } finally {
+      undo();
+    }
+    // keeping changes, and undoing them, never needed a recent sign-in
+    await happen('pagehide');
+    check(JSON.stringify(kept('page.about')).includes('A third change.') && !$('.cms-dialog'), 'keeping changes on this computer asks nothing');
+  });
+
+  await section('what can go wrong while confirming is said in plain words, and can be tried again', async () => {
+    const fails = (code: string) => Object.assign(new Error(`Firebase: Error (${code}).`), { code });
+    const problem = () => said($('.cms-dialog .cms-error'));
+    await start(() => (backend.mode = 'firebase')); // the words of the real thing, with the demo store behind them
+    await openDoc('About us');
+    await typeOnPage('Words to publish.');
+    signInTooOld();
+    let next: any[] = [];
+    const undo = [
+      swap('confirmSignIn', (real) => async () => {
+        const e = next.shift();
+        if (e) throw e;
+        return real();
+      }),
+      swap('finishSignIn', (real) => async (code: string) => {
+        const e = next.shift();
+        if (e) throw e;
+        return real(code);
+      }),
+    ];
+    try {
+      await press('Publish');
+      next = [fails('auth/popup-closed-by-user'), fails('auth/user-mismatch'), fails('auth/popup-blocked'), fails('auth/something-new')];
+      await press('Sign in with Google');
+      check(!!$('.cms-dialog') && !problem() && !off('Sign in with Google'), `closing the sign-in window says nothing, and it can be tried again ("${problem()}")`);
+      await press('Sign in with Google');
+      check(problem().includes('That was a different account'), `another account is turned away ("${problem()}")`);
+      await press('Sign in with Google');
+      check(problem().includes('Your browser blocked the sign-in window'), `a blocked window is explained ("${problem()}")`);
+      await press('Sign in with Google');
+      check(problem().startsWith('Signing in did not work. Try again.') && problem().endsWith('The reason given: something-new.'), `anything else gives its reason ("${problem()}")`);
+      check(stored('page.about') === null && !$('.cms-code'), 'and nothing has been published');
+      await press('Sign in with Google');
+      check(!!$('.cms-dialog .cms-code') && !problem(), 'then it works, and the code is asked for');
+      next = [new Error('That code was not accepted. Try the newest code.')];
+      await enterCode('111111');
+      check(problem().includes('was not accepted') && !!$('.cms-dialog .cms-code') && stored('page.about') === null, `a wrong code publishes nothing ("${problem()}")`);
+      await press('Start again');
+      check(!!button('Sign in with Google') && !problem(), 'signing in can be started again');
+      await press('Sign in with Google');
+      await enterCode('222222');
+      check(!$('.cms-dialog') && JSON.stringify(stored('page.about').published).includes('Words to publish.'), 'and with the right code it is published');
+    } finally {
+      undo.forEach((back) => back());
+    }
+
+    // someone who signs in with their organisation's own accounts is sent there again, not to Google
+    backend.domainLabel = 'Example Trust';
+    const domain = swap('mustConfirm', () => async () => 'domain');
+    try {
+      await typeOnPage('Words to publish.', 'And more.');
+      await press('Publish');
+      check(!!button('Sign in with Example Trust') && !button('Sign in with Google'), 'an organisation account is asked for again as one');
+      await press('Close');
+    } finally {
+      domain();
+      delete backend.domainLabel;
+    }
+
+    // not even knowing how old the sign-in is, is a problem with words of its own
+    const offline = swap('mustConfirm', () => async () => {
+      throw fails('auth/network-request-failed');
+    });
+    try {
+      await press('Publish');
+      check(problems().includes('No connection') && stored('page.about').meta.publishedRev === 1 && changed(), `being offline is said on the page, with the changes kept (${problems().slice(0, 90)})`);
+    } finally {
+      offline();
+    }
+  });
+
+  /* ---- a draft left in the database, from before the editor kept unpublished work on the computer it was done on */
+
+  await section('a draft that was left in the database never takes the place of the page without saying so', async () => {
+    const DRAFT = page('About us', 'What the draft says.');
+    const at = realNow() - 40 * 24 * 60 * 60_000;
+    const left = () => plant('page.about', { draft: DRAFT, meta: { at } });
+    const LINE = `An old draft by ${OTHER} is here ${util.timeAgo(at)}`;
+    const OPEN = 'This is the draft, not the website';
+    await start(left);
+    check((await badge('About us')) === 'draft', `the list says that there is one ("${await badge('About us')}")`);
+    await openDoc('About us');
+    check(shownText().includes('Original about text.') && !shownText().includes('What the draft says.'), 'the page opens as the website has it');
+    check(line('draft').startsWith(LINE) && line('draft').includes('Never published, and not what you see.'), `a line above it says that a draft is there, whose and from when ("${line('draft')}")`);
+    check(asPublished() && off('Publish'), `and there is nothing to publish ("${status()}")`);
+    await typeOnPage('My own words.');
+    check(line('draft').startsWith(LINE) && changed(), 'the line stays while the page is worked on');
+
+    answer = false;
+    await press('Open', '.cms-line');
+    check(asked.length === 1 && asked[0].includes('Replace your changes') && shownText().includes('My own words.'), `the draft does not replace changes without asking ("${asked.join()}")`);
+    answer = true;
+    await press('Open', '.cms-line');
+    check(shownText().includes('What the draft says.') && line('draft').startsWith(OPEN) && line('draft').includes('Check all of it before you publish'), `once it is what is shown, the line says that instead ("${line('draft')}")`);
+    await typeOnPage('What the draft says.', 'And a line of mine.');
+    check(line('draft').startsWith(OPEN) && !button('Open', '.cms-line'), 'also after something is changed in it');
+    await press('Undo');
+    await press('Undo');
+    check(shownText().includes('My own words.') && line('draft').startsWith(LINE), `Undo brings back what was there before, and the line with it ("${line('draft').slice(0, 60)}")`);
+    await press('Redo');
+    check(shownText().includes('What the draft says.') && line('draft').startsWith(OPEN), `and so does Redo ("${line('draft').slice(0, 60)}")`);
+    await openDoc('Contact us');
+    await openDoc('About us');
+    check(shownText().includes('What the draft says.') && line('draft').startsWith(OPEN) && changed(), `it is still said after going away and coming back ("${line('draft').slice(0, 60)}")`);
+    await reopenTab();
+    await openDoc('About us');
+    check(shownText().includes('What the draft says.') && line('draft').startsWith(OPEN), 'and in a new tab');
+    const questions = asked.length;
+    await press('Publish');
+    check(JSON.stringify(stored('page.about').published).includes('What the draft says.') && stored('page.about').meta.publishedBy === ME && asked.length === questions, `then it can be published, by whoever has read it (${problems() || 'no error'})`);
+    check(stored('page.about').draft === null && !stored('page.about').meta.hasDraft && !line('draft') && asPublished(), 'which leaves no draft behind');
+
+    // publishing something else clears the draft too, so that is asked first
+    await start(left);
+    await openDoc('About us');
+    await typeOnPage('My own words.');
+    answer = false;
+    await press('Publish');
+    check(asked.length === 1 && asked[0].includes('throws away the old draft') && stored('page.about').published === null, `publishing something else asks first ("${asked.join()}")`);
+    answer = true;
+    await press('Publish');
+    check(JSON.stringify(stored('page.about').published).includes('My own words.') && stored('page.about').draft === null && !line('draft'), 'and then takes its place');
+
+    // thrown away without having been opened: work of one's own on the page stays
+    await start(left);
+    await openDoc('About us');
+    await typeOnPage('My own words.');
+    answer = false;
+    await press('Throw away', '.cms-line');
+    check(asked.length === 1 && stored('page.about').draft !== null, `throwing it away asks first ("${asked.join()}")`);
+    answer = true;
+    await press('Throw away', '.cms-line');
+    check(stored('page.about').draft === null && stored('page.about').meta.hasDraft === false && !line('draft'), 'then it is gone');
+    check(shownText().includes('My own words.') && changed(), `and what I was writing is still there ("${status()}")`);
+    await happen('pagehide');
+    await openDoc('Contact us');
+    await openDoc('About us');
+    check(!line('older') && !notice() && shownText().includes('My own words.'), `with no word of a change by someone else ("${line('older')}${notice()}")`);
+    await press('Publish');
+    check(asked.length === 2 && JSON.stringify(stored('page.about').published).includes('My own words.'), 'and is published without another question');
+
+    // thrown away while it is what is on the screen
+    await start(left);
+    await openDoc('About us');
+    await press('Open', '.cms-line');
+    await typeOnPage('What the draft says.', 'And a line of mine.');
+    await press('Throw away', '.cms-line');
+    check(asked.length === 1 && asked[0].includes('with what you changed in it'), `the question says what goes with it ("${asked.join()}")`);
+    check(shownText().includes('Original about text.') && asPublished() && kept('page.about') === null && stored('page.about').draft === null, `the page is shown as the website has it again ("${status()}")`);
+
+    // a page that has been published from the editor before opens as it was published
+    await start(() => plant('page.about', { draft: DRAFT, published: page('About us', 'On the website.'), meta: { at, rev: 2, publishedRev: 1 } }));
+    await openDoc('About us');
+    check(shownText().includes('On the website.') && !shownText().includes('What the draft says.') && line('draft').startsWith(LINE) && off('Publish'), `so it is with a page that was published from the editor before ("${line('draft').slice(0, 60)}")`);
+
+    // left in one's own name: the person may not know of it
+    await start(() => plant('page.about', { draft: DRAFT, meta: { by: ME } }));
+    await openDoc('About us');
+    check(line('draft').startsWith('An old draft of yours is here just now') && line('draft').includes('If you do not remember it, throw it away'), `a draft in one's own name says so ("${line('draft')}")`);
+
+    // a new page that is nothing but a draft
+    await start(() => plant('page.camp-2027', { draft: page('Camp 2027', 'What the draft says.'), meta: { title: 'Camp 2027' } }));
+    await openDoc('Camp 2027');
+    check(!shownText().includes('What the draft says.') && line('draft').includes('Never published') && off('Publish'), 'a page that is nothing but a draft opens empty, with the line above it');
+  });
+
+  await section("so it is with one's own change that was waiting for approval when that ended", async () => {
+    const mine = () => plant('page.about', { pending: page('About us', 'What I had asked for.'), meta: waiting({ pendingBy: ME, by: ME }) });
+    await start(mine);
+    check((await badge('About us')) === 'draft', `it is listed as a draft ("${await badge('About us')}")`);
+    await openDoc('About us');
+    check(shownText().includes('Original about text.') && line('draft').startsWith('An old draft of yours is here just now'), `the page opens as the website has it ("${line('draft')}")`);
+    await press('Open', '.cms-line');
+    check(shownText().includes('What I had asked for.') && changed(), `the change can be opened ("${status()}")`);
+    await typeOnPage('What I had asked for.', 'And something since.');
+    await press('Publish');
+    check(JSON.stringify(stored('page.about').published).includes('And something since.') && stored('page.about').meta.publishedBy === ME && !problems(), `worked on, and published by the person who wrote it (${problems() || 'no error'})`);
+    check(stored('page.about').pending === null && stored('page.about').meta.pendingRev === 0 && asPublished() && !line('draft'), `and nothing is left waiting ("${status()}")`);
+
+    await start(mine);
+    await openDoc('About us');
+    await press('Throw away', '.cms-line');
+    check(stored('page.about').meta.pendingRev === 0 && stored('page.about').pending === null && stored('page.about').draft === null && !line('draft'), 'or thrown away, which leaves nothing behind in the store');
+
+    // what someone else was waiting for is theirs: it is neither shown nor touched
+    await start(() => plant('page.about', { pending: page('About us', 'What the other had asked for.'), meta: waiting() }));
+    check((await badge('About us')) === '', `someone else's is not listed here ("${await badge('About us')}")`);
+    await openDoc('About us');
+    check(shownText().includes('Original about text.') && !line('draft') && off('Publish'), 'the page opens as the website has it, with nothing to publish');
+    await typeOnPage('My own words.');
+    await press('Publish');
+    check(JSON.stringify(stored('page.about').published).includes('My own words.') && !problems() && !asked.length, `my own change is published (${problems() || 'no error'})`);
+    check(stored('page.about').meta.pendingRev === 1 && JSON.stringify(stored('page.about').pending).includes('What the other had asked for.'), 'and theirs is left as it was');
+    await switchPerson();
+    await openDoc('About us');
+    check(!!button('Open', '.cms-line') && line('draft').startsWith('An old draft of yours'), 'they are told of it when they open the page');
+
+    // the page is taken off by someone else in the meantime: putting it back does not cost me my change
+    await start(mine);
+    await switchPerson();
+    await openDoc('About us');
+    await takeOff();
+    await switchPerson();
+    await showRemoved();
+    await openDoc('About us');
+    check(stored('page.about').meta.deleted === true && status() === 'Off the website' && off('Publish'), `the page is off the website ("${status()}")`);
+    await putBack();
+    check(stored('page.about').meta.deleted === false && !!button('Open', '.cms-line'), `it is put back, and my change is still there ("${line('draft')}")`);
+
+    // a page that was to be taken off the website: nothing to show, so the button is simply pressed again
+    await start(() => plant('page.about', { published: page('About us', 'On the website.'), meta: { ...waiting({ pendingBy: ME, by: ME, pendingAction: 'remove', rev: 2, pendingRev: 2 }), publishedRev: 1 } }));
+    await openDoc('About us');
+    check(shownText().includes('On the website.') && asPublished() && !line('draft'), `a page that was to be removed opens as it is ("${status()}")`);
+    await takeOff();
+    check(stored('page.about').meta.deleted === true && stored('page.about').meta.pendingRev === 0, `and is removed by its button (${problems() || 'no error'})`);
+  });
+
+  await section("the page's window cannot change the website by itself", async () => {
+    // where the keyboard is: the stand-in browser does not say
+    let keyboard: any = null;
+    const parts = [win.HTMLButtonElement, win.HTMLDivElement].map((part) => part.prototype);
+    const focus = function (this: any) {
+      keyboard = this;
+    };
+    for (const part of parts) Object.defineProperty(part, 'focus', { value: focus, configurable: true });
+    Object.defineProperty(win.document, 'activeElement', { get: () => keyboard, configurable: true });
+    /** That window says something, and nobody has answered anything yet. */
+    const says = async (message: any) => {
+      await act(async () => {
+        win.dispatchEvent(Object.assign(new win.Event('message'), { data: { source: 'zh-cms-frame', turn: turn(), ...message }, origin: PREVIEW, source: frame().contentWindow }));
+      });
+      await settle();
+    };
+    const question = () => text($('.cms-dialog-head strong'));
+    const isDeleted = () => stored('page.about').meta.deleted;
+    for (const [type, deleted] of [['take-off', false], ['put-back', true]] as const) {
+      await start(() => plant('page.about', { published: page('About us', 'On the website.'), meta: { publishedRev: 1, publishedAt: realNow(), deleted } }));
+      if (deleted) await showRemoved();
+      await openDoc('About us');
+      await says({ type });
+      check(isDeleted() === deleted && question().includes('About us'), `"${type}" changes nothing before someone has said yes to it ("${question()}")`);
+      check(!!$('.cms-ask') && $('.cms-dialog').contains(keyboard) && !$('.cms-ask').contains(keyboard), 'a key that was meant for the page does not say yes');
+      if ($('.cms-ask')) await tap($('.cms-ask button'));
+      check(isDeleted() === deleted && !!$('.cms-ask'), 'nor does the second click of two');
+      answer = false;
+      await answerAll();
+      check(isDeleted() === deleted && !$('.cms-ask'), 'no leaves it as it is');
+      answer = true;
+      await says({ type });
+      await answerAll();
+      check(isDeleted() === !deleted, `yes does it (${problems() || 'no error'})`);
+    }
+
+    // what someone is about to say yes to is never exchanged for something else
+    await start(() => plant('page.about', { draft: page('About us', 'An old draft.') }));
+    await openDoc('About us');
+    await tap(button('Throw away', '.cms-line'));
+    const first = question();
+    await says({ type: 'take-off' });
+    check(first.startsWith('Throw this draft away') && question() === first && $$('.cms-ask').length === 1, `a question stays until it is answered ("${question()}")`);
+    await answerAll();
+    check(stored('page.about').draft === null && !stored('page.about').meta.deleted && !$('.cms-ask'), 'and the answer is the answer to that one');
+    for (const part of parts) delete part.focus;
+    delete win.document.activeElement;
+
+    // a view that there is none of
+    await says({ type: 'open', docId: 'settings.site', view: '__proto__' });
+    await frameReady();
+    check(text($('.cms-where')) === 'Menus and footer', `it cannot bring the editor down either ("${text($('.cms-where'))}")`);
+  });
+
+  await section('and with a draft left on a Humrahe Khair page', async () => {
+    const TEXT = 't-0123456789';
+    const BASE = 'ab'.repeat(32);
+    const says = (words: string) => ({ text: { [TEXT]: [{ t: 'text', v: words }] }, base: BASE });
+    const hekStored = () => readDb().docs['hek/page.atlas'];
+    const setUp = (parts: { draft?: any; published?: any }) => () => {
+      files['/cms-data/hek/index.json'] = [{ id: 'page.index', kind: 'hek', title: 'Humrahe Khair homepage' }, { id: 'page.atlas', kind: 'hek', title: 'Atlas Project page' }];
+      files['/cms-data/hek/media.json'] = [];
+      for (const id of ['page.index', 'page.atlas']) files[`/cms-data/hek/${id}.json`] = { base: BASE, pieces: [{ key: TEXT, kind: 'text', label: 'As written.' }] };
+      editDb((db) => {
+        db.docs = { 'hek/page.atlas': { meta: { id: 'page.atlas', kind: 'hek', title: 'Atlas Project page', rev: 2, publishedRev: parts.published ? 1 : 0, publishedBy: OTHER, publishedAt: realNow(), pendingRev: 0, hasDraft: !!parts.draft, deleted: false, by: OTHER, at: realNow() }, draft: parts.draft || null, pending: null, published: parts.published || null, history: [] } };
+      });
+    };
+    /** Lets the copy of the page say that it is ready, and that it shows what it was sent. */
+    const pageReady = async () => {
+      for (const message of [{ type: 'ready' }, { type: 'applied', base: BASE, missing: [], refused: [] }]) await fromFrame({ source: 'hek-frame', ...message });
+    };
+    const onPage = () => JSON.stringify([...sentToFrame()].reverse().find((m) => m.type === 'init')?.changes || null);
+    const type = async (words: string) => fromFrame({ source: 'hek-frame', type: 'text', key: TEXT, changed: true, nodes: [{ t: 'text', v: words }] });
+    const open = async () => {
+      await click(await listed('Atlas Project page'));
+      await pageReady();
+    };
+
+    const LINE = `An old draft by ${OTHER} is here just now`;
+    const OPEN = 'This is the draft, not the website';
+    await start(setUp({ draft: says('What the draft says.'), published: says('On the website.') }));
+    await open();
+    check(onPage().includes('On the website.') && asPublished() && off('Publish'), `the page opens as the website has it ("${status()}" ${onPage()})`);
+    check(line('draft').startsWith(LINE), `with the line above it ("${line('draft')}")`);
+    await type('My own words.');
+    answer = false;
+    await press('Open', '.cms-line');
+    check(asked.length === 1 && asked[0].includes('Replace your changes'), `which does not replace changes without asking ("${asked.join()}")`);
+    answer = true;
+    await press('Open', '.cms-line');
+    await pageReady();
+    check(onPage().includes('What the draft says.') && line('draft').startsWith(OPEN), `once open, the line says that it is what is shown ("${line('draft')}")`);
+    await press('Undo');
+    await pageReady();
+    check(onPage().includes('My own words.') && line('draft').startsWith(LINE), 'Undo brings back what was there before, and the line with it');
+    await press('Redo');
+    await pageReady();
+    await type('What the draft says, changed.');
+    check(line('draft').startsWith(OPEN), 'and so does Redo, and a change made in it');
+    await click(await listed('Homepage'));
+    await frameReady();
+    await open();
+    check(onPage().includes('What the draft says, changed.') && line('draft').startsWith(OPEN), `it is still said after going away and coming back (${onPage()})`);
+    await press('Publish');
+    await pageReady();
+    check(JSON.stringify(hekStored().published).includes('What the draft says, changed.') && hekStored().draft === null && !line('draft') && asPublished(), `published, it leaves no draft behind (${problems() || status()})`);
+
+    await start(setUp({ draft: says('What the draft says.'), published: says('On the website.') }));
+    await open();
+    await type('My own words.');
+    answer = false;
+    await press('Publish');
+    check(asked.length === 1 && asked[0].includes('throws away the old draft') && hekStored().draft !== null, `publishing something else asks first ("${asked.join()}")`);
+    answer = true;
+    await press('Throw away', '.cms-line');
+    check(hekStored().draft === null && !line('draft') && changed(), `thrown away, what I was writing stays ("${status()}")`);
+    await press('Publish');
+    check(JSON.stringify(hekStored().published).includes('My own words.') && asked.length === 2 && !problems(), `and is published without another question (${problems() || 'no error'})`);
+
+    await start(setUp({ draft: says('What the draft says.'), published: says('On the website.') }));
+    await open();
+    await press('Open', '.cms-line');
+    await pageReady();
+    await press('Throw away', '.cms-line');
+    await pageReady();
+    check(hekStored().draft === null && onPage().includes('On the website.') && asPublished() && !line('draft'), `thrown away while it is shown, the page is as the website has it again (${onPage()})`);
+  });
+
   /* ---- a document that cannot be opened is never a trap (#28) */
 
   const HOSTILE = { title: { toString: 0 } }; // drawing this as text throws
+  const BROKEN = { title: 'Broken list', related: 'not a list', body: body('Text.') }; // the page cannot draw "related"
+  /** What the page's window says when it cannot draw what it was sent. */
+  const cannotDraw = () => fromFrame({ type: 'broken', why: 'related.map is not a function' });
+  const DEEP: any = [];
+  for (let i = 0, at = DEEP; i < 20000; i++) at.push((at = []));
+  /** Lets one stored part of one document come back as something else. */
+  const swapStored = (id: string, which: string, instead: () => any) =>
+    swap('loadContent', (real) => async (site: string, d: string, w: string) => (d === id && w === which ? instead() : real(site, d, w)));
+
   await section('a hostile draft does not take the editor down, and can be thrown away', async () => {
     await start(() => plant('page.about', { draft: HOSTILE }));
-    check((await badge('About us')) === 'draft', 'the draft is listed');
+    await openDoc('About us');
+    check(shownText().includes('Original about text.') && !!line('draft'), 'the page itself opens as ever');
+    await press('Throw away', '.cms-line');
+    check(stored('page.about').draft === null && !line('draft'), 'the draft can be thrown away without being opened');
+
+    await start(() => plant('page.about', { draft: HOSTILE }));
+    await openDoc('About us');
+    quiet = true;
+    await press('Open', '.cms-line');
+    check(!!(await listed('Contact us')) && !!$('.cms-main'), 'the editor is still standing after opening it');
+    await click($('.cms-backdrop'));
+    await press('Throw away', '.cms-line');
+    check(stored('page.about').draft === null && kept('page.about') === null && shownText().includes('Original about text.'), 'and it can be thrown away then, which brings the page back');
+
+    await start(() => plant('page.about', { draft: BROKEN }));
+    await openDoc('About us');
+    await press('Open', '.cms-line');
+    check(shownText().includes('Broken list'), 'another is sent to the page');
+    await cannotDraw();
+    check(problems().startsWith('That could not be drawn, and was undone') && shownText().includes('Original about text.') && asPublished() && !!line('draft'), `and when it cannot be drawn there, everything is as it was before (${problems()})`);
+    // the same draft, once it is what this computer keeps of the page
+    await press('Open', '.cms-line');
+    await openDoc('Contact us');
+    await openDoc('About us');
+    await cannotDraw();
+    check(!!(await listed('Contact us')), 'the list is still there');
+    await click($('.cms-backdrop'));
+    check(pane().includes('This page cannot be shown') && pane().includes('related.map is not a function') && !!button('Throw the draft away') && !button('Throw away my changes'), `the failure is fenced off, with the way out beside it (${pane().slice(0, 120)})`);
+    await press('Throw the draft away');
+    check(stored('page.about').draft === null && stored('page.about').meta.hasDraft === false && kept('page.about') === null, 'the draft is gone, from the store and from this computer');
+    check(shownText().includes('Original about text.'), 'and the page opens again as the website has it');
+    // a record that the editor's own screen cannot draw
+    await start(() => plant('page.about', { published: page('About us', 'On the website.'), meta: { publishedRev: 1, publishedBy: { toString: 0 } } }));
     quiet = true;
     await openDoc('About us');
-    check(!!(await listed('Contact us')) && !!$('.cms-main'), 'the editor is still standing after opening it');
-    check(!!button('Discard') && !!button('History'), `Discard changes and History are offered (the screen says: ${pane().slice(0, 120)})`);
-    await press('Discard');
-    await frameReady();
-    check(stored('page.about').draft === null && stored('page.about').meta.hasDraft === false, 'the draft is gone from the store');
-    check(shownText().includes('Original about text.'), 'and the page opens again as the website has it');
+    check(pane().includes('This page cannot be shown') && !!button('Try again') && !!(await listed('Contact us')), `it does not take the rest of the editor with it either (${pane().slice(0, 120)})`);
     check(editor.titleOf('page', HOSTILE, 'About us') === 'About us' && editor.titleOf('page', { title: 'Real' }, 'x') === 'Real', 'a title that is not text falls back to the name in the list');
   });
 
-  await section('a hostile request is not shown, and an owner can send it back and discard it', async () => {
-    await start(() => plant('story.story-camp', { pending: HOSTILE, meta: waiting() }));
-    quiet = true;
-    await openDoc('Medical camp');
-    check(!!(await listed('About us')), 'the editor is still standing');
-    await click($('.cms-backdrop')); // "All pages" closes again
-    check(!frame() && pane().includes('does not pass the editor'), `the request is not drawn (the screen says: ${pane().slice(0, 140)})`);
-    check(!button('Approve and publish'), 'it cannot be approved');
-    check(!!button('Send back') && !!button('History'), 'Send back and History are offered');
-    await press('Send back');
-    check(stored('story.story-camp').meta.pendingRev === 0 && stored('story.story-camp').meta.hasDraft === true, 'sending it back made it a draft');
-    check(!!button('Discard'), `which can be thrown away (the screen says: ${pane().slice(0, 120)})`);
-    await press('Discard');
-    await frameReady();
-    check(stored('story.story-camp').draft === null && shownText().includes('Original story text.'), 'after that the story opens as the website has it');
-  });
-
-  await section('content that cannot be read, or is nested without end, leaves the same way out', async () => {
+  await section('a draft that cannot be read, or is nested without end, leaves the page as it is', async () => {
     await start(() => {
       plant('settings.home', { draft: { hero: {} } });
       plant('page.contact', { draft: page('Deep') });
     });
-    let deep: any = 'x';
-    for (let i = 0; i < 20000; i++) deep = [deep];
-    const undo = swap('loadContent', (real) => async (site: string, id: string, which: string) => {
-      if (id === 'settings.home' && which === 'draft') return JSON.parse('{'); // what a draft of "{" does in the real store
-      if (id === 'page.contact' && which === 'draft') return { title: 'Deep', body: deep };
-      return real(site, id, which);
-    });
+    const undo = [swapStored('settings.home', 'draft', () => JSON.parse('{')), swapStored('page.contact', 'draft', () => ({ title: 'Deep', body: DEEP }))]; // "{" is what a broken draft holds in the real store
     try {
       await openDoc('Homepage');
-      check(pane().includes('The draft could not be read'), `the message says which part is broken (${pane().slice(0, 140)})`);
-      check(!!button('Discard draft') && !!button('History') && !!button('Try again'), 'Discard draft, History and Try again are offered');
-      await press('History');
-      check(text($('.cms-dialog')).includes('Nothing has been published from the editor yet'), 'History opens');
-      await press('Close');
-      await press('Discard draft');
-      await frameReady();
-      check(stored('settings.home').meta.hasDraft === false && !!frame(), 'discarding the draft brings the homepage back');
-
-      check(util.tooDeep({ title: 'x', body: deep }) && !util.tooDeep(SITE['page.about'].data), 'depth is measured without running out of stack');
-      check(util.uploadsIn({ body: deep }, 'zh').length === 0, 'and so are the pictures in a document');
+      const before = shownText();
+      await press('Open', '.cms-line');
+      check(problems().includes('The draft could not be read') && shownText() === before && !changed(), `the person is told, and the homepage stays (${problems().slice(0, 140)})`);
+      await press('Throw away', '.cms-line');
+      check(stored('settings.home').meta.hasDraft === false && !!frame(), 'it can be thrown away');
+      check(util.tooDeep({ title: 'x', body: DEEP }) && !util.tooDeep(SITE['page.about'].data), 'depth is measured without running out of stack');
+      check(util.uploadsIn({ body: DEEP }, 'zh').length === 0, 'and so are the pictures in a document');
       await openDoc('Contact us');
-      check(pane().includes('nested too deeply') && !!button('Discard draft'), `a bottomless draft is refused, with the way out beside it (${pane().slice(0, 140)})`);
+      await press('Open', '.cms-line');
+      check(problems().includes('nested too deeply') && shownText().includes('Original contact text.') && !!button('Throw away', '.cms-line'), `a bottomless draft is refused, with the way out beside it (${problems().slice(0, 140)})`);
     } finally {
-      undo();
+      undo.reverse().forEach((back) => back());
     }
   });
 
-  await section('a document that fails while being drawn is fenced off, with the way out beside it', async () => {
-    await start(() => plant('page.about', { draft: { title: 'Broken list', related: 'not a list', body: body('Text.') } }));
+  await section('a published version that cannot be read or drawn is replaced by an earlier one', async () => {
+    const breaks: [string, () => any, string][] = [
+      ['cannot be read', () => JSON.parse('{'), 'The published version could not be read'],
+      ['is nested without end', () => ({ title: 'Deep', body: DEEP }), 'nested too deeply'],
+      ['cannot be drawn', () => BROKEN, 'related.map is not a function'],
+    ];
+    for (const [what, broken, why] of breaks) {
+      await start();
+      await openDoc('About us');
+      await typeOnPage('The good version.');
+      await press('Publish');
+      await other(() => elsewhere.publish('zh', ref('page.about'), 'publish', page('About us', 'x'), 1));
+      const undo = swapStored('page.about', 'published', broken);
+      try {
+        quiet = true;
+        await openDoc('About us');
+        if (shownText().includes('Broken list')) await cannotDraw();
+        check(pane().includes('This page cannot be shown') && pane().includes(why) && !!button('Earlier versions') && !!button('Try again') && !button('Throw the draft away'), `one that ${what}: said in plain words (${pane().slice(0, 140)})`);
+        await press('Earlier versions');
+        await click($$('.cms-dialog button').filter((b) => text(b) === 'Bring back')[1]);
+        quiet = false;
+        check(shownText().includes('The good version.') && changed(), `an older version opens in its place ("${status()}" ${pane().slice(0, 100)})`);
+      } finally {
+        undo();
+        quiet = false;
+      }
+      await press('Publish');
+      check(JSON.stringify(stored('page.about').published).includes('The good version.') && stored('page.about').meta.publishedRev === 3 && !problems(), `and is published over it (${problems() || 'no error'})`);
+    }
+
+    // the menus are drawn around every page: a version of them the website would refuse is not used for that
+    await start(() => plant('settings.site', { published: { nav: 5 }, meta: { publishedRev: 1 } }));
     await openDoc('About us');
-    check(!!frame() && !!button('Settings'), 'the draft opens (its page is drawn in the separate frame)');
-    quiet = true;
-    await press('Settings'); // the settings form cannot draw "related"
-    check(!!(await listed('Contact us')), 'the list is still there');
-    await click($('.cms-backdrop'));
-    check(pane().includes('stopped the editor from drawing it') && !!button('Discard draft'), `the failure is fenced off and Discard draft offered (${pane().slice(0, 140)})`);
-    await press('Discard draft');
-    await frameReady();
-    check(stored('page.about').draft === null && shownText().includes('Original about text.'), 'discarding it brings the page back');
+    check(Array.isArray(shown().site.nav), 'menus that cannot be drawn do not come with every page');
+  });
+
+  await section('changes on this computer that cannot be drawn can be thrown away too', async () => {
+    await start(() => plant('page.about', { draft: BROKEN }));
+    await openDoc('About us');
+    await press('Open', '.cms-line');
+    await happen('pagehide');
+    await other(() => elsewhere.discardDraft('zh', ref('page.about'), 1)); // what is left of it is only here
+    await openDoc('About us');
+    await cannotDraw();
+    check(pane().includes('This page cannot be shown') && !button('Throw the draft away'), `the failure is fenced off (${pane().slice(0, 140)})`);
+    answer = false;
+    await press('Throw away my changes');
+    check(asked.length === 1 && kept('page.about') !== null, `throwing the changes away asks first ("${asked.join()}")`);
+    answer = true;
+    await press('Throw away my changes');
+    check(kept('page.about') === null && shownText().includes('Original about text.') && asPublished(), 'then the page opens again as the website has it');
   });
 
   /* ---- work on the page counts as activity; the editor remembers the person (#32, #41) */
 
-  await section('the page frame reports activity, and only for real input', async () => {
-    // the real page frame, in a window that has a parent
+  /** The real page frame, in a window that has a parent: what it says goes to `toEditor`, and `tell` tells it something as the editor does. */
+  async function inFrame(use: (frameWin: any, toEditor: any[], tell: (message: any, origin?: string) => Promise<void>) => Promise<void>) {
     await stop();
     const frameWin = makeWindow(`${PREVIEW}/cms-frame.html`);
     const toEditor: any[] = [];
     Object.defineProperty(frameWin, 'parent', { value: { postMessage: (m: any, origin: string) => toEditor.push({ ...m, to: origin }) } });
     g.window = frameWin;
     g.document = frameWin.document;
-    let frameRoot: any = null;
+    const SiteFrame: any = (await import('../frame/SiteFrame')).default;
+    const frameRoot = createRoot(frameWin.document.getElementById('root'));
     try {
-      const SiteFrame: any = (await import('../frame/SiteFrame')).default;
-      frameRoot = createRoot(frameWin.document.getElementById('root'));
       await act(async () => {
-        frameRoot.render(React.createElement(SiteFrame, { site: {}, home: {}, stories: [] }));
+        frameRoot.render(React.createElement(SiteFrame, { site: SITE['settings.site'].data, home: SITE['settings.home'].data, stories: [], tiles: {} }));
       });
       await settle(3);
+      await use(frameWin, toEditor, async (message, origin = EDITOR) => {
+        const ev: any = new win.Event('message');
+        Object.assign(ev, { data: { source: 'zh-cms', ...message }, origin, source: frameWin.parent });
+        await act(async () => void frameWin.dispatchEvent(ev));
+        await settle(3);
+      });
+    } finally {
+      await act(async () => {
+        frameRoot.unmount();
+      });
+      g.window = win;
+      g.document = win.document;
+    }
+  }
+
+  await section('the page frame shows what the editor sends it, and says what it cannot show', async () => {
+    const [site, home] = ['settings.site', 'settings.home'].map((id) => SITE[id].data);
+    const NEW = 'Words that are not published';
+    await inFrame(async (frameWin, toEditor, tell) => {
+      const seen = () => text(frameWin.document.body);
+      const homepage = { type: 'doc', turn: 1, kind: 'home', docId: 'settings.home', data: { ...home, hero: { ...home.hero, eyebrow: NEW } }, site };
+      const menus = { type: 'doc', turn: 2, kind: 'site', docId: 'settings.site', data: site, home, menus: true, under: 'settings.home' };
+      await tell(homepage, 'https://elsewhere.test');
+      check(!seen().includes(NEW), 'from any other address it takes nothing');
+      await tell(homepage);
+      check(seen().includes(NEW) && toEditor.some((m) => m.type === 'drawn' && m.turn === 1), 'the page is drawn, and the editor is told which one it was');
+      await tell(menus);
+      check(seen().includes(NEW), 'it stays beneath the menus that were opened from it, with what is not published');
+      await tell({ ...menus, turn: 3, under: '' });
+      check(!seen().includes(NEW) && seen().includes(home.hero.text), 'the menus opened by themselves are on the homepage as it is');
+      quiet = true;
+      await tell({ ...homepage, turn: 4, data: { ...home, hero: { ...home.hero, buttons: [null] } } });
+      quiet = false;
+      const broken = toEditor.filter((m) => m.type === 'broken');
+      check(broken.length === 1 && broken[0].turn === 4 && typeof broken[0].why === 'string', `a page that cannot be drawn is reported, with the reason (${JSON.stringify(broken)})`);
+      await tell({ ...homepage, turn: 4, formKey: 1 });
+      check(seen().includes(NEW), 'and the next version of it is drawn again');
+    });
+  });
+
+  await section('words are typed where they stand on the page', async () => {
+    const [site, home] = ['settings.site', 'settings.home'].map((id) => SITE[id].data);
+    const { around, BANDS } = await import('../frame/things');
+    const { markDocument } = await import('../shared/tagging.mjs');
+    const astray = markDocument('home', home).fields.flatMap(({ path, marked }: any) => (marked ? path.join('.') : [])).filter((at: string) => {
+      let [band, up] = [at, around(at)];
+      while (up && up !== band) [band, up] = [up, around(up)];
+      return !(band in BANDS);
+    });
+    check(!astray.length, `every word of the homepage belongs to one of its sections (${astray.join(', ')})`);
+    check(around('footer.columns.1.links.0.label') === 'footer.columns.1.links.0' && around('nav.2.children.1') === 'nav.2' && around('nav.2') === 'nav', 'and an entry of the menu to the one that opens it');
+    await inFrame(async (frameWin, toEditor, tell) => {
+      const $ = (selector: string) => frameWin.document.querySelector(selector);
+      const box = () => $('.cms-typing');
+      const patches = () => toEditor.filter((m) => m.type === 'patch');
+      const send = (el: any, type: string, more: any = {}) => act(async () => void el.dispatchEvent(Object.assign(new win.Event(type, { bubbles: true, cancelable: true }), more)));
+      const type = async (words: string) => {
+        box().textContent = words;
+        await send(box(), 'input');
+      };
+      const homepage = { type: 'doc', turn: 1, formKey: 0, ack: 0, kind: 'home', docId: 'settings.home', data: home, site };
+      await tell(homepage);
+      await send($('.hero h1'), 'click');
+      check(box()?.textContent === home.hero.title && $('.hero h1').contains(box()), `a click puts the words as they were written into a box of their own ("${box()?.textContent}")`);
+      await type('Dignity\u00a0first');
+      const [patch] = patches();
+      check(patches().length === 1 && patch.path.join('.') === 'hero.title' && patch.value === 'Dignity first' && patch.seq === 1, `every change is told to the editor, with plain spaces (${JSON.stringify(patch)})`);
+      const written = box();
+      const data = { ...home, hero: { ...home.hero, title: 'Dignity first' } };
+      await tell({ ...homepage, data, ack: 1 });
+      check(box() === written, 'whoever types keeps the box when the editor answers');
+      await send(box(), 'keydown', { key: 'Escape' });
+      check(!box() && text($('.hero h1')).includes('Dignity first'), 'at the end the site draws the new words');
+
+      await send($('.hero h1'), 'click');
+      await tell({ ...homepage, ack: 1, formKey: 1 });
+      check(box()?.textContent === home.hero.title, 'an undo is seen at once, and the typing goes on');
+      await tell({ type: 'opening' });
+      check(!box(), 'when another page is on its way, nothing is written into this one any more');
+
+      const email = site.footer.contactEmail;
+      await tell({ type: 'doc', turn: 2, formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'footer.contactEmail' });
+      check(box()?.textContent === email && !!box().closest('.site-footer'), 'the settings of the site open at the words that were clicked on another page');
+      await type('');
+      check(patches().pop().remove === true, 'words that are taken out leave nothing behind');
+    });
+  });
+
+  await section('the page frame reports activity, and only for real input', async () => {
+    await inFrame(async (frameWin, toEditor) => {
       check(toEditor.length === 1 && toEditor[0].type === 'ready', 'the frame says it is ready');
       ahead += 6000;
       frameWin._dispatchEvent(new win.Event('keydown'), true); // a key the person really pressed
@@ -674,15 +1291,7 @@ async function main() {
       ahead += 6000;
       frameWin.dispatchEvent(new win.Event('keydown')); // one a script made up
       check(toEditor.filter((m) => m.type === 'active').length === 1, 'a made-up key press does not');
-    } finally {
-      if (frameRoot) {
-        await act(async () => {
-          frameRoot.unmount();
-        });
-      }
-      g.window = win;
-      g.document = win.document;
-    }
+    });
 
     const heard: string[] = [];
     const listeners: Record<string, (e: any) => void> = {};
@@ -741,7 +1350,7 @@ async function main() {
         backend.signedInAt = async () => realNow() - 31 * 24 * 60 * 60_000;
       });
       check(!$('.cms-top') && !!button('Sign in with Google'), 'a sign-in from 31 days ago is not kept');
-      check(text($('.cms-notice')).includes('every 30 days'), `and the sign-in screen says why ("${text($('.cms-notice'))}")`);
+      check(said($('.cms-gate')).includes('Please sign in again') && said($('.cms-gate')).includes('every 30 days'), `and the sign-in screen says why ("${said($('.cms-gate'))}")`);
       await start(() => {
         backend.mode = 'firebase';
         backend.signedInAt = async () => realNow() - 29 * 24 * 60 * 60_000;
@@ -752,7 +1361,7 @@ async function main() {
     }
   });
 
-  /* ---- unsent changes are kept on this computer, so nothing needs asking (#42) */
+  /* ---- unpublished changes are kept on this computer, so nothing needs asking (#42) */
 
   await section('every way out of a page keeps its changes, without asking', async () => {
     await start();
@@ -761,42 +1370,34 @@ async function main() {
     const stillHere = () => !!frame() && shownText().includes('My words.') && changed();
     asked = [];
     await click(await listed('Contact us'));
-    await frameReady();
     check(asked.length === 0 && shownText().includes('Original contact text.'), 'another page opens without a question');
     check(JSON.stringify(kept('page.about')).includes('My words.'), 'and the words typed on the first are kept on this computer');
     check((await badge('About us')) === 'changed', `which "All pages" shows (badge: "${await badge('About us')}")`);
     await click($('.cms-backdrop'));
-    await click(labelled('Back'));
-    await frameReady();
+    await press('Back');
     check(stillHere(), `Back returns to it, with the words ("${status()}")`);
 
     await fromFrame({ type: 'open', docId: 'page.contact' });
-    await frameReady();
     check(asked.length === 0 && shownText().includes('Original contact text.'), 'a link on the page goes to that page, without a question');
-    await click(labelled('Back'));
-    await frameReady();
+    await press('Back');
     await fromFrame({ type: 'open', docId: 'settings.site', menus: true, focus: 'nav.1' });
-    await frameReady();
     await settle();
     check(text($('.cms-where')).includes('Menus and footer') && shown().menus === true, `the cog opens the menus and footer for editing ("${text($('.cms-where'))}")`);
     check(shown().focus === 'nav.1', 'the menu item whose cog was clicked is passed on, to be opened at once');
-    check(!!shown().under && shown().under.kind === 'page' && JSON.stringify(shown().under.data).includes('My words.'), 'and the page it was clicked on is drawn beneath the menus, with its unsent changes');
+    check(shown().under === 'page.about', 'and so is the page it was clicked on, which stays beneath the menus');
     await fromFrame({ type: 'open', docId: 'settings.site', view: 'stories' });
-    await frameReady();
     check(text($('.cms-where')).includes('Stories') && shown().menus === false && shown().view === 'stories', `the Stories tab opens the stories page ("${text($('.cms-where'))}")`);
     await fromFrame({ type: 'open', docId: 'page.nowhere' });
-    check(banner().includes('cannot be changed in the editor'), `a link to a page the editor does not have says so ("${banner().slice(0, 60)}")`);
-    await click(labelled('Back'));
-    await frameReady();
-    await click(labelled('Back'));
-    await frameReady();
+    check(notice().includes('That page cannot be changed here'), `a link to a page the editor does not have says so ("${notice()}")`);
+    await press('Back');
+    await press('Back');
     check(stillHere() && asked.length === 0, 'and Back finds the way to the first page again');
 
     const closing: any = new win.Event('beforeunload', { cancelable: true });
     win.dispatchEvent(closing);
     check(closing.defaultPrevented === false, 'closing the tab does not warn: nothing would be lost');
 
-    // bringing an older version back from History would replace the words, so that still asks first
+    // bringing an earlier version back would replace the words, so that still asks first
     answer = false;
     editDb((db) => {
       db.docs = db.docs || {};
@@ -808,35 +1409,33 @@ async function main() {
         history: [{ rev: 1, action: 'publish', title: 'About us', by: OTHER, author: OTHER, at: realNow(), data: page('About us', 'An older version.') }],
       };
     });
-    await press('History');
+    await press('Earlier versions');
     asked = [];
-    await press('Bring back as a draft');
+    await press('Bring back');
     check(asked.length === 1 && stillHere(), `bringing back an older version asks (${asked.length})`);
     await press('Close');
     editDb((db) => delete db.docs['zh/page.about']);
 
-    // Discard changes forgets them, after asking
+    // throwing them away forgets them, after asking
     answer = true;
     asked = [];
-    await press('Discard');
-    await frameReady();
-    check(asked.length === 1 && kept('page.about') === null && shownText().includes('Original about text.') && status() === 'Same as the website', `Discard changes asks, then forgets them ("${status()}")`);
+    await discard();
+    check(asked.length === 1 && kept('page.about') === null && shownText().includes('Original about text.') && asPublished(), `they can be thrown away, which asks, and then forgets them ("${status()}")`);
 
-    // a new page opens straight away; nothing is stored until it is sent
+    // a new page opens straight away; nothing is stored until it is published
     asked = [];
     await click(await newButton(0));
     await typeInto($('.cms-dialog input'), 'Summer camp');
     await press('Create');
-    await frameReady();
-    check(asked.length === 0 && status() === 'New page · nothing written yet', `the new page opens ("${status()}")`);
+    check(asked.length === 0 && status() === 'New page', `the new page opens ("${status()}")`);
     check(stored('page.summer-camp') === null && stored('page.about') === null, 'and nothing reached the store');
-    check(!button('Ask to remove from website'), 'a page that has never been on the website is not offered for removal');
+    check(shown().stand === 'new', 'the page is told that it has never been on the website, so it does not offer to take it off');
   });
 
   await section('undo and redo go back and forth in useful steps', async () => {
     await start();
     await openDoc('About us');
-    check(offL('Undo') && offL('Redo'), 'there is nothing to undo or redo at first');
+    check(off('Undo') && off('Redo'), 'there is nothing to undo or redo at first');
     // a sentence typed a few letters at a time is one step; the next sentence is another
     await typeOnPage('Hello');
     await typeOnPage('Hello wor');
@@ -848,30 +1447,23 @@ async function main() {
     ahead += 2000;
     await typeOnPage('Hello world. Second one. Third part');
 
-    await click(labelled('Undo'));
-    await frameReady();
+    await press('Undo');
     check(shownText().includes('Third') && !shownText().includes('Third part'), 'Undo takes back what was typed after the pause');
-    await click(labelled('Undo'));
-    await frameReady();
+    await press('Undo');
     check(shownText().includes('Second one.') && !shownText().includes('Third'), 'then the words before it');
-    await click(labelled('Undo'));
-    await frameReady();
+    await press('Undo');
     check(shownText().includes('Hello world.') && !shownText().includes('Second'), 'then the second sentence, as a whole');
-    await click(labelled('Undo'));
-    await frameReady();
-    check(shownText().includes('Original about text.') && status() === 'Same as the website' && kept('page.about') === null && offL('Undo'), `and all the way back: no changes, nothing kept ("${status()}")`);
+    await press('Undo');
+    check(shownText().includes('Original about text.') && asPublished() && kept('page.about') === null && off('Undo'), `and all the way back: no changes, nothing kept ("${status()}")`);
 
-    await click(labelled('Redo'));
-    await frameReady();
+    await press('Redo');
     check(shownText().includes('Hello world.') && changed(), `Redo brings the first sentence back ("${status()}")`);
     await fromFrame({ type: 'undo' });
-    await frameReady();
     check(shownText().includes('Original about text.'), 'Ctrl+Z on the page asks the editor to undo a step, the same way');
     await fromFrame({ type: 'redo' });
-    await frameReady();
     check(shownText().includes('Hello world.'), 'and Ctrl+Y to redo one');
     await typeOnPage('Hello world.', 'Something new.');
-    check(offL('Redo') && !offL('Undo'), 'a new change ends what could be redone');
+    check(off('Redo') && !off('Undo'), 'a new change ends what could be redone');
   });
 
   await section('changes are kept on this computer, and are still there when the editor is opened again', async () => {
@@ -890,46 +1482,48 @@ async function main() {
     check(text($('.cms-where')).includes('Homepage'), 'a fresh tab opens on the homepage');
     await openDoc('About us');
     check(shownText().includes('And more.') && changed(), `the changes are still there ("${status()}")`);
-    await press('Send for approval');
-    check(JSON.stringify(stored('page.about').pending).includes('And more.') && kept('page.about') === null, 'sending them puts them in the request, and this computer forgets them');
+    await press('Publish');
+    check(JSON.stringify(stored('page.about').published).includes('And more.') && kept('page.about') === null, 'publishing puts them on the website, and this computer forgets them');
   });
 
   await section('the bar folds away and a small tab brings it back; the page keeps its tools and changes meanwhile', async () => {
     await start();
     await openDoc('About us');
     await typeOnPage('Folded words.');
-    await click(labelled('Hide the bar'));
+    await press('Hide the bar');
     const folded = () => String($('.cms-top').className).includes('cms-top--hidden');
-    check(folded() && !!labelled('Show the bar'), 'hiding it leaves only the small tab');
-    check(!!button('Send for approval') && changed(), "the page's tools are only out of sight, and its changes are untouched");
+    check(folded() && !!button('Show the bar'), 'hiding it leaves only the small tab');
+    check(!!button('Publish') && changed(), "the page's tools are only out of sight, and its changes are untouched");
     check(win.localStorage.getItem('zh-cms-bar-hidden') === '1', 'this computer remembers that it is folded');
     await happen('pagehide');
     await reopenTab();
-    check(folded() && !!labelled('Show the bar'), 'a new tab opens with it folded');
-    await click(labelled('Show the bar'));
-    check(!folded() && !labelled('Show the bar'), 'the tab brings the bar back');
+    check(folded() && !!button('Show the bar'), 'a new tab opens with it folded');
+    await press('Show the bar');
+    check(!folded() && !button('Show the bar'), 'the tab brings the bar back');
     check(win.localStorage.getItem('zh-cms-bar-hidden') === null, 'and this computer forgets that it was folded');
     await openDoc('About us');
     check(shownText().includes('Folded words.') && changed(), `the changes are still there ("${status()}")`);
   });
 
-  await section('while a request is on its way the page takes no changes, and what waits is what is shown', async () => {
+  await section('while a change is being published the page takes no more, and what still slips in is kept', async () => {
     await start();
     await openDoc('Contact us');
     await typeOnPage('Edit A.');
-    const held = holdBack('request');
+    const live = () => JSON.stringify(stored('page.contact').published);
+    const held = holdBack('publish');
     try {
-      await click(button('Send for approval'));
-      check(shown().locked === true, 'the page is told to take no changes while the request is sent');
-      await typeOnPage('Edit A.', 'Edit B, slipped in while sending.');
+      await press('Publish');
+      check(shown().locked === true && off('Publish') && status() === 'Publishing…', 'the page is told to take no changes, and the bar says what is happening');
+      await typeOnPage('Edit A.', 'Edit B, slipped in meanwhile.');
       await held.answer();
     } finally {
       held.undo();
     }
-    check(status() === 'Waiting for approval', 'the request is waiting');
-    check(JSON.stringify(stored('page.contact').pending).includes('Edit A.') && !JSON.stringify(stored('page.contact').pending).includes('Edit B'), 'it holds what was sent');
-    check(!shownText().includes('Edit B') && shownText().includes('Edit A.'), 'and the page shows exactly that, not words that are not in the request');
-    check(text($('.cms-notice')).includes('not part of the request'), `the person is told ("${text($('.cms-notice')).slice(0, 90)}")`);
+    check(live().includes('Edit A.') && !live().includes('Edit B'), 'what is published is what was there when Publish was pressed');
+    check(shownText().includes('Edit B') && shown().locked === false && changed(), `the rest is still on the page, as a change not published yet ("${status()}")`);
+    check(JSON.stringify(kept('page.contact')).includes('Edit B'), 'and kept on this computer');
+    await press('Publish');
+    check(live().includes('Edit B') && !asked.length && asPublished(), `so it can be published next ("${status()}" ${problems()})`);
   });
 
   /* ---- taking pages off the website, and never opening one empty (#45, #9) */
@@ -938,10 +1532,19 @@ async function main() {
     await start(() => plant('page.summer-camp', { published: page('Summer camp', 'Camp text.'), meta: { title: 'Summer camp', rev: 3, publishedRev: 3, publishedBy: OTHER, publishedAt: realNow(), hasDraft: false } }));
     await openDoc('Summer camp');
     check(detail().startsWith('Published') && shownText().includes('Camp text.'), 'the published page opens with its content');
-    await press('Settings');
-    check(!!button('Ask to remove from website'), 'and "Ask to remove from website" is offered in Settings');
-    await press('Ask to remove from website');
-    check(stored('page.summer-camp').meta.pendingAction === 'remove', 'the request to remove it is made');
+    check(shown().stand === 'on' && !shown().dirty, 'and the page is told that it can be taken off');
+    await typeOnPage('Camp text.', 'A change.');
+    check(shown().dirty, 'but not while there are changes that are not published');
+    await takeOff();
+    check(!asked.length && !stored('page.summer-camp').meta.deleted, 'and if it asks for it all the same, nothing happens');
+    await press('Undo');
+    answer = false;
+    await takeOff();
+    check(asked.length === 1 && asked[0].includes('“Summer camp”') && !stored('page.summer-camp').meta.deleted, `it asks first (${asked.join()})`);
+    answer = true;
+    await takeOff();
+    check(stored('page.summer-camp').meta.deleted === true && stored('page.summer-camp').meta.publishedBy === ME && status() === 'Off the website', `then the page is taken off ("${status()}" ${problems()})`);
+    check(off('Publish') && shown().stand === 'off', 'and the page is told that it can be put back');
   });
 
   await section('a page of the website is never opened as an empty one', async () => {
@@ -953,7 +1556,7 @@ async function main() {
     });
     await showRemoved();
     await openDoc('About us');
-    check(!frame() && !shownText(), 'no page is drawn, least of all an empty one');
+    check($('.cms-stage').hasAttribute('hidden') && shown().docId !== 'page.about', 'no page is drawn, least of all an empty one');
     check(pane().includes('an empty page here could replace the real one'), `the reason is given (${pane().slice(0, 160)})`);
 
     // a record with nothing published, whose page the list wrongly did not have: the page itself is still found
@@ -972,25 +1575,105 @@ async function main() {
     check(!(await listed('About us')) && !frame(), 'instead of being taken for a website with no pages');
   });
 
-  await section('the review bar says when it cannot compare, instead of showing everything as new', async () => {
-    await start(() => {
-      plant('page.about', { pending: page('About us', 'One short line.'), meta: waiting() });
-      plant('page.fresh', { pending: page('Fresh page', 'Brand new.'), meta: waiting({ title: 'Fresh page' }) });
-    });
+  await section('"What changed" says when it cannot compare, instead of showing everything as new', async () => {
+    await start();
     await openDoc('About us');
-    files['/cms-data/zh/page.about.json'] = NOT_ANSWERING; // the website's version cannot be fetched just now
-    await press('What would change');
-    check(text($('.cms-review')).includes('could not be loaded') && !$('.cms-diff'), `the comparison is reported as unavailable (${text($('.cms-review')).slice(-170)})`);
+    await typeOnPage('One short line.');
+    await press('Publish');
+    files['/cms-data/zh/page.about.json'] = NOT_ANSWERING; // what the website had before cannot be fetched just now
+    await press('Earlier versions');
+    await press('What changed');
+    check(text($('.cms-dialog')).includes('could not be loaded') && !$('.cms-diff'), `the comparison is reported as unavailable (${text($('.cms-dialog')).slice(-120)})`);
 
     files = siteFiles();
-    await press('Hide changes');
-    await press('What would change');
+    await press('What changed'); // (which puts away what it said)
+    await press('What changed');
     const lines = $$('.cms-diff-line').map((l) => text(l));
-    check(lines.some((l) => l.includes('Original about text.')) && lines.some((l) => l.includes('One short line.')), 'once it can be fetched, what would go is listed beside what would come');
+    check(lines.some((l) => l.includes('Original about text.')) && lines.some((l) => l.includes('One short line.')), 'once it can be fetched, what went is listed beside what came');
+  });
 
-    await openDoc('Fresh page');
-    await press('What would change');
-    check(text($('.cms-review')).includes('everything in it is listed as new') && $$('.cms-diff-line').length > 0, 'for something that has never been on the website the bar says there is nothing to compare with');
+  await section('a page changed in the repository after it was published here opens as it is there', async () => {
+    const HOUR = 3600_000;
+    const was = page('About us', 'Published from the editor.');
+    /** The page as published two hours ago; its file was changed in the repository so many hours ago. */
+    const setUp = (hoursAgo: number, meta: any = {}) => () => {
+      plant('page.about', { published: was, meta: { publishedRev: 1, publishedBy: OTHER, publishedAt: realNow() - 2 * HOUR, ...meta } });
+      editDb((db) => (db.docs['zh/page.about'].history = [{ rev: 1, action: 'publish', title: 'About us', by: OTHER, author: OTHER, at: realNow() - 2 * HOUR, data: was }]));
+      files['/cms-data/zh/index.json'].forEach((e: any) => (e.changed = realNow() - hoursAgo * HOUR));
+    };
+    await start(setUp(3));
+    await openDoc('About us');
+    check(shownText().includes('Published from the editor.'), `a file changed before that says nothing new (${shownText().slice(0, 120)})`);
+
+    await start(setUp(1));
+    await openDoc('About us');
+    check(shownText().includes('Original about text.') && asPublished(), `a file changed since is what opens (${status()}: ${shownText().slice(0, 120)})`);
+    await typeOnPage('Original about text.', 'And a line more.');
+    await press('Publish');
+    check(JSON.stringify(stored('page.about').published).includes('And a line more.') && stored('page.about').meta.publishedRev === 2, 'and what is published from it, over the older version');
+    await reopenTab();
+    await openDoc('About us');
+    check(shownText().includes('And a line more.'), 'which then is the newer one again');
+
+    // taking the page off and putting it back is later still, but it changes no words
+    await start(setUp(1, { rev: 3, publishedRev: 3, publishedAt: realNow() }));
+    await openDoc('About us');
+    check(shownText().includes('Original about text.'), 'putting a page back does not make its older words the newer ones');
+
+    // the menus that every page is drawn with
+    const menus = { ...SITE['settings.site'].data, siteTitle: 'An older name' };
+    await start(() => {
+      plant('settings.site', { published: menus, meta: { publishedRev: 1, publishedAt: realNow() - 2 * HOUR } });
+      editDb((db) => (db.docs['zh/settings.site'].history = [{ rev: 1, action: 'publish', title: 'Menus', by: OTHER, author: OTHER, at: realNow() - 2 * HOUR, data: menus }]));
+      files['/cms-data/zh/index.json'].forEach((e: any) => (e.changed = realNow() - HOUR));
+    });
+    await openDoc('About us');
+    check(shown().site && shown().site.siteTitle === SITE['settings.site'].data.siteTitle, `nor are pages drawn with the older menus (${shown().site && shown().site.siteTitle})`);
+  });
+
+  await section('changes kept on this computer do not undo a later change in the repository without a question', async () => {
+    const HOUR = 3600_000;
+    /** The page's file as somebody changed it in the repository so many hours ago; the editor was then built again. */
+    const fileChanged = (hoursAgo: number) => files['/cms-data/zh/index.json'].filter((e: any) => e.id === 'page.about').forEach((e: any) => (e.changed = realNow() - hoursAgo * HOUR));
+    /** Opens the page again, and publishes what this computer kept of it, answering no to whatever is asked first. */
+    const publishKept = async () => {
+      await reopenTab();
+      await openDoc('About us');
+      check(shownText().includes('Words of mine.'), `what was typed is there again (${shownText().slice(0, 120)})`);
+      asked = [];
+      answer = false;
+      await press('Publish');
+      answer = true;
+      return asked.length;
+    };
+    for (const before of ['never published here', 'published here before']) {
+      await start(() => {
+        if (before === 'published here before') plant('page.about', { published: page('About us', 'Published from the editor.'), meta: { publishedRev: 1, publishedBy: OTHER, publishedAt: realNow() - 2 * HOUR } });
+        fileChanged(3);
+      });
+      await openDoc('About us');
+      await typeOnPage('Words of mine.');
+      await happen('pagehide');
+      const was = JSON.stringify(stored('page.about'));
+      fileChanged(1);
+      check((await publishKept()) === 1 && JSON.stringify(stored('page.about')) === was, `a page ${before}, whose file is newer than the changes: publishing them asks first (${asked.join() || 'nothing was asked'})`);
+      check((await publishKept()) === 1, 'also when the page is opened once more');
+      await press('Publish');
+      check(JSON.stringify(stored('page.about').published).includes('Words of mine.') && kept('page.about') === null, 'and yes publishes them');
+
+      // the same with changes made from the file as it is
+      await typeOnPage('Words of mine.', 'And more.');
+      await happen('pagehide');
+      check((await publishKept()) === 0 && JSON.stringify(stored('page.about').published).includes('And more.'), `nothing is asked about changes that were made from it (${asked.join()})`);
+    }
+
+    // an earlier editor did not write down what its changes were made from
+    await typeOnPage('Words of mine.', 'Once again.');
+    await stop();
+    const key = `zh-cms-unsent|${ME}|zh|page.about`;
+    const { file, ...earlier } = JSON.parse(win.localStorage.getItem(key));
+    win.localStorage.setItem(key, JSON.stringify(earlier));
+    check(Number.isInteger(file) && (await publishKept()) === 1, 'when it is not known what they were made from, it asks too');
   });
 
   await section('the editor is given the pages that were taken off the website', async () => {
@@ -998,7 +1681,7 @@ async function main() {
     try {
       const mdx = (title: string, line: string) => ['---', `title: ${title}`, '---', '', line, ''].join(LF);
       for (const dir of ['content/pages', 'content/stories', 'content/settings', 'content/.removed/pages', 'content/.removed/stories']) fs.mkdirSync(path.join(work, dir), { recursive: true });
-      fs.writeFileSync(path.join(work, 'content/pages/here.mdx'), mdx('Here', 'A page that is on the website.'));
+      fs.writeFileSync(path.join(work, 'content/pages/here.mdx'), mdx('Here', 'A page that is on the website.').replace('title: Here', `title: Here${LF}heroImage: /assets/a-photo.jpg`));
       fs.writeFileSync(path.join(work, 'content/.removed/pages/gone.mdx'), mdx('Gone', 'A page that was taken off the website.'));
       fs.writeFileSync(path.join(work, 'content/.removed/pages/here.mdx'), mdx('Here (old)', 'An older copy of a page that is back.'));
       fs.writeFileSync(path.join(work, 'content/.removed/stories/story-gone.mdx'), mdx('Gone story', 'A story that was taken off the website.'));
@@ -1007,6 +1690,22 @@ async function main() {
       const repo = process.cwd();
       const tsx = path.join(repo, 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');
       const script = path.join(repo, 'cms', 'scripts', 'export-content.ts');
+      // the website's history: somebody made it, the workflow published into it, and somebody changed a page
+      const commit = (message: string, day: string) => {
+        const git = (...args: string[]) => spawnSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@example.org', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=no-hooks', '-c', 'core.autocrlf=false', ...args], { cwd: work, encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_DATE: `${day}T12:00:00Z` } });
+        const done = [git('init', '-q'), git('add', '-A'), git('commit', '-q', '-m', message)];
+        check(done.every(({ status }) => status === 0), `the made-up website has a history (${done.map((d) => d.stderr).join('')})`);
+      };
+      const gone = path.join(work, 'content/pages/gone.mdx');
+      fs.renameSync(path.join(work, 'content/.removed/pages/gone.mdx'), gone);
+      commit('The website', '2026-11-01');
+      fs.appendFileSync(path.join(work, 'content/pages/here.mdx'), `${LF}Published.${LF}`);
+      fs.writeFileSync(path.join(work, 'content/pages/new.mdx'), mdx('New', 'A page made in the editor.'));
+      commit('Publish edits from the site editor', '2026-11-02');
+      fs.appendFileSync(gone, `${LF}Changed by hand.${LF}`);
+      commit('New looks', '2026-11-03');
+      fs.renameSync(gone, path.join(work, 'content/.removed/pages/gone.mdx'));
+      commit('Publish edits from the site editor', '2026-11-04');
       const run = spawnSync(`"${tsx}"`, [`"${script}"`], { cwd: work, encoding: 'utf8', shell: true });
       check(run.status === 0, `the export runs (${String(run.stderr).slice(0, 200)})`);
       const out = path.join(work, 'public', 'cms-data', 'zh');
@@ -1016,7 +1715,12 @@ async function main() {
       check(index.some((e) => e.id === 'story.story-gone' && e.kind === 'story'), 'and so is a removed story');
       check(read('page.gone.json').includes('A page that was taken off the website.'), 'with its content, so it never opens blank');
       check(validateDoc('page', JSON.parse(read('page.gone.json') || '{}')).length === 0, 'in the form the editor works with');
+      const days = Object.fromEntries(index.map((e) => [e.id, e.changed && new Date(e.changed).toISOString().slice(0, 10)]));
+      check(days['page.here'] === '2026-11-01' && days['page.gone'] === '2026-11-03' && 'page.new' in days && !days['page.new'], `and with when somebody last changed its file, which publishing does not count as (${JSON.stringify(days)})`);
       check(index.filter((e) => e.id === 'page.here').length === 1 && read('page.here.json').includes('A page that is on the website.'), 'a page that is on the website keeps its live copy');
+      // what the website adds to a page to show it must not come along: such a page could not be published again
+      const here = JSON.parse(read('page.here.json') || '{}');
+      check(Object.keys(here).join() === 'title,heroImage,body' && validateDoc('page', here).length === 0, `with what its file says and nothing more (${Object.keys(here).join()})`);
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
@@ -1042,84 +1746,84 @@ async function main() {
 
     const taken = ['page.about', 'page.story-old', 'story.story-camp', 'story.fair', 'settings.home'];
     const used = 'That web address is already used';
-    check(admin.newDocProblem('page', 'Fair', 'fair', taken) === used, 'a page cannot take the address of a story');
-    check(admin.newDocProblem('story', 'Old', 'story-old', taken) === used, 'a story cannot take the address of a page');
-    check(admin.newDocProblem('page', 'About', 'about', taken) === used && admin.newDocProblem('story', 'Camp', 'story-camp', taken) === used, 'nor can either take one of its own kind');
-    check(admin.newDocProblem('page', 'Summer camp', 'summer-camp', taken) === null && admin.newDocProblem('story', 'Summer camp', 'story-summer-camp', taken) === null, 'a free address is accepted');
-    check(admin.newDocProblem('page', '', 'summer-camp', taken) !== null && admin.newDocProblem('page', 'Index', 'index', taken) !== null, "a title is needed, and the site's own names stay refused");
+
+    check(newDocProblem('page', 'Fair', 'fair', taken) === used, 'a page cannot take the address of a story');
+    check(newDocProblem('story', 'Old', 'story-old', taken) === used, 'a story cannot take the address of a page');
+    check(newDocProblem('page', 'About', 'about', taken) === used && newDocProblem('story', 'Camp', 'story-camp', taken) === used, 'nor can either take one of its own kind');
+    check(newDocProblem('page', 'Summer camp', 'summer-camp', taken) === null && newDocProblem('story', 'Summer camp', 'story-summer-camp', taken) === null, 'a free address is accepted');
+    check(newDocProblem('page', '', 'summer-camp', taken) !== null && newDocProblem('page', 'Index', 'index', taken) !== null, "a title is needed, and the site's own names stay refused");
   });
 
-  /* ---- an approver sees every picture they approve (#1) */
+  /* ---- nothing is published with a picture that cannot be shown (#1) */
 
   const HASH = 'ab12'.repeat(10);
   const PICTURE = `/assets/uploads/cms/${HASH}.webp`;
   const withPicture = { title: 'About us', heroImage: PICTURE, body: body('With a new banner.') };
-  await section('a change cannot be approved while one of its pictures cannot be seen', async () => {
-    check(validateDoc('page', withPicture).length === 0, 'the example is a request the checks accept');
-    await start(() => plant('page.about', { pending: withPicture, meta: waiting() }));
+  await section('a change cannot be published while one of its pictures cannot be shown', async () => {
+    check(validateDoc('page', withPicture).length === 0, 'the example is a page the checks accept');
+    await start(() => plant('page.about', { draft: withPicture }));
     await openDoc('About us');
-    check(!!button('Approve and publish') && off('Approve and publish'), 'Approve is switched off while the picture is in neither the store nor the website');
-    check(text($('.cms-review')).includes('cannot be shown') && text($('.cms-review')).includes('Nobody should approve'), `and the bar says why (${text($('.cms-review')).slice(-200)})`);
-    check(!off('Send back'), 'it can still be sent back');
-
-    // the picture turning up afterwards does not help: the request has to be opened again to see it
+    await press('Open', '.cms-line');
+    await press('Publish');
+    check(problems().includes('A picture used here cannot be shown') && stored('page.about').published === null, `a picture that is in neither the store nor the website stops it (${problems().slice(0, 120)})`);
+    check(!off('Publish') && stored('page.about').meta.hasDraft === true && changed(), 'and nothing is lost');
     editDb((db) => (db.media[`zh/assets/uploads/cms/${HASH}.webp`] = 'data:image/webp;base64,AAAA'));
-    await comeBack();
-    check(off('Approve and publish'), 'a picture stored after the request was opened was still never seen, so Approve stays off');
-    await openDoc('About us');
-    check(!off('Approve and publish'), 'once the request is opened again with the picture in the store, it can be approved');
-    const shots = $$('.cms-shots img');
-    check(shots.length === 1 && shots[0].getAttribute('src') === 'data:image/webp;base64,AAAA', 'and the bar itself shows the new picture');
+    await press('Publish');
+    check(!problems() && JSON.stringify(stored('page.about').published).includes(PICTURE), `once the picture is there, it can be published (${problems() || 'no error'})`);
 
     // a picture the website already has needs nothing from the store
     await start(() => {
       files['/cms-data/zh/media.json'] = [{ path: PICTURE, bytes: 10 }];
-      plant('page.about', { pending: withPicture, meta: waiting() });
+      plant('page.about', { draft: withPicture });
     });
     await openDoc('About us');
-    check(!off('Approve and publish') && $$('.cms-shots img').length === 0, 'a picture that is already on the website does not hold an approval up');
+    await press('Open', '.cms-line');
+    await press('Publish');
+    check(!problems() && stored('page.about').meta.publishedRev === 2, `a picture that is already on the website does not hold publishing up (${problems() || 'no error'})`);
 
     const asks: string[] = [];
     const fake: any = { imageUrl: async (site: string, where: string) => (asks.push(`${site}:${where}`), where.includes('c'.repeat(40)) ? 'data:image/webp;base64,BBBB' : null) };
     const hek = { images: { 'i-0123456789': { src: `images/cms/${'c'.repeat(40)}.webp` }, 'i-0123456780': { src: `images/cms/${'d'.repeat(40)}.jpg` }, 'i-0123456781': { src: 'images/team.jpg' } } };
-    const found = await util.checkUploads(fake, 'hek', hek, []);
-    check(found.fresh.length === 1 && found.fresh[0].path === `assets/uploads/cms/${'c'.repeat(40)}.webp`, 'a Humrahe Khair picture in the store is found under the name the store uses');
-    check(found.missing.join() === `assets/uploads/cms/${'d'.repeat(40)}.jpg`, 'and one that is nowhere is reported missing');
+    const why = (from: any, site: string, data: any, onWebsite: any[]): Promise<string> => util.checkUploads(from, site, data, onWebsite).then(() => '', (e: any) => `${e.message} ${e.more}`);
+    check((await why(fake, 'hek', hek, [])).startsWith('A picture used here cannot be shown'), 'a Humrahe Khair picture in the store is found under the name the store uses, and one that is nowhere is missed');
     check(asks.every((a) => a.startsWith('hek:assets/uploads/cms/')) && asks.length === 2, "only uploaded pictures are looked up, in that site's own store");
-    const onSite = await util.checkUploads(fake, 'hek', hek, [{ path: `images/cms/${'d'.repeat(40)}.jpg`, bytes: 1 }]);
-    check(onSite.missing.length === 0, 'a Humrahe Khair picture that is already on its website is not missing');
+    check((await why(fake, 'hek', hek, [{ path: `images/cms/${'d'.repeat(40)}.jpg`, bytes: 1 }])) === '', 'a Humrahe Khair picture that is already on its website is not missing');
     const failing: any = {
       imageUrl: async () => {
         throw new Error('offline');
       },
     };
-    check((await util.checkUploads(failing, 'zh', withPicture, [])).missing.length === 1, 'a picture that cannot be looked up counts as one nobody can see');
+    check((await why(failing, 'zh', withPicture, [])).includes('Check your connection'), 'a picture that cannot be looked up counts as one that is not there');
+    check((await why(failing, 'hek', hek, [])).startsWith('2 pictures used here'), 'and they are counted');
   });
 
   /* ---- what the publish step would refuse is refused here first (#11, #17) */
 
   // bold that runs straight into the next word: the allow-list accepts it, but the file written for it reads back as stars
   const unpublishable = { title: 'About us', body: { type: 'root', children: [p(t('Note:', { bold: true }), t('Bring water.'))] } };
-  await section('a page the publish step would refuse cannot be sent or approved', async () => {
+  await section('a page the publish step would refuse cannot be published', async () => {
     check(validateDoc('page', unpublishable).length === 0, 'the example passes the allow-list (so only the publish check can catch it)');
-    await start(() => plant('page.contact', { pending: { ...unpublishable, title: 'Contact us' }, meta: waiting() }));
+    await start(() => plant('page.contact', { pending: { ...unpublishable, title: 'Contact us' }, meta: waiting({ pendingBy: ME, by: ME }) }));
     await openDoc('About us');
     seq += 1;
     await fromFrame({ type: 'patch', seq, path: ['body'], value: unpublishable.body });
-    await press('Send for approval');
-    check(stored('page.about') === null, 'it is not sent');
-    check(problems().length > 0 && problems().includes('stores the text afresh'), `and the person is told what is wrong and what to do (${problems().slice(0, 160)})`);
+    signInTooOld();
+    await press('Publish');
+    check(stored('page.about') === null && !$('.cms-dialog'), 'it is not published, and nobody is asked to sign in again for nothing');
+    check(problems().startsWith('Not published yet. Please put this right:') && problems().includes('stores it afresh'), `the person is told what is wrong and what to do (${problems().slice(0, 160)})`);
+    editDb((db) => (db.signedInAt = Date.now()));
     await typeOnPage('Note: bring water.');
-    await press('Send for approval');
-    check(stored('page.about') && stored('page.about').meta.pendingRev > 0, 'once corrected it is sent');
+    await press('Publish');
+    check(!problems() && stored('page.about') && stored('page.about').meta.publishedRev === 1, `once corrected it is published (${problems() || 'no error'})`);
 
+    // the same for a change that was waiting for approval: whoever wrote it can put it right
     await openDoc('Contact us');
-    check(!off('Approve and publish'), 'a waiting request that would be refused can still be looked at');
-    await press('Approve and publish');
-    check(stored('page.contact').meta.publishedRev === 0 && stored('page.contact').meta.pendingRev === 1, 'but it is not approved');
-    check(problems().includes('cannot be approved as it is') && !problems().includes('Click into the text'), `and the approver is told to send it back, not how to edit it (${problems().slice(0, 200)})`);
-    await press('Send back');
-    check(stored('page.contact').meta.pendingRev === 0, 'which still works');
+    await press('Open', '.cms-line');
+    await press('Publish');
+    check(stored('page.contact').meta.publishedRev === 0 && stored('page.contact').meta.pendingRev === 1 && problems().includes('stores it afresh'), `a change from before is held to the same (${problems().slice(0, 120)})`);
+    await typeOnPage('Note: bring water.');
+    await press('Publish');
+    check(stored('page.contact').meta.publishedRev === 2 && stored('page.contact').meta.pendingRev === 0, 'and can be corrected and published too');
 
     check(editor.wouldBeRefused('page', unpublishable).length > 0, 'the publish check finds the problem');
     check(editor.wouldBeRefused('page', SITE['page.about'].data).length === 0 && editor.wouldBeRefused('site', SITE['settings.site'].data).length === 0, 'and passes sound documents');
@@ -1128,71 +1832,175 @@ async function main() {
 
   /* ---- and the everyday round still works from end to end */
 
-  const switchPerson = async () => {
-    await press('Switch person');
-    await settle();
-  };
-  await section('the whole two-person round: a new page is written, approved, taken off the website and put back', async () => {
+  await section('the whole round, by one person: a new page is written, published, taken off the website and put back', async () => {
     await start();
     await click(await newButton(0));
     await typeInto($('.cms-dialog input'), 'Summer camp');
     await press('Create');
-    await frameReady();
     await typeOnPage('Camp text.');
     await happen('pagehide');
     check(changed() && (await badge('Summer camp')) === 'changed', `the new page's text is kept on this computer ("${status()}")`);
     await click($('.cms-backdrop'));
-    await press('Send for approval');
-    check(status() === 'Waiting for approval' && (await badge('Summer camp')) === 'to approve' && !problems(), `and sent for approval ("${status()}" ${problems()})`);
+    await press('Publish');
+    check(status() === 'Online soon' && detail().startsWith(`Published just now by ${ME}`) && (await badge('Summer camp')) === '' && !problems(), `and published, in the name of the person who wrote it ("${status()}", "${detail()}" ${problems()})`);
     await click($('.cms-backdrop'));
-    check(!button('Approve and publish') && !!button('Withdraw (back to a draft)'), 'the person who asked cannot approve it, but can withdraw it');
+    check(!$$('button').some((b) => /approv/i.test(text(b))), 'nothing on the screen asks for anyone else');
 
-    await switchPerson();
-    check((await badge('Summer camp')) === 'to approve', 'the other owner sees the request');
-    await openDoc('Summer camp');
-    await press('Approve and publish');
-    await frameReady();
-    check(detail().startsWith('Published') && !problems(), `the other owner approves it ("${status()}" ${problems()})`);
-    await press('History');
+    await press('Earlier versions');
+    check(text($('.cms-dialog')).includes(ME) && !text($('.cms-dialog')).includes('approved by'), 'Earlier versions names the person who published it');
     await press('What changed');
-    check($$('.cms-dialog .cms-diff-line').some((l) => text(l).includes('Camp text.')), 'History lists what was published');
+    check($$('.cms-dialog .cms-diff-line').some((l) => text(l).includes('Camp text.')), 'and lists what was published');
     await press('Close');
-    await press('Settings');
-    await press('Ask to remove from website'); // offered although the page was made in the editor
-    check(text($('.cms-review')).includes('You asked to take this page off the website'), 'its removal is asked for');
 
-    await switchPerson();
-    await openDoc('Summer camp');
-    await press('Approve');
-    await frameReady();
-    check(status() === 'Taken off the website' && !(await listed('Summer camp')), `the first owner approves the removal ("${status()}")`);
+    await takeOff(); // offered although the page was made in the editor
+    check(status() === 'Off the website' && !(await listed('Summer camp')), `it is taken off the website ("${status()}")`);
     await click($('.cms-backdrop'));
-    await press('Settings');
-    await press('Ask to put back on the website');
+    await putBack();
+    check(detail().startsWith('Published') && shownText().includes('Camp text.') && !!(await listed('Summer camp')), `and put back with its content ("${status()}")`);
+    await click($('.cms-backdrop'));
+
+    const steps = readDb().activity.filter((l: any) => l.doc === 'page.summer-camp');
+    check(steps.map((l: any) => l.action).join() === 'publish,remove,restore' && steps.every((l: any) => l.by === ME), `each step has its line in the log (${steps.map((l: any) => l.action).join()})`);
+    await press('Your account');
+    await press('Activity');
+    check(['Published Summer camp', 'Took off the website Summer camp', 'Put back on the website Summer camp'].every((did) => text($('.cms-dialog')).includes(did)), `which owners can read (${text($('.cms-dialog')).slice(0, 200)})`);
+    await press('Close');
+
+    // the other owner finds the page as it was published, and can change it just the same
     await switchPerson();
-    await showRemoved();
     await openDoc('Summer camp');
-    await press('Approve');
-    await frameReady();
-    check(detail().startsWith('Published') && shownText().includes('Camp text.'), `and it is put back with its content ("${status()}")`);
+    await typeOnPage('Camp text.', 'And the dates.');
+    await press('Publish');
+    check(stored('page.summer-camp').meta.publishedBy === OTHER && !problems(), `anyone on the list publishes in their own name (${problems() || 'no error'})`);
   });
 
-  await section('the homepage: a setting is changed, sent and approved', async () => {
+  await section('the homepage: a setting is changed and published', async () => {
     await start();
     await openDoc('Homepage');
-    await press('Settings');
-    await click($('.cms-settings button.cms-group-head'));
-    await typeInto($('.cms-settings .cms-group-body input'), 'A new line above the headline');
+    await fromFrame({ type: 'patch', seq: 1, path: ['hero', 'eyebrow'], value: 'A new line above the headline' });
     check(changed(), `changing a setting marks the homepage changed ("${status()}")`);
-    await press('Send for approval');
-    check(status() === 'Waiting for approval' && !problems(), `it is sent ("${status()}" ${problems().slice(0, 160)})`);
+    await press('Publish');
+    check(detail().startsWith('Published') && !problems(), `it is published ("${status()}" ${problems().slice(0, 160)})`);
     await switchPerson();
     await openDoc('Homepage');
-    await press('What would change');
-    check($$('.cms-diff-line').some((l) => text(l).includes('A new line above the headline')), 'the other owner is shown the change');
-    await press('Approve and publish');
-    await frameReady();
-    check(detail().startsWith('Published') && !problems(), `and approves it ("${status()}" ${problems()})`);
+    await press('Earlier versions');
+    await press('What changed');
+    check($$('.cms-diff-line').some((l) => text(l).includes('A new line above the headline')), 'and everyone else can see what was changed');
+  });
+
+  await section('every owner is told when nobody was emailed about the last change', async () => {
+    const MINUTE = 60_000;
+    const then = realNow();
+    const cases: [string, any, number, string | null][] = [
+      ['the email about it was sent', { at: then, state: 'sent', since: 0 }, 60, null],
+      ['it was made nine minutes ago, and no email is written yet', null, 9, null],
+      ['no email was written for eleven minutes', null, 11, 'no email was written'],
+      ['the last email is about an earlier change', { at: then - 1, state: 'sent', since: 0 }, 11, 'no email was written'],
+      ['the email is being sent', { at: then, state: 'written', since: then }, 9, null],
+      ['nothing has sent the email for eleven minutes', { at: then, state: 'written', since: then }, 11, 'the email was not sent'],
+      ['nor the one before it', { at: then, state: 'written', since: then - 10 * MINUTE }, 1, 'the email was not sent'],
+      ['the email could not be sent', { at: then, state: 'failed', since: then }, 0, 'the email could not be sent'],
+      ['the one before it could not', { at: then - MINUTE, state: 'failed', since: then - MINUTE }, 1, 'the email could not be sent'],
+    ];
+    for (const [when, email, minutes, wanted] of cases) {
+      const got = whatIsWrong({ changedAt: then, email }, then + minutes * MINUTE);
+      check(got === wanted, `${when}: ${wanted || 'nothing to say'} (${got})`);
+    }
+    check(whatIsWrong(null) === null, 'nothing was ever changed: nothing to say');
+
+    let last: Record<string, any> = {};
+    let looked = 0;
+    const undo = swap('lastEmail', () => async (site: string) => {
+      looked += 1;
+      if (last[site] instanceof Error) throw last[site];
+      return last[site] || null;
+    });
+    const failed = { changedAt: then, email: { at: then, state: 'failed', since: then } };
+    try {
+      await start();
+      check(looked === 2 && !line('email'), 'nothing is said while all is well');
+      last = { zh: failed };
+      await tick(5 * MINUTE);
+      check(line('email').startsWith('Nobody was emailed about the last change') && line('email').includes('Zahra Hasanaat: the email could not be sent.') && line('email').includes('“Email to everyone” in CMS-SETUP.md'), `it looks again every five minutes, and says what is wrong ("${line('email')}")`);
+      last.hek = { changedAt: then - 11 * MINUTE, email: null };
+      await tick(5 * MINUTE);
+      check(line('email').includes('Zahra Hasanaat: the email could not be sent. Humrahe Khair: no email was written.'), `for either website ("${line('email')}")`);
+      last = { zh: new Error('offline'), hek: new Error('offline') };
+      await tick(5 * MINUTE);
+      check(line('email').includes('could not be sent'), 'when the database cannot be reached, it stays');
+      await press('Hide the bar');
+      check(!!line('email'), 'also when the bar is hidden');
+      await press('Show the bar');
+      await press('See it');
+      check(text($('.cms-dialog')).startsWith('Activity'), 'it leads to the list of what was changed');
+      await press('Close');
+      last = {};
+      await tick(5 * MINUTE);
+      check(!line('email'), 'and it goes once an email is sent');
+      last = { zh: failed };
+      looked = 0;
+      await start(() => editDb((db) => (db.editors = [OTHER, ME].map((email) => ({ email, name: 'Test', role: 'editor', sites: ['zh', 'hek'] })))));
+      check(!!$('.cms-top') && !looked && !line('email'), 'whoever is not an owner is not told');
+    } finally {
+      undo();
+    }
+  });
+
+  await section('the list of people still takes two owners, each with a recent sign-in', async () => {
+    const NEW = 'new.person@example.org';
+    const people = async () => {
+      await press('Your account');
+      await press('People');
+    };
+    const onList = (email: string) => readDb().editors.some((e: any) => e.email === email);
+    const onTop = () => $$('.cms-dialog').slice(-1)[0];
+    const confirming = () => text(onTop()).includes('Sign in again to change people');
+    await start();
+    await people();
+    const address = () => $('.cms-add-person input');
+    await typeInto(address(), NEW);
+    await typeInto($$('.cms-add-person input')[1], 'The other owner');
+    signInTooOld();
+    await press('Ask to add');
+    check(confirming() && text(onTop()).includes(ME) && !readDb().requests.length, `asking with an old sign-in asks who is there first ("${text(onTop())}")`);
+    for (const key of ['a', 'Escape']) {
+      check(confirming(), 'any other key does nothing');
+      const pressed: any = new win.Event('keydown', { bubbles: true });
+      pressed.key = key;
+      await act(async () => void onTop().dispatchEvent(pressed));
+    }
+    check(!confirming() && $$('.cms-dialog').length === 1 && !readDb().requests.length && address().value === NEW, 'Escape calls only that off, and nothing has been asked for');
+    await press('Ask to add');
+    await press('Continue');
+    await enterCode('123456');
+    const request = () => $(`[data-request="${NEW}"]`);
+    check(text(request()).includes('asked by you') && !!button('Withdraw') && !button('Approve') && !onList(NEW), `one owner can only ask ("${text(request())}")`);
+    let refused = '';
+    await backend.approvePerson(readDb().requests[0]).catch((e: any) => (refused = e.message));
+    check(refused.includes('Another owner has to approve this') && !onList(NEW), `not even by going around the screen ("${refused}")`);
+    await press('Close');
+    await switchPerson();
+    await people();
+    signInTooOld();
+    check(text(request()).includes(`asked by ${ME}`), `another one sees who asked ("${text(request())}")`);
+    check(text(request().querySelector('strong')) === `Add ${NEW}?` && text(request()).includes('The other owner'), `and first of all which address it is for, whatever name was typed ("${text(request())}")`);
+    for (const label of ['Approve', 'Decline', 'Ask to remove']) {
+      await press(label);
+      check(confirming() && !onList(NEW) && readDb().requests.length === 1, `"${label}" asks who is there first`);
+      await click($$('.cms-dialog [aria-label="Close"]')[1]);
+    }
+    // the question on the screen is only a help: it is the store that refuses an old sign-in
+    const undo = swap('mustConfirm', () => async () => null);
+    try {
+      await press('Approve');
+      check(text($('.cms-dialog .cms-error')).includes('The database refused this') && !onList(NEW), `without the question, it is still refused ("${text($('.cms-dialog .cms-error'))}")`);
+    } finally {
+      undo();
+    }
+    await press('Approve');
+    await press('Continue');
+    await enterCode('123456');
+    check(onList(NEW) && !readDb().requests.length, 'a different owner approves');
   });
 
   await stop();

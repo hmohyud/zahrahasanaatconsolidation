@@ -1,0 +1,33 @@
+/* ========================================================================
+   LOOKS: FACTS IN TYPE ALONE, for a page whose drawings are elsewhere
+
+   A drawn card (facts.css) whose look is "Without a box" is a register on a wide screen: a row for each fact, its number and
+   what is said of it (.fact--row), or a whole sentence in larger letters. On a narrower one, where a page has fewer
+   drawings, it is drawn. Under another name the box is no "card" to the rules for the drawings (medallion.css, stem.css)
+   ======================================================================== */
+@media (min-width: 960px) {
+  .page-content .fact-box.in-type { container-name: register; mask-image: none; }
+}
+@container register (min-width: 0) {
+  .fact-box .facts { --drawings: 0; }
+  .facts > .wave, .facts .fact > svg, .facts .fact::before { display: none; }
+  .fact-box .facts > :is(ul, ol) { display: block; }
+  .fact-box .facts .fact { width: auto; margin: 0; padding: 1.35rem 0 1.1rem; border-top: 1px solid var(--hair); font-size: clamp(1.6rem, 1.1rem + 1.2cqi, 2rem); line-height: 1.22; color: var(--color-secondary); }
+  .fact-box .facts .fact-words { display: block; margin: 0; font-size: inherit; text-align: start; text-wrap: balance; }
+  .fact-box .facts .fact-figure { --large: 1.5em; --column: 100cqi; margin: 0; }
+  .fact-box .facts .fact-space { word-spacing: normal; }
+
+  .fact-box .facts .fact--row { padding-top: 1.1rem; font-size: clamp(1.35rem, 1rem + 1cqi, 1.6rem); line-height: 1.26; color: inherit; }
+  .fact-box .facts .fact--row .fact-figure { --large: 3.6em; margin-left: -0.03em; }
+  .facts .fact--row > .fact-words > :first-child:not(:empty) { margin-right: 0.3em; }
+  .facts .fact--row > .fact-words > :last-child { display: block; }
+  .fact-box .facts .fact:last-child { padding-bottom: 0; }
+}
+/* the two columns of a list of topics (cards.css); what stands before the number is on its line, and the words end there */
+@container register (min-width: 40rem) {
+  .fact-box .facts .fact--row > .fact-words { display: grid; grid-template-columns: max-content max-content minmax(1.5rem, 1fr) minmax(0, calc((100% - min(6.2cqi, 5rem)) * 7 / 12)); align-items: last baseline; }
+  .facts .fact--row > .fact-words > .fact-space { display: none; }
+  .facts .fact--row > .fact-words > :first-child:not(:empty) { margin-right: 0.55em; }
+  .fact-box .facts .fact--row .fact-figure { --column: 40cqi; grid-column: 2; }
+  .facts .fact--row > .fact-words > :last-child { grid-column: 4; }
+}

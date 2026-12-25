@@ -1,121 +1,55 @@
 /**
- * Client-side site search over public/search-index.json (built at compile
- * time from the CMS content, so it is always in sync). No external service:
- * the index is a ~100-entry JSON the browser filters instantly.
+ * The search field and the place for what it finds: on the search page, and (quick) in the sheet that opens from the
+ * bar. public/search.js looks for what is typed and draws the results. Without it the field leads to the search page.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React from 'react';
+import { Lens } from './icons';
 import { link } from '../lib/url';
+import type { SiteSettings } from './Layout';
 
-type Doc = { t: string; u: string; k: string; s: string; x: string; b: string };
+/** A row like those of the results, for one of the site's own lists */
+export const ListRow = ({ page, name, href }: { page?: { eyebrow?: string; title?: string; subtitle?: string }; /** if the settings give no title */ name: string; href: string }) => (
+  <div>
+    <p className="search-over">{page?.eyebrow}</p>
+    <h2>
+      <a href={link(href)}>{page?.title || name}</a>
+    </h2>
+    <p>{page?.subtitle}</p>
+  </div>
+);
 
-const bp = process.env.NEXT_PUBLIC_BASE_PATH || '';
-
-function score(doc: Doc, terms: string[]): number {
-  let total = 0;
-  const title = doc.t.toLowerCase();
-  const sub = doc.s.toLowerCase();
-  for (const term of terms) {
-    let s = 0;
-    if (title.includes(term)) s += title.startsWith(term) ? 30 : 20;
-    if (sub.includes(term)) s += 8;
-    if (doc.b.includes(term)) s += 4;
-    if (s === 0) return 0; // every term must match somewhere
-    total += s;
-  }
-  return total;
-}
-
-export default function SearchBox({
-  placeholder,
-  noResultsText,
-  autoFocus,
-}: {
-  placeholder?: string;
-  noResultsText?: string;
-  autoFocus?: boolean;
-}) {
-  const [q, setQ] = useState('');
-  const [docs, setDocs] = useState<Doc[] | null>(null);
-  const loading = useRef(false);
-
-  // read ?q= on first render (the header icon links to search.html?q=…)
-  useEffect(() => {
-    const initial = new URLSearchParams(window.location.search).get('q');
-    if (initial) setQ(initial);
-  }, []);
-
-  const ensureIndex = () => {
-    if (docs || loading.current) return;
-    loading.current = true;
-    fetch(`${bp}/search-index.json`)
-      .then((r) => r.json())
-      .then(setDocs)
-      .catch(() => setDocs([]));
-  };
-
-  // load immediately when arriving with a query
-  useEffect(() => {
-    if (q) ensureIndex();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-
-  const results = useMemo(() => {
-    const terms = q.toLowerCase().split(/\s+/).filter((t) => t.length > 1);
-    if (!docs || terms.length === 0) return [];
-    return docs
-      .map((d) => ({ d, s: score(d, terms) }))
-      .filter((r) => r.s > 0)
-      .sort((a, b) => b.s - a.s)
-      .slice(0, 20)
-      .map((r) => r.d);
-  }, [q, docs]);
-
-  const active = q.trim().length > 1;
-
+/** `children` are rows to begin from, shown until something is found */
+export default function SearchBox({ site, quick, children }: { site: SiteSettings; quick?: boolean; children?: React.ReactNode }) {
+  const { placeholder, noResults } = site.searchPage || {};
+  const { eyebrow, title, subtitle } = site.sitemapPage || {};
   return (
-    <div className="search-box">
-      <div className="search-input-wrap">
-        <svg
-          className="search-glyph"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="square"
-          aria-hidden="true"
-        >
-          <circle cx="11" cy="11" r="7" />
-          <path d="M21 21l-4.5-4.5" />
-        </svg>
+    <form
+      className="search"
+      role="search"
+      action={link('search.html')}
+      // what is said when nothing is found; and, in the sheet, the row that is offered then
+      data-none={noResults || 'Nothing found for that search.'}
+      data-instead={quick ? JSON.stringify([eyebrow || '', title || 'Site index', subtitle || '']) : undefined}
+    >
+      <div className="search-field">
+        <Lens />
         <input
           type="search"
-          value={q}
-          placeholder={placeholder || 'Search the site…'}
-          autoFocus={autoFocus}
-          onChange={(e) => {
-            setQ(e.target.value);
-            ensureIndex();
-          }}
-          onFocus={ensureIndex}
+          name="q"
+          defaultValue=""
+          placeholder={(!quick && placeholder) || 'Search the site…'}
           aria-label="Search the site"
+          autoComplete="off"
+          enterKeyHint="search"
         />
       </div>
-      {active && docs && (
+      <p className="search-summary" role="status"></p>
+      {!quick && (
         <div className="search-results">
-          {results.length === 0 ? (
-            <p className="search-empty">{noResultsText || 'Nothing found for that search.'}</p>
-          ) : (
-            results.map((d) => (
-              <a className="search-result" href={link(d.u)} key={d.u}>
-                <span className="search-result-kind">{d.k}</span>
-                <span className="search-result-title">{d.t}</span>
-                {d.s && <span className="search-result-sub">{d.s}</span>}
-                {d.x && <span className="search-result-excerpt">{d.x}</span>}
-              </a>
-            ))
-          )}
+          {children}
+          <ListRow page={site.sitemapPage} name="Site index" href="sitemap.html" />
         </div>
       )}
-    </div>
+    </form>
   );
 }

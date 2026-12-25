@@ -1,0 +1,130 @@
+/* ========================================================================
+   LOOKS: GROWING GOLD — plants that fill the room a section's words leave
+   (lib/looks.mjs: ART and WORDS_BESIDE; drawn by scripts/ornaments/plants.mjs)
+
+     .art--scroll  .art--meadow      along the foot, rising at the right
+     .art--wheat  .art--palm  .art--blossom   from the left edge
+     .art--climber  .art--grapes              from the right edge
+     .art--sprig                     around a heading; .sprig around any number
+
+   Each is drawn twice: --plant for a wide screen, where it stands beside the
+   words, and --low for a phone, where it lies under them (the grapes over them).
+   They root in an edge of the window; on the other side they are turned round.
+   ======================================================================== */
+.art--scroll { --plant: url('../art/plant-scroll.svg'); --low: url('../art/plant-scroll-low.svg'); --from: right bottom; }
+.art--meadow { --plant: url('../art/plant-meadow.svg'); --low: url('../art/plant-meadow-low.svg'); --from: right bottom; }
+.art--wheat { --plant: url('../art/plant-wheat.svg'); --low: url('../art/plant-wheat-low.svg'); --from: left bottom; }
+.art--palm { --plant: url('../art/plant-palm.svg'); --low: url('../art/plant-palm-low.svg'); --from: left bottom; }
+.art--blossom { --plant: url('../art/plant-blossom.svg'); --low: url('../art/plant-blossom-low.svg'); --from: left bottom; }
+.art--climber { --plant: url('../art/plant-climber.svg'); --low: url('../art/plant-climber-low.svg'); --from: right bottom; }
+.art--grapes { --plant: url('../art/plant-grapes.svg'); --low: url('../art/plant-grapes-low.svg'); --from: right top; }
+
+.art:is(.art--scroll, .art--meadow, .art--wheat, .art--palm, .art--blossom, .art--climber, .art--grapes)::before {
+  inset: 0;
+  background: var(--gold-line);
+  -webkit-mask: var(--low) var(--from) / min(100%, 34rem) auto no-repeat;
+  mask: var(--low) var(--from) / min(100%, 34rem) auto no-repeat;
+}
+
+/* ---------- phones and tablets: under the words, or over them ---------- */
+@media (max-width: 959px) {
+  .art:is(.art--scroll, .art--meadow, .art--wheat, .art--palm, .art--blossom, .art--climber) { --room-below: min(46vw, 16rem); }
+  .art.art--meadow { --room-below: min(50vw, 17.5rem); }
+  .part.art--grapes { --band-above: var(--band); --room-above: min(47vw, 16rem); }
+}
+@media (min-width: 600px) and (max-width: 959px) {
+  .art.art--scroll { --room-below: calc(41.7vw - 1.75rem); } /* the drawing is 41.7vw high */
+  .art.art--scroll::before { -webkit-mask: var(--plant) bottom / 100% auto no-repeat; mask: var(--plant) bottom / 100% auto no-repeat; }
+}
+
+/* ---------- a wide screen: beside the words ---------- */
+@media (min-width: 960px) {
+  .art:is(.art--wheat, .art--palm, .art--blossom, .art--climber, .art--grapes)::before {
+    -webkit-mask: var(--plant) var(--from) / contain no-repeat;
+    mask: var(--plant) var(--from) / contain no-repeat;
+  }
+  /* high enough for a tall drawing, also beside few words; it reaches into the space between them and itself */
+  .part:is(.part--left, .part--right):is(.art--wheat, .art--palm, .art--blossom, .art--climber, .art--grapes) { grid-template-rows: minmax(clamp(20rem, 30vw, 34rem), auto); }
+  .part--left:is(.art--wheat, .art--palm, .art--blossom, .art--climber, .art--grapes)::before { left: calc(-1 * clamp(3.5rem, 7vw, 6.5rem)); }
+  .part--right:is(.art--wheat, .art--palm, .art--blossom, .art--climber, .art--grapes)::before { right: calc(-1 * clamp(3.5rem, 7vw, 6.5rem)); }
+  .part--left:is(.art--wheat, .art--palm, .art--blossom)::before, .part--right:is(.art--climber, .art--grapes)::before { transform: scaleX(-1); }
+  .art--blossom:has(> .list--beside) { --from: left center; } /* it comes from the side, and may stand higher than the foot */
+
+  /* along the foot, from edge to edge; the gold is brightest where the plants are tallest */
+  .art--scroll { --room-below: 9vw; min-height: 41.7vw; }
+  .art--meadow { --room-below: 4vw; min-height: min(35.5vw, 35.5rem); }
+  .art--meadow > .part-words { align-self: end; } /* on the ground that the plants grow from */
+  .art:is(.art--scroll, .art--meadow)::before { grid-area: auto; background-size: 150% 100%; -webkit-mask: var(--plant) right bottom / min(100%, 100rem) auto no-repeat; mask: var(--plant) right bottom / min(100%, 100rem) auto no-repeat; }
+  .part--right:is(.art--scroll, .art--meadow)::before { transform: scaleX(-1); }
+
+  /* where words or photos stand on it, it is quiet: where they take the whole width, and along the foot where more follows them */
+  .part:not(.part--left, .part--right):is(.art--scroll, .art--meadow, .art--wheat, .art--palm, .art--blossom, .art--climber, .art--grapes)::before,
+  .art:is(.art--scroll, .art--meadow):has(> .part-words + *)::before { opacity: 0.3; }
+}
+
+/* ---------- the sprig: it comes out from behind a number and goes halfway round it ----------
+   .sprig is for any page and any element that holds a number in one or two short lines. The drawing is measured in its
+   letters (--unit) and lies with its bend at their right end; the padding is the room it needs. Around 698,000 it is
+   4.2 letters wide on a phone, so they can be 5rem there, and 5.4 on a wide screen. All of it applies only where it is drawn: with high contrast
+   the number, and the section, are like any other */
+@media (prefers-contrast: no-preference) and (forced-colors: none) {
+  .sprig { --unit: 1em; --beside: 1.05em; display: block; width: min-content; padding: 0.875em var(--beside) 0.708em 0; line-height: 0.92; overflow-wrap: normal; }
+  .sprig, .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child { position: relative; isolation: isolate; }
+  .sprig::after, .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child::after {
+    --plant: url('../art/plant-sprig-low.svg');
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: calc(-0.875 * var(--unit)) auto calc(-0.708 * var(--unit)) 100%;
+    width: auto;
+    height: auto;
+    aspect-ratio: 490 / 410;
+    translate: -74.5%;
+    margin: 0;
+    background: var(--gold-line);
+    /* the drawing fades in from the left; the empty layer under it keeps the gold away if the drawing does not load */
+    -webkit-mask: linear-gradient(to right, transparent, #000 34%), var(--plant) center / 100% 100%, linear-gradient(transparent 0 0);
+    -webkit-mask-composite: source-in, source-over;
+    mask: linear-gradient(to right, transparent, #000 34%), var(--plant) center / 100% 100%, linear-gradient(transparent 0 0);
+    mask-composite: intersect, add;
+  }
+  .sprig::after { inset: 0 auto 0 calc(100% - var(--beside)); }
+  @media (min-width: 960px) {
+    .sprig { --beside: 2.28em; }
+    .sprig::after, .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child::after { --plant: url('../art/plant-sprig.svg'); aspect-ratio: 612 / 410; translate: -55.4%; }
+  }
+
+  /* As the gold of a section it goes round the heading. A brief one (.part--brief) stands on two even lines (lib/compose.ts)
+     in letters as high as --unit, or as its longer line allows (--longest, how many letters that has: components/RichBody.tsx);
+     any other in its usual size in the same room. Its margins, and the whole band above it, are the room the drawing needs.
+     On a wide screen the words, and buttons after them, stand to the right of it */
+  .part.art--sprig { --unit: clamp(min(5rem, 20.5vw), 1.85rem + 6.5vw, 9rem); --band-above: var(--band); }
+  .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child {
+    display: block;
+    align-content: center;
+    width: calc(3.05 * var(--unit));
+    max-width: 100%;
+    min-height: calc(1.84 * var(--unit));
+    margin: calc(0.875 * var(--unit) - 2rem) 0 calc(0.95 * var(--unit));
+    padding: 0;
+    text-align: left;
+  }
+  .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child { width: min-content; min-height: 0; font-size: calc(var(--unit) * min(1, 7.6 / var(--longest))); line-height: 0.92; overflow-wrap: normal; }
+  .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child::before { content: none; }
+  @media (min-width: 960px) {
+    :is(.art--sprig.part--headed, .art--sprig > .part--headed) {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      column-gap: clamp(3.5rem, 7vw, 6.5rem);
+      align-items: center;
+    }
+    :is(.art--sprig.part--headed, .art--sprig > .part--headed) > * { grid-column: 1 / -1; }
+    .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child { grid-column: 1; margin-bottom: calc(0.708 * var(--unit) - 2.5rem); }
+    .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child + * { margin-top: 3.5rem; }
+    .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child + .prose { grid-column: 2; max-width: none; margin: 0; columns: auto; text-align: left; }
+    .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > .prose + .btn-row { grid-column: 2; align-self: start; justify-content: flex-start; }
+    :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child:has(+ .prose + .btn-row) { grid-row: span 2; }
+    :is(.art--sprig.part--headed, .art--sprig > .part--headed) > .prose:has(+ .btn-row) { align-self: end; }
+  }
+}

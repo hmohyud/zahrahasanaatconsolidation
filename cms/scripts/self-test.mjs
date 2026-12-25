@@ -87,7 +87,7 @@ function madeUpBuild(root) {
   const out = path.join(root, 'out-cms');
   // the public website, which neither address may serve
   for (const page of ['index.html', 'about.html', 'contribute.html', 'search.html', 'sitemap.html', 'stories.html', '404.html', 'gate.html', 'story-medical-camp.html']) put(out, page);
-  for (const other of ['search-index.json', '.nojekyll', 'admin/index.html', 'admin/assets/index-1.js', 'assets/uploads/zh/a.jpg', 'assets/video/film.mp4']) put(out, other);
+  for (const other of ['search-index.json', 'search.js', '.nojekyll', 'admin/index.html', 'admin/assets/index-1.js', 'assets/uploads/zh/a.jpg', 'assets/video/film.mp4']) put(out, other);
   for (const data of ['_next/data/BUILD/about.json', '_next/data/BUILD/cms.json', '_next/data/BUILD/cms-frame.json']) put(out, data);
   // the editor's two pages and what they load
   for (const own of ['cms.html', 'cms-frame.html', 'site.js', 'favicon-32.png', 'apple-touch-icon.png']) put(out, own);

@@ -5,22 +5,23 @@
  * every piece of formatting and every link in it is one this file knows about;
  * anything else (raw HTML, scripts, unknown blocks, odd link types) is refused.
  *
- * validateDoc(kind, data) returns a list of problems in plain English.
- * An empty list means the document is safe to store and publish.
+ * validateDoc(kind, data) returns a list of problems in plain English, each in
+ * a few words (cms/shared/why.mjs explains them). An empty list means the
+ * document is safe to store and publish.
  */
 import { BLOCKS, LEAF_BLOCKS, KINDS, LIMITS, SLUG, RESERVED_SLUGS, STORY_PREFIX, HEK_INLINE, HEK_KEY, HEK_BASE } from './schema.mjs';
-import { urlProblem } from './urls.mjs';
+import { emailProblem, urlProblem } from './urls.mjs';
 import { BAD_LINE_CHARS as CONTROL_LINE, BAD_TEXT_CHARS as CONTROL_TEXT } from './chars.mjs';
+import { isPlaceholder } from './ready.mjs';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 const FOCUS = /^(\d{1,3}(\.\d{1,2})?%|left|right|top|bottom|center)( (\d{1,3}(\.\d{1,2})?%|left|right|top|bottom|center))?$/;
-const EMAIL = /^[^\s@<>"'`\\]+@[^\s@<>"'`\\]+\.[^\s@<>"'`\\]+$/;
 const PHONE = /^\+?[0-9][0-9 ().\-/]{3,40}$/;
 // In page text, curly brackets mean "run this code" to the file format pages are
 // stored in (MDX). A single one makes the whole page unreadable, so they are refused.
 const BRACES = /[{}]/;
-const NO_BRACES = 'cannot contain curly brackets { }; use round brackets ( ) instead';
+const NO_BRACES = 'cannot contain { or }';
 // a paragraph beginning with these words (in small letters) is read as code by MDX
 const CODE_START = /^[ \t]*(import|export)[ \t]/;
 
@@ -31,8 +32,9 @@ class Report {
     this.chars = 0;
     // what the publish step is slow to read back (see LIMITS in schema.mjs)
     this.block = 0; // characters in the paragraph being checked
-    this.brackets = 0; // "]" characters in the page's text
+    this.brackets = 0; // "[", "]" and "<" characters
     this.lines = 0; // line breaks inside pieces of text
+    this.words = ''; // how the paragraph being checked begins
   }
   add(path, message) {
     if (this.errors.length < 40) this.errors.push(`${path}: ${message}`);
@@ -56,18 +58,21 @@ function tally(r, key, more, limit, path, message) {
   if (before <= limit && r[key] > limit) r.add(path, message);
 }
 
-/** Line breaks inside a piece of text, a picture description or a block setting. */
-function tallyLines(v, path, r) {
+/** Line breaks and brackets inside a piece of text, a picture description or a block setting. */
+function tallySlow(v, path, r) {
   if (typeof v !== 'string') return;
-  tally(r, 'lines', count(v, LINE_FEED) + count(v, CARRIAGE_RETURN), LIMITS.richLines, path, `the page has too many line breaks inside its text (the limit is ${LIMITS.richLines}); use separate paragraphs instead`);
+  tally(r, 'lines', count(v, LINE_FEED) + count(v, CARRIAGE_RETURN), LIMITS.richLines, path, `the page has too many line breaks (the limit is ${LIMITS.richLines})`);
+  tally(r, 'brackets', count(v, '[') + count(v, ']') + count(v, '<'), LIMITS.richBrackets, path, `the page has too many [ ] and < signs (the limit is ${LIMITS.richBrackets})`);
 }
 
-/** Runs the check of one paragraph's worth of text, then makes sure it was not too long. */
+/** Runs the check of one paragraph's worth of text, then makes sure it was not too long, nor still to be written. */
 function oneBlock(path, r, check) {
   r.block = 0;
+  r.words = '';
   check();
+  if (isPlaceholder(r.words)) r.add(path, `still says "${r.words.trim()}"`);
   if (r.block > LIMITS.richBlockChars) {
-    r.add(path, `is too long for one paragraph (${r.block} characters, the limit is ${LIMITS.richBlockChars}); split it into shorter paragraphs`);
+    r.add(path, `is too long for one paragraph (${r.block} characters, the limit is ${LIMITS.richBlockChars})`);
   }
 }
 
@@ -80,7 +85,7 @@ function onlyKeys(obj, allowed, path, r) {
 function checkLine(v, max, path, r, multiline = false) {
   if (typeof v !== 'string') return r.add(path, 'must be text');
   if (v.length > max) r.add(path, `is too long (${v.length} characters, the limit is ${max})`);
-  if ((multiline ? CONTROL_TEXT : CONTROL_LINE).test(v)) r.add(path, 'contains invisible control characters; retype it');
+  if ((multiline ? CONTROL_TEXT : CONTROL_LINE).test(v)) r.add(path, 'contains invisible characters');
 }
 
 /* ------------------------------------------------------------------ fields */
@@ -90,7 +95,8 @@ function checkField(field, v, path, r, depth) {
     case 'string':
       checkLine(v, field.max || LIMITS.string, path, r);
       if (typeof v === 'string' && v !== '') {
-        if (field.pattern === 'email' && !EMAIL.test(v)) r.add(path, 'is not a valid email address');
+        // (the page makes a link of it)
+        if (field.pattern === 'email' && emailProblem(v)) r.add(path, emailProblem(v));
         if (field.pattern === 'phone' && !PHONE.test(v)) r.add(path, 'is not a valid phone number');
       }
       return;
@@ -206,7 +212,7 @@ function checkBlocks(nodes, blocks, path, r, depth) {
       onlyKeys(node, ['type', 'children'], here, r);
       const first = Array.isArray(node.children) ? node.children[0] : null;
       if (t === 'p' && isObj(first) && first.type === 'text' && typeof first.text === 'string' && CODE_START.test(first.text)) {
-        r.add(here, 'cannot begin with the word "import" or "export" in small letters; start it with a capital letter');
+        r.add(here, 'cannot begin with a small "import" or "export"');
       }
       return oneBlock(here, r, () => checkInline(node.children, here, r, depth + 1, true));
     }
@@ -304,7 +310,7 @@ function checkBlock(node, blocks, path, r, depth) {
     } else {
       checkField(field, v, where, r, depth);
       if (typeof v === 'string' && BRACES.test(v)) r.add(where, NO_BRACES);
-      tallyLines(v, where, r);
+      tallySlow(v, where, r);
     }
   }
 }
@@ -320,14 +326,14 @@ function checkInline(nodes, path, r, depth, allowLinks) {
           r.add(path, 'is damaged');
           break;
         }
-        if (CONTROL_TEXT.test(node.text)) r.add(path, 'contains invisible control characters; retype it');
+        if (CONTROL_TEXT.test(node.text)) r.add(path, 'contains invisible characters');
         if (BRACES.test(node.text)) r.add(path, `"${node.text.slice(0, 40)}" ${NO_BRACES}`);
         if ((node.bold !== undefined && node.bold !== true) || (node.italic !== undefined && node.italic !== true)) r.add(path, 'has damaged formatting');
         r.chars += node.text.length;
         if (r.chars > LIMITS.richChars && r.chars - node.text.length <= LIMITS.richChars) r.add(path, 'the document is too long');
+        if (r.words.length < 100) r.words += node.text;
         r.block += node.text.length;
-        tally(r, 'brackets', count(node.text, ']'), LIMITS.richBrackets, path, `the page has too many ] characters in its text (the limit is ${LIMITS.richBrackets})`);
-        tallyLines(node.text, path, r);
+        tallySlow(node.text, path, r);
         break;
       }
       case 'break':
@@ -341,8 +347,8 @@ function checkInline(nodes, path, r, depth, allowLinks) {
         if (node.alt !== undefined && node.alt !== null) checkLine(node.alt, LIMITS.text, `${path} › image description`, r, true);
         for (const v of [node.url, node.alt, node.caption]) if (typeof v === 'string' && BRACES.test(v)) r.add(`${path} › image`, NO_BRACES);
         if (node.caption !== undefined && node.caption !== null) checkLine(node.caption, LIMITS.text, `${path} › image caption`, r, true);
-        tallyLines(node.alt, `${path} › image description`, r);
-        tallyLines(node.caption, `${path} › image caption`, r);
+        tallySlow(node.alt, `${path} › image description`, r);
+        tallySlow(node.caption, `${path} › image caption`, r);
         if (!isVoid(node.children)) r.add(path, 'is damaged');
         break;
       }
@@ -352,7 +358,7 @@ function checkInline(nodes, path, r, depth, allowLinks) {
           break;
         }
         onlyKeys(node, ['type', 'url', 'title', 'children'], path, r);
-        const problem = urlProblem(node.url, 'link');
+        const problem = urlProblem(goesTo(node), 'link');
         if (problem) r.add(`${path} › link "${String(node.url).slice(0, 60)}"`, problem);
         if (node.title !== undefined && node.title !== null) checkLine(node.title, LIMITS.string, `${path} › link title`, r);
         for (const v of [node.url, node.title]) if (typeof v === 'string' && BRACES.test(v)) r.add(`${path} › link`, NO_BRACES);
@@ -365,6 +371,12 @@ function checkInline(nodes, path, r, depth, allowLinks) {
   }
 }
 
+/** Where a link leads. An address typed as words ("www.example.org") comes back from the page's file as a link over http, and the site makes https of it (lib/url.ts). */
+function goesTo(node) {
+  const words = Array.isArray(node.children) ? node.children.map((c) => (c && c.text) || '').join('') : '';
+  return /^www[.]/i.test(words) && node.url === `http://${words}` ? `https://${words}` : node.url;
+}
+
 /** Gallery and carousel content: one picture per line, nothing else. */
 function checkImageList(nodes, path, r, depth) {
   nodes.forEach((p, i) => {
@@ -375,7 +387,7 @@ function checkImageList(nodes, path, r, depth) {
     for (const c of p.children) {
       if (isObj(c) && c.type === 'text' && typeof c.text === 'string' && c.text.trim() === '' && Object.keys(c).length === 2) {
         // blank text between pictures is allowed, but it still counts towards the page's limits
-        tallyLines(c.text, here, r);
+        tallySlow(c.text, here, r);
         if (c.text.length > LIMITS.richBlockChars) r.add(here, `holds too much blank space (the limit is ${LIMITS.richBlockChars} characters)`);
         continue;
       }
@@ -399,7 +411,7 @@ function checkButtonList(nodes, path, r, depth) {
       for (const c of p.children) {
         if (isObj(c) && c.type === 'text' && typeof c.text === 'string' && c.text.trim() === '' && Object.keys(c).length === 2) {
           // blank text between buttons is allowed, but it still counts towards the page's limits
-          tallyLines(c.text, here, r);
+          tallySlow(c.text, here, r);
           if (c.text.length > LIMITS.richBlockChars) r.add(here, `holds too much blank space (the limit is ${LIMITS.richBlockChars} characters)`);
           continue;
         }
@@ -495,18 +507,21 @@ function checkHek(data, r) {
 
 /* ------------------------------------------------------------------ entry */
 
+const UPLOAD = /(?:uploads|images)\/cms\/[a-f0-9]{40}[.](?:webp|jpg)/g;
+
 /** Problems with a document of the given kind; an empty list means it is safe. */
 export function validateDoc(kind, data) {
   const r = new Report();
   const def = Object.prototype.hasOwnProperty.call(KINDS, kind) ? KINDS[kind] : null;
   if (!def && kind !== 'hek') return [`Unknown kind of document ("${String(kind).slice(0, 40)}")`];
-  let size = 0;
+  let text = '';
   try {
-    size = JSON.stringify(data).length;
+    text = JSON.stringify(data) || '';
   } catch {
     return ['The document is damaged'];
   }
-  if (size > LIMITS.docBytes) return ['The document is too large'];
+  if (text.length > LIMITS.docBytes) return ['The document is too large'];
+  if (new Set(text.match(UPLOAD)).size > LIMITS.pictures) return [`The document shows more than ${LIMITS.pictures} uploaded pictures`];
   if (kind === 'hek') checkHek(data, r);
   else checkFields(def.fields, data, '', r);
   return r.errors.map((e) => e.replace(/^: /, ''));
@@ -520,11 +535,11 @@ export function slugProblem(slug, kind = 'page') {
   if (typeof slug !== 'string' || slug === '') return 'Give the page a file name';
   if (slug.length > 160) return 'The file name is too long';
   if (!SLUG.test(slug)) return 'Use lower-case letters, numbers and hyphens only, e.g. "summer-camp-2027"';
-  if (RESERVED_SLUGS.includes(slug)) return `"${slug}" is used by the site itself; choose another name`;
+  if (RESERVED_SLUGS.includes(slug)) return `"${slug}" is used by the site itself`;
   // Pages and stories share one set of web addresses, and stories are published as
   // story-<name>.html. A page named that way could take over a story's address.
   if (kind !== 'story' && slug.startsWith(STORY_PREFIX)) {
-    return `A page's file name cannot start with "${STORY_PREFIX}" (that is how stories are named); choose another name`;
+    return `A page's file name cannot start with "${STORY_PREFIX}"`;
   }
   // ...and every story is named that way, so a page and a story can never want the same address.
   if (kind === 'story' && (!slug.startsWith(STORY_PREFIX) || slug.length === STORY_PREFIX.length)) {

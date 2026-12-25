@@ -1,15 +1,19 @@
 /**
- * Shared chrome: header with the nested dropdown nav, footer, back-to-top.
- * Markup mirrors the original static site exactly so styles/globals.css and
- * public/site.js keep working unchanged (site.js re-runs on each full page
- * load — navigation uses plain <a> tags on purpose).
+ * What surrounds every page: the bar with the menu and the search, and the footer. Links are plain <a>, so
+ * every page loads as a whole and works without JavaScript; public/site.js opens the menu, styles/shell.css
+ * draws it. The site editor finds the menu's items by their place in #mainNav's lists.
  */
 import React from 'react';
+import { useRouter } from 'next/compat/router';
+import QuickSearch from './QuickSearch';
+import SiteLink, { Email } from './SiteLink';
+import { Instagram, Outward } from './icons';
 import { link } from '../lib/url';
 
 type NavItem = { label: string; href: string; children?: NavItem[] };
 export type SiteSettings = {
   siteTitle: string;
+  look?: { colours?: string; gold?: string; titles?: string; spacing?: string }; // put on the page by pages/_document.tsx
   nav: NavItem[];
   footer: {
     brandText: string;
@@ -23,6 +27,8 @@ export type SiteSettings = {
     eyebrow?: string;
     title?: string;
     subtitle?: string;
+    /** one of STORY_LISTS in lib/looks.mjs */
+    list?: string;
     allFilterLabel?: string;
     emptyText?: string;
   };
@@ -53,65 +59,30 @@ export type SiteSettings = {
   };
 };
 
-const isExternal = (href?: string) => /^https?:\/\//.test(href || '');
+export const kidsOf = (item: NavItem) => item.children?.filter((c) => c && c.label) || [];
 
-/** Small open-in-new-tab glyph shown after external nav links. */
-function ExtIcon() {
-  return (
-    <svg
-      className="ext-icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="square"
-      aria-hidden="true"
-    >
-      <path d="M7 17L17 7" />
-      <path d="M9 7h8v8" />
-    </svg>
-  );
+/** Whether a menu item leads to this page ("page"), or stands over the item that does ("true") */
+function current(item: NavItem, here?: string): 'page' | 'true' | undefined {
+  const kids = kidsOf(item);
+  if (kids.some((kid) => current(kid, here))) return 'true';
+  const page = /^[./]*([a-z0-9-]+)[.]html$/.exec(item.href || '')?.[1];
+  if (page && page === here) return 'page';
+  return page === 'stories' && here?.startsWith('story-') ? 'true' : undefined;
 }
 
-/** Platform glyph for a footer social link; unknown platforms get the
- *  open-in-new-tab arrow. */
-function SocialIcon({ href }: { href: string }) {
-  if (/instagram\.com/.test(href))
-    return (
-      <svg className="social-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-        <rect x="3" y="3" width="18" height="18" rx="5" />
-        <circle cx="12" cy="12" r="4" />
-        <circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" />
-      </svg>
-    );
-  return <ExtIcon />;
-}
-
-function NavList({ items, depth = 0 }: { items: NavItem[]; depth?: number }) {
+function NavList({ items, here, depth = 0 }: { items: NavItem[]; here?: string; depth?: number }) {
   return (
-    <ul className={depth === 1 ? 'submenu' : depth === 2 ? 'subsubmenu' : undefined}>
-      {items.map((item, i) => {
-        const kids = item.children?.filter((c) => c && c.label) || [];
-        const hasKids = kids.length > 0;
-        const ext = isExternal(item.href);
-        const cls =
-          depth === 0
-            ? hasKids
-              ? 'has-submenu'
-              : undefined
-            : hasKids
-              ? 'has-submenu has-subsub'
-              : undefined;
+    <ul className={['menu', 'submenu', 'subsubmenu'][depth]} style={depth === 2 ? ({ '--half': Math.ceil(items.length / 2) } as React.CSSProperties) : undefined}>
+      {(items || []).map((item, i) => {
+        const kids = kidsOf(item);
+        // a list that holds other lists hangs down as a wide panel, with everything in view
+        const wide = depth === 0 && kids.some((kid) => kidsOf(kid).length);
         return (
-          <li key={i} className={cls}>
-            <a
-              href={link(item.href)}
-              {...(ext ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-            >
+          <li key={i} className={kids.length ? `has-submenu${wide ? ' has-wide' : ''}` : undefined}>
+            <SiteLink href={item.href} aria-current={current(item, here)}>
               {item.label}
-              {ext && <ExtIcon />}
-            </a>
-            {hasKids && <NavList items={kids} depth={depth + 1} />}
+            </SiteLink>
+            {kids.length > 0 && <NavList items={kids} here={here} depth={depth + 1} />}
           </li>
         );
       })}
@@ -120,74 +91,78 @@ function NavList({ items, depth = 0 }: { items: NavItem[]; depth?: number }) {
 }
 
 export function Header({ site }: { site: SiteSettings }) {
+  const router = useRouter(); // none in the site editor's tests
+  const here = router ? String(router.query.slug || router.pathname.slice(1) || 'index') : undefined;
   return (
     <header className="site-header">
       <div className="container">
         <div className="site-title">
           <a href={link('index.html')}>{site.siteTitle}</a>
         </div>
-        <a className="header-search" href={link('search.html')} aria-label="Search the site">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M21 21l-4.5-4.5" />
-          </svg>
+        {/* site.js makes this a button. Until then, or without it, its address shows the menu (see shell.css) */}
+        <a className="nav-toggle" id="navToggle" href="#mainNav" aria-label="Open menu">
+          <span></span>
+          <span></span>
+          <span></span>
         </a>
-        <button className="nav-toggle" id="navToggle" aria-label="Open menu" aria-expanded="false">
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
-        <div className="nav-overlay" id="navOverlay"></div>
-        <nav id="mainNav" aria-label="Main navigation">
-          <NavList items={site.nav} />
+        <nav className="site-nav" id="mainNav" aria-label="Main navigation">
+          <NavList items={site.nav} here={here} />
+          <noscript>
+            <a href="#main">Close the menu</a>
+          </noscript>
         </nav>
+        <QuickSearch site={site} />
       </div>
+      <div className="reading-line" aria-hidden="true"></div>
     </header>
   );
 }
 
 export function Footer({ site }: { site: SiteSettings }) {
-  const f = site.footer;
+  const { brandText, contactEmail, social, copyright, columns } = site.footer || ({} as Partial<SiteSettings['footer']>);
   return (
     <footer className="site-footer">
       <div className="container">
         <div className="footer-grid">
           <div className="footer-brand">
             <h2>{site.siteTitle}</h2>
-            <p>{f.brandText}</p>
+            <p>{brandText}</p>
           </div>
-          {f.columns?.map((col, i) => (
+          {columns?.map((col, i) => (
             <div key={i}>
               <h2>{col.title}</h2>
               <ul>
                 {col.links?.map((l, j) => (
                   <li key={j}>
-                    <a href={link(l.href)}>{l.label}</a>
+                    <SiteLink href={l.href}>{l.label}</SiteLink>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
-          <div>
+          <div className="footer-contact">
             <h2>{site.labels?.footerContactTitle || 'Connect'}</h2>
-            <p>
-              <a href={`mailto:${f.contactEmail}`}>{f.contactEmail}</a>
-            </p>
-            {!!f.social?.length && (
-              <ul className="footer-social">
-                {f.social.filter((s) => s?.href).map((s, i) => (
-                  <li key={i}>
-                    <a href={s.href} target="_blank" rel="noopener noreferrer">
-                      <SocialIcon href={s.href} />
-                      {s.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ul>
+              {contactEmail && (
+                <li>
+                  <Email to={contactEmail} />
+                </li>
+              )}
+              {social?.filter((s) => s?.href).map((s, i) => (
+                <li key={i}>
+                  <a href={link(s.href)} target="_blank" rel="noopener noreferrer">
+                    {/instagram[.]com/.test(s.href) ? <Instagram /> : <Outward />}
+                    {s.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
-        <div className="footer-bottom">{f.copyright}</div>
+        <div className="footer-bottom">
+          <p>{copyright}</p>
+          <a href={link('sitemap.html')}>{site.sitemapPage?.title || 'Site index'}</a>
+        </div>
       </div>
     </footer>
   );
@@ -208,20 +183,17 @@ export default function Layout({
       <Header site={site} />
       <main id="main" tabIndex={-1}>
         {children}
+        {/* comes into view after the first screenful and stays above the footer, by the styles alone */}
+        <div className="to-top">
+          <a href="#top" aria-label="Back to top">
+            <svg viewBox="0 0 44 52" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M1 51V25C1 13 9 11 15 7.500C18.500 5.500 20.500 4 22 1C23.500 4 25.500 5.500 29 7.500C35 11 43 13 43 25V51Z" />
+              <path d="M15 33l7-7 7 7" />
+            </svg>
+          </a>
+        </div>
       </main>
       <Footer site={site} />
-      <button className="back-to-top" id="backToTop" aria-label="Back to top">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polyline points="18 15 12 9 6 15" />
-        </svg>
-      </button>
     </>
   );
 }

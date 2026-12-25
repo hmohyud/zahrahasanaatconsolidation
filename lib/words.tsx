@@ -1,0 +1,31 @@
+/**
+ * Where a line may break: small things the browser doesn't know about.
+ */
+import React from 'react';
+
+export const MONTH = 'January|February|March|April|May|June|July|August|September|October|November|December';
+/** A dash or an upright bar with the word before it (it may end a line, but never begins the next); the letters of honour with the name before them */
+const WITH_WHAT_IS_BEFORE = / (?=[-—–|] |(?:RA|TUS|AAB|QR|SAW|SA|AS)\b)/g;
+/** A title with the name after it, a day with its month */
+const WITH_WHAT_IS_AFTER = new RegExp(`\\b((?:Dr|Mr|Mrs|Ms|Prof|Smt|St|No|Rs)\\.|\\d{1,2}(?:st|nd|rd|th)?(?= (?:${MONTH})\\b)|(?:${MONTH})(?= \\d{1,2}\\b)) `, 'g');
+
+/** Words that belong together stay on one line. A narrow space between them (U+202F) would hardly be seen in these letters */
+export const together = (text?: string): string => (text || '').replace(/\u202f/g, '\u00a0').replace(WITH_WHAT_IS_BEFORE, '\u00a0').replace(WITH_WHAT_IS_AFTER, '$1\u00a0');
+
+/** The last two words stay on one line, where the browser does not see to it itself; not when they are longer than `most` together, or they might not fit a narrow card */
+export const endsTogether = (text: string, most = 22): string =>
+  text.replace(/(\S+) (\S+)$/, (pair, before, last) => (pair.length <= most ? `${before}\u00a0${last}` : pair));
+
+const HYPHENED = /([^\s\u2061-\u2064]*[^\s\u2061-\u2064–-][-–][^\s\u2061-\u2064–-][^\s\u2061-\u2064]*)/;
+
+/** A short word or name with a hyphen (one-off, Raudat-un-Noor), or a pair with a dash (27–28), stays in one piece. The
+ *  invisible sign by which the site editor knows a text (cms/shared/tagging.mjs) ends it and stays outside, so that there
+ *  the whole text can be clicked. `most`: up to so many characters, without the full stop or bracket around them */
+export const whole = (text?: string, most = 16): React.ReactNode => {
+  const parts = (text || '').split(HYPHENED);
+  const short = (part: string) => part.replace(/^\W+|\W+$/g, '').length <= most;
+  return parts.length < 2 ? text : parts.map((part, i) => (i % 2 && short(part) ? <span key={i} className="one-word">{part}</span> : part));
+};
+
+/** Both */
+export const said = (text?: string, most?: number): React.ReactNode => whole(together(text), most);

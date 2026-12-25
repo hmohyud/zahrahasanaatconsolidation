@@ -4,15 +4,27 @@
  *   - the export/import format, which must bring dates and pictures back exactly;
  *   - that the workflow files are well-formed, and that the publish workflow
  *     still holds each job to what it needs (including the SHA-256 of the
- *     scripts that run beside the database access).
+ *     scripts that run beside the database access) and has the time and the
+ *     facts to get past anything that is published;
+ *   - the email that tells everyone about a change: plain words, in which
+ *     nothing a person typed can be anything but text, and what is new in the
+ *     page (links, addresses, embeds), of which nothing can be clicked;
+ *   - that the token which starts the publish workflow is never in a log;
+ *   - that the editor and the database rules agree on the limits: how recent a
+ *     sign-in has to be, how long it is remembered, how often one can publish.
  * Run: npx tsx cms/tests/tools.test.mjs
  */
 import crypto from 'crypto';
 import fs from 'fs';
 import yaml from 'js-yaml';
 import { Timestamp } from 'firebase-admin/firestore';
-import { getPage, getHome } from '../../lib/content';
+import { PUBLISHES_AN_HOUR, PUBLISH_HOURS, REMEMBER_DAYS } from '../backend/types';
+import { SHOWN, whatIsNew } from '../functions/changes.js';
+import { startWorkflow } from '../functions/github.js';
+import { escapeHtml, publishMail, titleLine } from '../functions/mail.js';
 import { describeDoc, diffLines, summariseDiff } from '../shared/describe.mjs';
+import { readBack } from '../shared/format';
+import { BLOCKS, KINDS, LIMITS } from '../shared/schema.mjs';
 import { decode, encode } from '../scripts/lib/transfer.mjs';
 
 let failures = 0;
@@ -24,11 +36,13 @@ const check = (ok, what) => {
 };
 
 // ---- what changed
-const before = getPage('education');
+const before = readBack('page', fs.readFileSync('content/pages/education.mdx', 'utf8'));
 const after = JSON.parse(JSON.stringify(before));
 after.title = 'Education and Learning';
-after.body.children[0].children[0].text += ' Added sentence.';
-after.body.children.splice(2, 1);
+// the first paragraph, wherever the looks of the opening stand; and one heading or paragraph further down goes
+const words = after.body.children.filter((c) => /^(p|h\d)$/.test(c.type));
+words[0].children[0].text += ' Added sentence.';
+after.body.children.splice(after.body.children.indexOf(words[2]), 1);
 const a = describeDoc('page', before);
 const b = describeDoc('page', after);
 check(a.length > 20 && a[0] === `Title: ${before.title}`, 'a page is described in readable lines');
@@ -42,7 +56,7 @@ check(diff.filter((d) => d.op !== 'del').map((d) => d.text).join('\n') === b.joi
 check(diff.filter((d) => d.op !== 'add').map((d) => d.text).join('\n') === a.join('\n'), 'and as the old version when additions are left out');
 check(summariseDiff(diff).some((d) => d.op === 'gap'), 'long unchanged stretches are folded away');
 check(diffLines(a, a).every((d) => d.op === 'same') && summariseDiff(diffLines(a, a)).length === 0, 'identical versions show no changes');
-check(describeDoc('home', getHome()).some((l) => l.startsWith('Hero › Headline:')), 'the homepage is described by section');
+check(describeDoc('home', readBack('home', fs.readFileSync('content/settings/home.json', 'utf8'))).some((l) => l.startsWith('Hero › Headline:')), 'the homepage is described by section');
 const hek = describeDoc('hek', { text: { 't-0123456789': [{ t: 'text', v: 'Hello ' }, { t: 'a', href: 'a.html', c: [{ t: 'text', v: 'there' }] }] }, links: { 'l-0123456789': 'mailto:x@example.org' } });
 // (each line now carries the label of the piece it changes, as cms/tests/hek.test.ts also expects)
 check(hek.join('|') === 'Text t-0123456789: Hello [there](a.html)|Link l-0123456789 goes to: mailto:x@example.org', `Humrahe Khair changes are described (${hek.join('|')})`);
@@ -136,6 +150,26 @@ const reader = fs.readFileSync('cms/pipeline/fetch.mjs', 'utf8');
 check(reader.includes(':runQuery') && reader.includes("fieldPath: 'publishedRev' }, op: 'GREATER_THAN'") && !/pageSize|pageToken/.test(reader), 'the reader asks the database only for documents that have a published version; it never goes through them all');
 check(reader.includes('CMS_ACCESS_TOKEN=$(gcloud auth print-access-token) CMS_QUOTA_PROJECT=<project id> node cms/pipeline/fetch.mjs') && !/export +CMS_ACCESS_TOKEN/.test(reader), 'its notes for running it by hand give the access token to that one command, and never export it');
 
+// ---- nothing anyone publishes holds up the rest (cms/tests/pipeline.test.ts and fetch.test.mjs try it)
+const publisher = fs.readFileSync('cms/pipeline/publish.ts', 'utf8');
+const number = (source, pattern) => Number((pattern.exec(source) || [])[1]);
+check(number(reader, /^const MAX_CHARACTERS = ([0-9]+);/m) === LIMITS.docBytes && number(reader, /^const MAX_PICTURES = ([0-9]+);/m) === LIMITS.pictures, 'the reader and the editor agree on how large a document may be and how many pictures it may show (LIMITS in cms/shared/schema.mjs)');
+const atOnce = number(reader, /^const RUN_DOCUMENTS = ([0-9]+);/m);
+const secondsEach = number(publisher, /'--seconds'[)] [+] 1. : '([0-9]+)'/);
+check(atOnce * secondsEach * 2 <= applyJob['timeout-minutes'] * 60, `the apply job has time for the most that one run can bring: ${atOnce} documents of ${secondsEach} seconds, and as long again to check what was written (${applyJob['timeout-minutes']} minutes)`);
+const sources = fetchSteps.find((s) => s.uses && s.uses.startsWith('actions/checkout@')).with;
+check(sources['sparse-checkout'].trim().split(LF).sort().join(' ') === ['/content/.cms-manifest.json', ...ran.map((file) => `/${file}`)].sort().join(' ') && sources['sparse-checkout-cone-mode'] === false, 'the fetch job has those two scripts and the record of what has been dealt with, without which it would read everything on every run, and no other file');
+check(fetchJob.outputs.more === '${{ steps.fetch.outputs.more }}' && commitJob.env.MORE === '${{ needs.fetch.outputs.more }}', 'the commit job is told when more is waiting than one run takes on');
+const committing = runs(commitJob);
+const nextRun = committing.indexOf('if [ "$MORE" = "true" ]; then gh workflow run cms-publish.yml --ref main; fi');
+check(nextRun > committing.indexOf('git push origin HEAD:main') && committing.indexOf('git push origin HEAD:main') > 0, 'and starts the next run, once what this one did is on main');
+const ownCommits = (/^const COMMIT_MESSAGE = '([^']+)';/m.exec(fs.readFileSync('cms/pipeline/by-hand.ts', 'utf8')) || [])[1];
+check(ownCommits && committing.includes(`git commit -q -m "${ownCommits}"`), `the publish step knows the commits of this workflow by their message (${ownCommits})`);
+const history = applyJob.steps.find((s) => s.uses && s.uses.startsWith('actions/checkout@')).with;
+check(history['fetch-depth'] === 0 && history['persist-credentials'] === false, "and has the repository's whole history to look for them in");
+check(applyJob.steps.some((s) => s.run === 'npx tsx cms/tests/content.test.mjs --changed'), 'the check before the commit looks only at what was just written');
+check(pages.concurrency['cancel-in-progress'] === false && publish.concurrency['cancel-in-progress'] === false, 'a run in progress is finished, however often someone publishes');
+
 // ---- a run that writes no page can still be packaged
 const packaging = String((applyJob.steps.find((s) => s.id === 'package') || {}).run || '');
 const makesFolder = packaging.indexOf('mkdir -p public/assets/uploads/cms');
@@ -150,6 +184,175 @@ check(checking.run.includes('name not in allowed') && checking.run.includes('not
 const pythonLines = runs(commitJob).split(LF).filter((l) => /^ *python/.test(l));
 check(pythonLines.length === 1 && pythonLines[0].startsWith('python3 -I - <<'), 'the check is written out in the workflow file, and python loads nothing from the repository (-I)');
 check(!/[.](mjs|js|ts|sh|py)([^a-z]|$)/m.test(runs(commitJob)), 'the commit job runs no script from the repository');
+
+// ---- the email that tells everyone about a change (cms/functions/mail.js; the rules tests check it with the real database)
+const EDITOR_AT = 'https://editor.example.org';
+const mail = (over = {}) =>
+  publishMail({ to: ['one@example.org', 'two@example.org'], site: 'zh', doc: 'page.about', action: 'publish', title: 'About us', by: 'someone@example.org', at: Date.UTC(2026, 11, 25, 14, 5), editor: EDITOR_AT, ...over });
+const { to, message } = mail();
+check(JSON.stringify(Object.keys(mail())) === '["to","message"]' && JSON.stringify(Object.keys(message)) === '["subject","text","html"]' && to.length === 2, 'the email has the form the "Trigger Email from Firestore" extension reads');
+check(message.subject === 'Zahra Hasanaat website: "About us" was published', `its subject says which website, which page and what (${message.subject})`);
+for (const part of [message.text, message.html.replace(/&quot;/g, '"').replace(/<[^>]+>/g, '')]) {
+  check(part.includes('someone@example.org published "About us" (about.html) on the Zahra Hasanaat website.'), 'it says who changed which page on which website');
+  check(part.includes('Friday, 25 December 2026, 14:05 UTC (19:35 in India)'), 'it says when');
+  check(part.includes('If you did not expect this change, contact the site owner straight away.'), 'it says what to do when the change was not expected');
+}
+check(message.text.includes(`${LF}${EDITOR_AT}${LF}`) && message.html.includes(`<a href="${EDITOR_AT}">`), 'it leads to the editor');
+check(!/<(img|script|style|link|iframe)/i.test(message.html) && message.html.split('href=').length === 2, 'it loads nothing from anywhere, and has that one link only');
+check(mail({ action: 'remove' }).message.text.includes('took "About us" (about.html) off the Zahra Hasanaat website.'), 'taking a page off the website is said as such');
+check(mail({ action: 'restore' }).message.text.includes('put "About us" (about.html) back on the Zahra Hasanaat website.'), 'and so is putting it back');
+check(mail({ site: 'hek', doc: 'page.atlas', title: 'The Atlas' }).message.text.includes('"The Atlas" (atlas.html) on the Humrahe Khair website.') && mail({ site: 'hek' }).message.text.includes('next publish run'), 'a Humrahe Khair change says so, and that the website follows later');
+check(mail({ doc: 'settings.home', title: 'Homepage' }).message.text.includes('"Homepage" (index.html)') && mail({ doc: 'settings.site', title: 'Menus & footer' }).message.text.includes('published "Menus & footer" on the'), 'the homepage and the menus are named too');
+
+// what a person typed is text and nothing else, whatever it is
+const TAB = String.fromCharCode(9);
+const TURNED = String.fromCharCode(0x202e); // writes what follows it from right to left
+const nasty = mail({ title: `</strong><script>alert("1")</script> & 'more'`, by: '"><img src=x>@example.org', editor: 'https://editor.example.org/"><b>' });
+check(!/<(script|img|b)[ >]/i.test(nasty.message.html) && nasty.message.html.includes('&lt;script&gt;alert(&quot;1&quot;)&lt;/script&gt; &amp; &#39;more&#39;'), `HTML in a title, a name or an address is only ever shown as text (${nasty.message.html})`);
+check(nasty.message.html.includes('&quot;&gt;&lt;img src=x&gt;@example.org') && nasty.message.html.includes('href="https://editor.example.org/&quot;&gt;&lt;b&gt;"'), 'also where it could end a link early');
+check(escapeHtml(`&<>"'`) === '&amp;&lt;&gt;&quot;&#39;', 'every character that means something in HTML is escaped');
+const lines = mail({ title: `About us${CRLF}Bcc: someone@else` }).message;
+check(!lines.subject.includes(LF) && !lines.subject.includes(CRLF[0]) && !lines.text.includes('Bcc'), 'a line end in a title cannot add a line to the subject');
+check(titleLine(`  One${CRLF}two${TAB}${TURNED}three  `) === 'One two three', 'a title is one line, without characters that cannot be seen');
+check(titleLine('x'.repeat(500)).length === 100 && titleLine(undefined) === '' && titleLine(null) === '', 'a long title is cut short, and a missing one is left out');
+for (const address of ['Sign in at https://evil.example/now', 'evil.example', 'evil .example', 'evil。example', 'evil․example', 'evil[.]example', 'write to someone@evil', 'write to someone＠evil', 'www.evil.example/login today', 'mailto:x@y']) {
+  const { subject, text, html } = mail({ title: address }).message;
+  check(titleLine(address) === '' && ![subject, text, html].some((part) => part.includes('evil')) && subject === 'Zahra Hasanaat website: about.html was published', `a title that holds an address is left out, so the email cannot hand people a link ("${address}")`);
+}
+const CALL = ['Security alert: call +91 98200 00000', 'WhatsApp +91-98200-00000', '98 20 00', '٩٨٢٠٠٠', '①②③④⑤⑥', 'Call 2026 98 20 00'];
+for (const title of CALL) check(titleLine(title) === '' && !/[0-9]{2} [0-9]{2} [0-9]{2}|98200/.test(mail({ title }).message.subject), `nor a number to call ("${title}")`);
+const inName = mail({ title: CALL[0], doc: 'page.security-alert-call-9820000000' }).message;
+check(!`${inName.subject}${inName.text}${inName.html}`.includes('98200') && inName.subject === 'Zahra Hasanaat website: a page with a long number in its name was published', `also not in the name of the page's file (${inName.subject})`);
+for (const title of ['Day 1. The start (part 2)', 'What next...', 'Annual report 2025-26', 'Medical camp, 12 to 14 December 2026']) check(titleLine(title) === title, `an ordinary full stop is no address, and a year or a date no number to call ("${title}")`);
+
+// what is new in the page: found however it is written, and shown so that nothing in the email can be clicked
+const typed = (text) => ({ type: 'text', text });
+const link = (url) => ({ type: 'a', url, children: [typed('here')] });
+const embed = (url) => ({ type: 'mdxJsxFlowElement', name: 'Embed', props: { url, title: 'A film' }, children: [] });
+const page = (...pieces) => ({ title: 'About us', body: { type: 'root', children: pieces } });
+const listed = (...pieces) => Object.fromEntries(whatIsNew(page(...pieces), page()));
+const NEW = { link: 'New links to other websites', shown: 'New: other websites shown inside the page', mail: 'New email addresses', number: 'New long numbers, such as a phone or account number' };
+const BACK = String.fromCharCode(92);
+for (const [written, shown] of [
+  ['https://evil.example/pay?to=1', 'evil[.]example/pay?to=1'],
+  ['HTTPS://EVIL.example', 'evil[.]example'],
+  ['//evil.example/pay', 'evil[.]example/pay'],
+  [`/${BACK}evil.example/pay`, 'evil[.]example/pay'],
+  [`https:${BACK}${BACK}evil.example`, 'evil[.]example'],
+  [` ${TAB}https://evil.example`, 'evil[.]example'],
+  ['http:evil.example', 'evil[.]example'],
+  ['https://contribute.zahrahasanaat.org@evil.example/', 'evil[.]example'],
+  ['https://contribute.zahrahasanaat.org.evil.example/', 'contribute[.]zahrahasanaat[.]org[.]evil[.]example'],
+  ['https://contribute.z\u0430hrahasanaat.org/', 'contribute[.]xn--zhrahasanaat-x9j[.]org'],
+  ['https://evil.example/go?to=https://bank.example/a@b', 'evil[.]example/go?to=https: bank[.]example/a(at)b'],
+  ['https://wa.me/919820000000', 'wa[.]me/(number)'],
+  [`https://evil.example/${'x'.repeat(5000)}`, `evil[.]example/${'x'.repeat(74)}…`],
+]) {
+  check(listed(link(written))[NEW.link]?.join('|') === shown, `a link to another website is listed as text: "${written.slice(0, 60)}" (${JSON.stringify(listed(link(written)))})`);
+}
+check(listed(typed('Pay at www.evil.example/now, or http://worse.example.'))[NEW.link].join() === 'worse[.]example,www[.]evil[.]example/now', 'also one that is only written in the text');
+check(!whatIsNew(page(link('education.html'), link('/#food'), link('https://contribute.zahrahasanaat.org/?campaign=11530'), link('https://www.zahrahasanaat.org/')), null).length, "a link within the charity's own websites is not listed");
+check(listed(embed('https://www.youtube.com/embed/abc'))[NEW.shown].join() === 'www[.]youtube[.]com/embed/abc' && !listed(embed('https://www.youtube.com/embed/abc'))[NEW.link], 'another website shown inside the page is listed as that');
+for (const [written, shown] of [
+  ['mailto:pay@evil.example', 'pay(at)evil[.]example'],
+  ['mailto:info@zahrahasanaat.org?cc=pay%40evil.example', 'info(at)zahrahasanaat[.]org,pay(at)evil[.]example'],
+  ['Write to Pay＠Evil.Example, please', 'pay(at)evil[.]example'],
+  ['info@z\u0430hrahasanaat.org', 'info(at)xn--zhrahasanaat-x9j[.]org'],
+]) {
+  check(listed(link(written))[NEW.mail]?.join() === shown && listed(typed(written))[NEW.mail]?.join() === shown, `an email address is listed: "${written}" (${JSON.stringify(listed(typed(written)))})`);
+}
+for (const number of ['+91 98200 00000', 'tel:+91-98200-00000', 'Account 1234 5678 9012', '٠٢٢ ١٢٣٤ ٥٦٧٨']) check(listed(typed(number))[NEW.number]?.join() === '1 (not repeated here: look at the page)', `a long number is counted, and not repeated ("${number}")`);
+check(!whatIsNew(page(typed('In 2025-26 it was 1,20,000 people, from 12/12/2025.'), { type: 'img', url: `/assets/uploads/cms/${'1234567890'.repeat(4)}.webp` }), null).length, 'years, dates, amounts and the names of pictures are none');
+const known = [link('https://old.example/a'), embed('https://www.youtube.com/embed/abc'), typed('old@old.example, +91 98200 00000')];
+check(!whatIsNew(page(...known, typed('Nothing to see here')), page(...known)).length, 'what the page had before is not listed again');
+check(JSON.stringify(whatIsNew(page(link('https://old.example/b'), ...known), page(...known))) === JSON.stringify([[NEW.link, ['old[.]example/b']]]), 'a new address on a website it already led to is');
+const many = listed(...Array.from({ length: 500 }, (_, i) => link(`https://a.example/${i}`)), ...Array.from({ length: 30 }, (_, i) => link(`https://b${i}.example/`)));
+check(many[NEW.link].length === 21 && many[NEW.link][0] === 'a[.]example (500 links)' && many[NEW.link][20] === 'and 11 more', `many links are listed by website, and only so many (${many[NEW.link][0]}, …, ${many[NEW.link][20]})`);
+
+const inSchema = new Set();
+for (const rest = [BLOCKS, KINDS]; rest.length; ) {
+  const value = rest.pop();
+  if (!value || typeof value !== 'object') continue;
+  if (['iframe', 'image', 'video'].includes(value.type)) inSchema.add(value.name);
+  rest.push(...Object.values(value));
+}
+check(inSchema.size > 5 && [...inSchema].sort().join() === [...SHOWN].sort().join(), `every field that shows something in a page is known to the email (${[...inSchema].join(', ')})`);
+
+const news = whatIsNew(page(link('https://evil.example/pay'), embed('https://film.example/x'), typed('pay@evil.example +91 98200 00000 <b>')), page());
+const told = mail({ news }).message;
+check(told.text.includes([`${NEW.link}:`, '- evil[.]example/pay', '', `${NEW.shown}:`, '- film[.]example/x', '', `${NEW.mail}:`, '- pay(at)evil[.]example', '', `${NEW.number}:`, '- 1 (not repeated here: look at the page)', ''].join(LF)), `the email lists what is new in the page (${told.text})`);
+const plain = told.html.replace(/<[^>]+>/g, ' ');
+for (const part of [told.text.replace(EDITOR_AT, ''), plain]) check(!/:[/][/]|evil[.]example|film[.]example|98200/.test(part) && part.includes('evil[.]example/pay') && part.split('@').length === 2, 'and nothing it lists can be clicked or called');
+check(told.html.split('href=').length === 2 && told.html.includes('<li>evil[.]example/pay</li>'), 'in either form of the email');
+check(mail({ news: [[NEW.link, ['<img src=x>']]] }).message.html.includes('<li>&lt;img src=x&gt;</li>'), 'and it is escaped like everything else');
+check(mail({ news: [] }).message.text.includes('It has no new links to other websites, email addresses or long numbers.'), 'when nothing of the kind is new, it says so');
+check(mail({ news, first: true }).message.text.includes('This is its first version from the editor, so all of it counts as new.') && mail({ news: [], first: true }).message.text.includes('so all of it counts as new. It has no links'), 'when there was no version before, it says that');
+check([mail({ news: null }).message.text, mail({ news: null }).message.html].every((part) => part.includes('What is new in it could not be listed. Look at it in the editor.')), 'and when it could not be worked out');
+check(!/new|could not/i.test(mail({ action: 'remove' }).message.text), 'taking a page off adds no words, so nothing is said of any');
+
+// a page made to keep the email from being written, or to keep it waiting
+const NASTY = {
+  'nested without end': JSON.parse('['.repeat(400_000) + ']'.repeat(400_000)),
+  'one row of dots': { a: `${'.'.repeat(800_000)}a` },
+  'one long word': { a: `${'a'.repeat(800_000)}@` },
+  'one row of digits': { a: `${'1 '.repeat(400_000)}a` },
+  'one letter that becomes many': { a: String.fromCharCode(0xfdfa).repeat(260_000) },
+  'one address after another': { a: Array.from({ length: 30_000 }, (_, i) => `https://a.example/${i}`).join(' ') },
+};
+for (const [name, value] of Object.entries(NASTY)) {
+  const started = Date.now();
+  whatIsNew(value, value);
+  check(Date.now() - started < 10_000, `a page made to be hard to read is read in time: ${name} (${Date.now() - started} ms)`);
+}
+
+// ---- the token that starts the publish workflow (cms/functions/github.js): in no log, whatever it is
+{
+  const real = globalThis.fetch;
+  const GOOD = `github_pat_${'A1b2'.repeat(20)}`;
+  let asked = [];
+  let answer = () => new Response(null, { status: 204 });
+  globalThis.fetch = async (url, options) => {
+    asked.push([String(url), new Headers(options.headers).get('authorization'), options.body]);
+    return answer();
+  };
+  try {
+    for (const stored of [GOOD, `${GOOD}${LF}`, ` ${GOOD}${CRLF}`]) {
+      asked = [];
+      const { done, problem } = await startWorkflow(stored, false);
+      check(done && !problem && asked.length === 1 && asked[0][0].startsWith('https://api.github.com/repos/') && asked[0][1] === `Bearer ${GOOD}` && asked[0][2] === '{"ref":"main"}', 'the workflow is started, also when the token was stored with a line end after it');
+    }
+    // as the real thing answers a header it cannot send: with the header in its message
+    answer = () => {
+      throw new TypeError(`Headers.append: "Bearer ${GOOD}" is an invalid header value.`);
+    };
+    const answers = [await startWorkflow(GOOD, false)];
+    asked = [];
+    const HALF = GOOD.slice(0, 40);
+    for (const stored of [`${HALF}${LF}${GOOD.slice(40)}`, `${HALF}${TAB}x`, `${HALF} ${GOOD}`, `${HALF}\u200b`, `"${GOOD}"`, 'short', '', undefined]) answers.push(await startWorkflow(stored, false));
+    check(!asked.length, 'what is not a token is never sent');
+    answer = () => new Response(GOOD, { status: 401, statusText: 'Bad' });
+    answers.push(await startWorkflow(GOOD, true));
+    check(answers.every((a) => a.problem && !a.done && !/github_pat|A1b2/.test(JSON.stringify(a))), `and no answer holds the token, or a part of it (${JSON.stringify(answers)})`);
+    check(answers[1].problem.includes('Store it again') && answers.at(-1).problem.includes('status 401'), 'but each says what to do about it');
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+// ---- the limits: one number for each in the rules, and the same one in the editor
+const rules = fs
+  .readFileSync('cms/firebase/firestore.rules', 'utf8')
+  .split(LF)
+  .map((line) => line.split('//')[0])
+  .join(' ')
+  .replace(/\s+/g, ' ');
+for (const [name, inEditor, wanted] of [['publishHours', PUBLISH_HOURS, 12], ['rememberDays', REMEMBER_DAYS, 30], ['publishesAnHour', PUBLISHES_AN_HOUR, 30]]) {
+  const [, inRules] = new RegExp(`function ${name}[(][)] [{] return ([0-9]+); [}]`).exec(rules) || [];
+  check(Number(inRules) === inEditor && inEditor === wanted, `the editor and the rules have the same number for ${name} (rules: ${inRules}, editor: ${inEditor})`);
+  check(rules.split(`${name}()`).length === 3, `${name} is used in one place in the rules`);
+}
+// publishing, asking for a change to the list of people, declining one, and the two ways of approving one
+check(rules.split('&& signedInRecently()').length === 5 && rules.includes('return signedInRecently() && d.publishedRev == d.rev'), 'publishing and every change to the list of people need a recent sign-in');
 
 console.log(failures ? `\n${failures} FAILURES` : 'tools: ALL PASSED');
 process.exit(failures ? 1 : 0);

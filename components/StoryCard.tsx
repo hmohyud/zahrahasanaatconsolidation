@@ -1,22 +1,58 @@
-/** A story in a grid: its photo, or an ornament where there is none, then its date and title */
+/**
+ * A story on a card: its photo, or where it has none the gold vine, with its date, title, first words
+ * and themes (styles/stories.css). The title is the link, and is spread over the whole card there.
+ * `listed`: in the list of all stories, as cards or in rows, which is what its page is for and so does not wait to fade in.
+ */
 import React from 'react';
-import { asset, link } from '../lib/url';
-import type { StoryMeta } from '../lib/stories';
+import { endsTogether, said } from '../lib/words';
+import { filling, pictureProps, sizes, type Place } from '../lib/picture';
+import { link } from '../lib/url';
+import { inPieces, StoryMeta } from '../lib/stories';
 
-export default function StoryCard({ story }: { story: StoryMeta }) {
+/** How wide its photo is: the first in the list, a card in the list, one of a few in a row, and the small one of a row */
+const PLACES: Record<string, Place> = {
+  lead: [[[959, 90]], { page: 0.61 }],
+  cards: [[[639, 90], [959, 45], [1199, 90]], { page: 0.66 }],
+  grid: [[[719, 90], [959, 43]], { page: 0.43 }],
+  rows: [[[639, 45], [959, 30]], { page: 0.2 }],
+};
+
+export default function StoryCard({ story, lead, listed }: { story: StoryMeta; lead?: boolean; listed?: 'cards' | 'rows' }) {
+  const { heroImage, heroPicture, heroFocus, date, opening, tags } = story;
+  const Title = listed ? 'h2' : 'h3';
   return (
-    <a className="story-card reveal" href={link(`${story.slug}.html`)} data-cats={story.tags.join('|')}>
-      {story.heroImage ? (
-        <div className="story-img-wrapper">
-          <img className="story-img" src={asset(story.heroImage)} alt="" loading="lazy" />
+    <article
+      className={`story-card story-card--${heroImage ? 'photo' : 'vine'}${story.long ? ' story-card--long' : ''}${lead ? ' story-card--lead' : ''}${listed ? '' : ' reveal'}`}
+      data-themes={tags.join('|')}
+    >
+      <div className="story-sheet">
+        <div className="story-picture">
+          {heroImage && (
+            <img
+              {...pictureProps(heroImage, heroPicture, sizes(PLACES[lead ? 'lead' : listed || 'grid'], filling(heroPicture, 1, 0.6)))}
+              style={{ objectPosition: heroFocus || undefined }}
+              alt=""
+              loading={lead ? 'eager' : 'lazy'}
+            />
+          )}
         </div>
-      ) : (
-        <div className="story-img-wrapper is-ph" />
-      )}
-      <div className="story-card-body">
-        {story.date && <div className="story-card-date">{story.date}</div>}
-        <div className="story-card-title">{story.title}</div>
+        <div className="story-words">
+          {date && <p className="story-date">{date}</p>}
+          <Title className="story-title">
+            <a href={link(`${story.slug}.html`)}>{said(endsTogether(story.title, 17))}</a>
+          </Title>
+          {opening && (
+            <p className="story-opening">
+              {inPieces(opening).map((words, i, all) => (
+                <span key={i} className={i + 1 < all.length && !/[.!?]["”’)]*$/.test(words) ? 'goes-on' : undefined}>
+                  {said(endsTogether(words))}
+                </span>
+              ))}
+            </p>
+          )}
+          {tags.length > 0 && <p className="story-themes">{tags.join(' · ')}</p>}
+        </div>
       </div>
-    </a>
+    </article>
   );
 }

@@ -1,0 +1,381 @@
+/* ========================================================================
+   PHOTOS AND BUTTONS (lib/looks.mjs: FRAMES, GALLERIES and BUTTONS)
+
+     .media-row                 a photo and its text (components/blocks/photos.tsx)
+       .media-row--<layout>       split wide inset, and .media-row--right
+       .frame--<value>            mat gold arch none panel; .frame--sheet is a document, as is .sheet in the text,
+                                  and .media-row--line one of a single line
+       .media-row--art            a drawing; .cells are several of them
+       .media-row--ink            one of black lines, drawn in the site's gold
+     .gallery .img-gallery--<value>   rows feature grid (lib/gallery.ts works out the rows)
+     .lightbox                  a photo opened large (public/site.js)
+     .btn-row--<value>          solid gold outline (panels: give.css), and .btn on the homepage
+   ======================================================================== */
+.page-content {
+  --mat: 8px;
+  --paper: #fffdf8;
+  --edge: color-mix(in srgb, var(--color-foreground) 12%, transparent);   /* a pale photo ends somewhere */
+  --to-window: max(var(--gutter), calc((100vw - var(--page-width)) / 2));   /* from the page's edge to the window's */
+}
+@media (min-width: 900px) { .page-content { --mat: 13px; } }
+
+.page-content img { display: block; height: auto; }
+
+/* The paper of documents and drawings takes the colour of the page. On a dark one it stays light under their dark lines */
+.page-content .part:where(:not(.on-dark)) :is(img.sheet, .frame--sheet img, .media-row--art img) { mix-blend-mode: multiply; }
+.page-content .on-dark :is(img.sheet, .frame--sheet img, .media-row--art img) { background: var(--paper); }
+
+/* One voice for every caption, close under its photo */
+.page-content figure { margin: 1.75rem 0; text-align: center; }
+.page-content figcaption {
+  margin-top: 0.7rem;
+  font: italic 500 1.12rem / 1.35 var(--font-display);
+  color: var(--color-muted);
+  text-wrap: balance;
+}
+.page-content figcaption p { margin: 0; }
+
+/* ---------- photos in the text ---------- */
+/* As wide as they are, no taller than most of the window; said beforehand (--w, --r), so that the page keeps their place */
+.page-content :is(p, .text-photo, p > a) > img {
+  max-width: 100%;
+  max-height: 72vh;
+  margin: 1.75rem auto;
+}
+.page-content :is(p, .text-photo, p > a) > img[style*='--w'] { width: min(100%, var(--w), 72vh * var(--r)); }
+.page-content :is(.prose > p, .text-photo, .prose > p > a) > img { margin-block: 0; }
+/* words before a photo that ends the text would leave a line or two above it in the next column */
+.prose--columns > p:has(+ p:last-child > img, + p:last-child > a > img, + .text-photo:last-child) { break-inside: avoid; }
+
+/* ---------- a photo and its text ----------
+   split  side by side, the photo with the larger share
+   wide   across the page, the text below it
+   inset  a smaller photo beside its text; .media-row--plain is one from the text, put beside its words (lib/compose.ts) */
+.media-row { margin: clamp(2.5rem, 2rem + 2vw, 4rem) 0; }
+.page-content .media-row-media { margin: 0; }
+.frame { position: relative; }
+.frame::before, .frame::after { position: absolute; pointer-events: none; }
+/* the window a photo is seen through: its shape (--r), where the subject is (--focus), how close it comes (--zoom) */
+.photo { overflow: hidden; }
+.page-content .photo img { width: 100%; aspect-ratio: var(--r); object-fit: cover; object-position: var(--focus, 50% 50%); scale: var(--zoom, none); transform-origin: var(--focus, 50% 50%); }
+.photo:has(:focus-visible) { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+.on-dark .photo:has(:focus-visible) { outline-color: var(--color-accent-pale); }
+.media-row-body > :last-child { margin-bottom: 0; }
+.page-content .media-row-before > :first-child { margin-top: 0; }
+/* a heading that opens a row sits directly on what follows it */
+.media-row-body > :is(h2, h3, h4):first-child + * { margin-top: 0; }
+
+/* phones read heading, photo, text: the body's children stand in the row themselves, so that a heading can go first */
+.media-row:is(.media-row--split, .media-row--inset) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.media-row:is(.media-row--split, .media-row--inset) .media-row-body { display: contents; }
+.media-row:is(.media-row--split, .media-row--inset) .media-row-body > :is(h2, h3, h4):first-child { order: -1; margin-top: 0; }
+.media-row.media-row--plain .media-row-body > :is(h2, h3, h4):first-child { order: 0; }   /* a heading after such a photo stays after it */
+.page-content .media-row-media { margin-bottom: 1.4rem; }
+.media-row--wide .media-row-body > :first-child { margin-top: 0; }
+.media-row--note .media-row-body { font: italic 500 1.25rem / 1.5 var(--font-display); color: var(--color-secondary); }
+@media (max-width: 639px) { .page-content .photo img { aspect-ratio: var(--phone, var(--r)); } }   /* a panorama would be a thin strip here */
+/* the heading of a row is as large as those of topics, which grow at this width (cards.css) */
+@media (min-width: 44.5em) { .page-content :where(.media-row-body, .media-row--wide > .media-row-before) > :is(h2, h3, h4):first-child { font-size: var(--topic); } }
+/* a smaller photo has its words beside it: first of all with a tablet held upright */
+@media (min-width: 760px) {
+  .media-row.media-row--inset { grid-template: 1fr auto auto 1fr / minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(2.5rem, 5.5vw, 5rem); }
+  .media-row.media-row--inset .media-row-body { display: block; grid-area: 3 / 2; }
+  .page-content .media-row--inset .media-row-media { grid-area: 1 / 1 / -1 / 2; margin: 0.4rem 0 0; }
+  .media-row--inset .media-row-before { grid-area: 2 / 2; }
+  .media-row.media-row--inset.media-row--right { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .page-content .media-row--inset.media-row--right .media-row-media { grid-area: 1 / 2 / -1 / 3; }
+  .media-row--inset.media-row--right :is(.media-row-before, .media-row-body) { grid-column: 1; }
+}
+/* there, words that are much longer than the photo is high flow round it */
+@media (min-width: 640px) and (max-width: 959px) {
+  .media-row.media-row--inset.media-row--flow { display: flow-root; }
+  .media-row.media-row--flow .media-row-body { display: block; }
+  .page-content .media-row--inset.media-row--flow .media-row-media { float: left; width: min(42%, 340px); margin: 0.4rem 2.25rem 1rem 0; }
+  .page-content .media-row--inset.media-row--flow.media-row--right .media-row-media { float: right; margin: 0.4rem 0 1rem 2.25rem; }
+  /* none would, if they all come before it: it stands under very many of them, a sheet not so large … */
+  .page-content .media-row--inset.media-row--flow:not(.media-row--last) .media-row-media:has(+ .media-row-body:empty) { float: none; width: min(var(--most, 100%), var(--w, 40rem), 34rem * var(--r, 1.5)); margin: 1.8rem auto 0; }
+  .media-row--inset.frame--sheet { --most: 26rem; }
+  /* … and beside the first lines of fewer: these leave its place free, in its shape, and the others run on under it */
+  .media-row--last { position: relative; }
+  .page-content .media-row--inset.media-row--last .media-row-media { position: absolute; top: 0; right: 0; }
+  .media-row--last > .media-row-before::before { content: ''; float: right; width: min(42%, 340px); aspect-ratio: var(--r); margin: 0.4rem 0 1rem 2.25rem; }
+}
+/* a small heading and its words stand above a wide photo, side by side like a topic of a list, and from the same width on:
+   the 48rem that cards.css asks of a list, and the page's edges */
+@media (min-width: 53.33em) {
+  .media-row--wide:has(> .media-row-before) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem clamp(3rem, 5.5vw, 5rem); padding-top: 1.6rem; background: linear-gradient(90deg, rgba(var(--gold-deep), 0.55), transparent) top / 100% 1px no-repeat; }
+  .page-content .media-row--wide > .media-row-before > * { font-size: var(--topic); text-wrap: balance; }
+  .media-row--wide > .media-row-before ~ .media-row-body { margin-top: 0; line-height: 1.75; }
+  .page-content .media-row--wide > .media-row-before + .media-row-media { grid-area: 2 / 1 / auto / -1; width: 100%; margin-bottom: 0; }
+}
+@media (min-width: 1024px) {
+  .media-row.media-row--split { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(3rem, 5.5vw, 5rem); align-items: center; }
+  .media-row.media-row--split.media-row--right { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .media-row--split.media-row--right .media-row-media { order: 2; }
+  .media-row.media-row--split .media-row-body { display: block; }
+  .page-content .media-row--split .media-row-media { margin-bottom: 0; }
+}
+/* the words' column is narrow here and so higher than the photo: both begin on one line */
+@media (min-width: 1024px) and (max-width: 1199px) { .media-row.media-row--split { align-items: start; } }
+/* one line of writing, such as calligraphy, stands in the middle over its words, as a line of Arabic in the text does */
+.page-content .media-row--line .media-row-media { margin-inline: calc(-1 * var(--gutter)); }
+@media (min-width: 640px) {
+  .media-row.media-row--line { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .page-content .media-row--line .media-row-media { order: 0; width: min(100%, 50rem); margin: 0 0 1.4rem; }
+  .media-row.media-row--line .media-row-body { display: block; max-width: 46rem; text-align: center; text-wrap: balance; }
+}
+@media (min-width: 960px) {
+  .page-content .media-row-body > :is(h2, h3, h4):first-child { text-wrap: balance; }
+  /* a broad photo keeps to the page's edges, one narrower than 4:3 or so is no taller than the window */
+  .media-row--wide .media-row-media { max-width: max(82vh * var(--r, 9), (var(--r, 9) - 1.39) * 9999rem); margin-inline: auto; }
+  .media-row--wide .media-row-body { margin-top: 2rem; }
+  /* a smaller photo begins with the words, and stays beside them while they are read; not so a document or a drawing,
+     whose paper could not take the colour of the page then */
+  .page-content .media-row--inset .media-row-media { align-self: start; margin: 0; }
+  .media-row--inset:not(.frame--sheet, .media-row--art) .media-row-media { position: sticky; top: calc(var(--header-height) + 1.5rem); }
+  /* as large as its shape and its pixels allow, the words take what is left */
+  .media-row.media-row--plain { --photo: min(var(--share, 58%), var(--w, 40rem), min(76vh, 40rem) * var(--r, 1.5)); grid-template-columns: var(--photo) minmax(0, 1fr); }
+  .media-row.media-row--plain.media-row--right { grid-template-columns: minmax(0, 1fr) var(--photo); }
+  .media-row--even { --share: 48%; }   /* beside many words */
+  .media-row--note .media-row-body { font-size: 1.55rem; }
+}
+
+/* ---------- frames ----------
+   By itself no photo has any */
+.page-content :is(:is(p, .text-photo, p > a) > img:not(.sheet), :is(.frame--none, .frame--panel) .photo):not(:has(:focus-visible), :focus-visible) { outline: 1px solid var(--edge); outline-offset: -1px; }
+
+/* on a wide screen it then comes in from the window's edge, on its side of the words. One from the text only if its
+   pixels are enough and it isn't too high then (0, or the whole way), and not if the words are its own caption */
+:where(.media-row).frame--none { --far: var(--to-window); }
+:where(.media-row--plain).frame--none { --far: max(0px, min(var(--to-window), (min(var(--w, 0px) * 1.25, 90vh * var(--r, 1.5)) - 100% - var(--to-window)) * 999)); }
+:where(.media-row--note).frame--none { --far: 0px; }
+@media (min-width: 960px) {
+  .page-content .part > :is(.media-row--inset, .part--with-photo > *).frame--none > .media-row-media { margin-left: calc(-1 * var(--far)); }
+  .page-content .part > :is(.media-row--inset, .part--with-photo > *).media-row--right.frame--none > .media-row-media { margin-inline: 0 calc(-1 * var(--far)); }
+}
+@media (min-width: 1024px) {
+  .page-content .part > .media-row--split.frame--none > .media-row-media { margin-left: calc(-1 * var(--far)); }
+  .page-content .part > .media-row--split.media-row--right.frame--none > .media-row-media { margin-inline: 0 calc(-1 * var(--far)); }
+}
+@media (min-width: 960px) {
+  .page-content .frame--none:not(.media-row--wide) figcaption { padding-inline: var(--gutter); }
+  /* across the page it goes that far if nearly all of it is seen then: 0 for one that would be too high */
+  .part > .media-row--wide.frame--none .frame { margin-inline: min(0px, max((100% - 100vw) / 2, (100vw - 107vh * var(--r, 1.5)) * 999)); }
+  .page-content .part > .media-row--wide.frame--none img { max-height: 100vh; object-position: var(--focus, 50% 25%); }
+}
+
+/* the white border of a mounted print */
+.frame--mat .frame { padding: var(--mat); background: var(--paper); border: 1px solid var(--color-border); }
+
+/* a fine gold line set off from the photo */
+.frame--gold .frame { padding: var(--mat); border: 1px solid; border-image: var(--gold-line) 1; }
+
+/* seen through a keel arch, with the gold line around it: 420 wide around a photo 400 wide */
+.frame--arch .frame { --rise: 18cqi; --line: var(--orn-window-low-line); container-type: inline-size; padding: 2.381%; }
+.arch--high .frame { --rise: 37.5cqi; --line: var(--orn-window-high-line); }
+.frame--arch .frame::before { content: ''; inset: 0 0 auto; height: calc(var(--rise) + 2.5cqi); background: var(--gold-line); -webkit-mask: var(--line) 0 0 / 100% 100%; mask: var(--line) 0 0 / 100% 100%; }
+.frame--arch .frame::after { content: ''; inset: calc(var(--rise) + 2.5cqi) calc(0.25cqi - 0.5px) calc(0.25cqi - 0.5px); border: solid rgb(var(--gold-deep)); border-width: 0 1px 1px; }
+.on-dark .frame--arch .frame::after { border-color: rgb(var(--gold)); }
+.frame--arch .photo {
+  --window: var(--orn-window-low);
+  --mask: var(--window) 0 0 / 100% var(--rise) no-repeat, linear-gradient(#000, #000) 0 100% / 100% calc(100% - var(--rise) + 2px) no-repeat;
+  -webkit-mask: var(--mask);
+  mask: var(--mask);
+}
+.arch--high .photo { --window: var(--orn-window-high); }
+
+/* on a field of green, or of sand on a dark ground, that comes in from the window's edge and ends behind the photo where words stand beside it */
+.frame--panel { --far: calc(-1 * var(--to-window)); --near: var(--far); }
+.frame--panel .media-row-media { --out: 1.25rem; display: flow-root; }
+.frame--panel .frame { margin-block: var(--out); isolation: isolate; }
+.page-content .frame--panel figcaption { margin-top: calc(var(--out) + 0.9rem); }
+.frame--panel .frame::before { content: ''; z-index: -1; inset: calc(-1 * var(--out)) var(--near) calc(-1 * var(--out)) var(--far); background: linear-gradient(150deg, var(--ground-1), var(--ground-3)); }
+.frame--panel.media-row--right .frame::before { inset-inline: var(--near) var(--far); }
+.on-dark .frame--panel .frame::before { background: #efe5d1; }
+@media (min-width: 640px) { .frame--panel.media-row--inset { --near: 24%; } }
+@media (min-width: 1024px) { .frame--panel.media-row--split { --near: 24%; } }
+@media (min-width: 960px) {
+  .frame--panel .media-row-media { --out: 2.5rem; }
+  .frame--panel.media-row--wide .frame { margin-top: 0; }
+  .frame--panel.media-row--wide .frame::before { top: 45%; }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .frame--gold .frame { border: 0; }
+  .frame--arch .frame::before, .frame--arch .frame::after, .frame--panel .frame::before { display: none; }
+  /* a document or a drawing on a page that may be black now: on white paper, or it would vanish */
+  .page-content .part :is(img.sheet, .frame--sheet img, .media-row--art img) { forced-color-adjust: none; mix-blend-mode: normal; background: #fff; }
+}
+
+/* ---------- drawings and graphics ----------
+   Whole, without a frame, in the middle of the place a photo would fill */
+.page-content .media-row--art img { filter: brightness(1.05) contrast(1.05); }   /* scans that are not quite white */
+.page-content .media-row--art .media-row-media { align-self: center; width: 100%; max-width: 26rem; margin-inline: auto; }
+/* One of black lines, on white or on nothing, is drawn in the site's gold: the gold lies behind it and shows through its
+   lines, and its white becomes the ground of the page. Thin lines grow as strong as thick ones */
+@media (prefers-contrast: no-preference) and (forced-colors: none) {
+  .media-row--ink { --white-lines: brightness(1.05) contrast(1.05) invert(1) brightness(2); }
+  .media-row--ink .photo { isolation: isolate; background: var(--gold-line); mix-blend-mode: multiply; }
+  .page-content .part:not(.on-dark) .media-row--ink img { background: #fff; filter: var(--white-lines) invert(1); mix-blend-mode: screen; }
+  .on-dark .media-row--ink .photo { mix-blend-mode: screen; }
+  .page-content .on-dark .media-row--ink img { background: #fff; filter: var(--white-lines); mix-blend-mode: multiply; }
+}
+/* several, with a line between them: on wide screens two by two, each over its words */
+.cells { display: grid; gap: 1.25rem; }
+.page-content .cells > * { margin: 0; }
+.page-content .cells > hr { margin: 1rem 0; }
+@media (min-width: 960px) {
+  .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.5rem clamp(3.5rem, 7vw, 6.5rem); }
+  .cells > hr { display: none; }
+  .cells > .media-row.media-row--inset { grid-template: auto 1fr / minmax(0, 1fr); gap: 1.25rem; }
+  .page-content .cells > .media-row--inset.media-row--art > .media-row-media { grid-area: 1 / 1; max-width: none; }
+  .cells > .media-row.media-row--inset > .media-row-body { grid-area: 2 / 1; }
+}
+
+/* ---------- galleries ---------- */
+.gallery { container-type: inline-size; }
+.img-gallery {
+  --gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--gap);
+  /* one or two photos need not be taller than 36rem; those that end a hair before the page's edges go all the way */
+  max-width: max(var(--all, 99) * 36rem, (var(--all, 99) * 36rem - 92%) * 999);
+  margin-inline: auto;
+}
+.img-gallery:has(figure) { row-gap: 1.75rem; }   /* a caption is nearer to its own photo than to the next */
+.img-gallery p, .img-gallery-beside { display: contents; }
+.img-gallery :is(img, figure) { flex: var(--r, 1.5) 1 var(--phone, calc(var(--r, 1.5) * 9rem)); min-width: 0; margin: 0; }
+.page-content .img-gallery img { width: 100%; aspect-ratio: var(--r, 1.5); object-fit: cover; outline: 1px solid var(--edge); outline-offset: -1px; }
+.page-content .gallery { margin: clamp(2rem, 1.5rem + 2vw, 3rem) 0; }
+.page-content .gallery > figcaption { text-align: center; }
+.img-gallery:has(> figure) { row-gap: 1.6rem; }   /* a caption keeps its distance from the photo under it */
+/* the second half of a very long one has its large photo at the other side */
+.img-gallery--second { margin-top: var(--gap); }
+.img-gallery--second > .img-gallery-beside { order: -1; }
+@container (min-width: 600px) {
+  .img-gallery { --gap: 12px; }
+  .img-gallery :is(img, figure) { flex-basis: var(--wide); }
+  .img-gallery-beside { display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--gap); flex: 0 0 var(--wide); }
+}
+/* equal mounts, each photo whole on its own */
+.img-gallery--grid > * { max-width: calc(var(--phone) / 0.98); }
+.page-content .img-gallery--grid img {
+  aspect-ratio: var(--tile);
+  object-fit: contain;
+  padding: var(--mat);
+  background: var(--paper);
+  border: 1px solid var(--color-border);
+  outline: 0;
+}
+@container (min-width: 600px) { .img-gallery--grid > * { max-width: calc(var(--wide) / 0.98); } }
+
+/* ---------- a photo opened large ---------- */
+.page-content img.zoomable, .feature-media img.zoomable { cursor: zoom-in; }
+.page-content img.zoomable:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+.page-content .on-dark img.zoomable:focus-visible { outline-color: var(--color-accent-pale); }
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 1.25rem;
+  border: 0;
+  overflow: hidden;
+  touch-action: pinch-zoom;   /* a swipe is for site.js, not for the browser's own Back */
+  color: #f4ecda;
+  background: linear-gradient(150deg, var(--color-dark-lighter), var(--color-dark) 60%);
+  cursor: zoom-out;
+}
+.lightbox[open] { display: grid; grid-template: 'count . close' auto 'prev photo next' minmax(0, 1fr) '. . .' 1rem / 5rem minmax(0, 1fr) 5rem; }
+.lightbox figure { --words: 7rem; grid-area: photo; container-type: size; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.25rem; margin: 0; }
+/* no larger than it is; its words keep their place under it */
+.lightbox img { flex: 0 1 auto; min-height: 0; width: min(100%, var(--w), (100cqh - var(--words)) * var(--r)); max-width: 100%; aspect-ratio: var(--r); object-fit: contain; }
+.lightbox figcaption { max-width: 46rem; font: italic 500 1.25rem / 1.35 var(--font-display); text-align: center; text-wrap: balance; }
+.lightbox button { place-self: center; display: grid; place-items: center; width: 56px; height: 56px; border: 0; background: none; color: inherit; cursor: pointer; transition: color var(--transition); }
+.lightbox button:hover { color: var(--color-accent-pale); }
+.lightbox button:focus-visible { outline: 2px solid var(--color-accent-pale); outline-offset: -6px; }
+.lightbox svg { width: 32px; height: 32px; }
+.lightbox-close { grid-area: close; }
+.lightbox-prev { grid-area: prev; }
+.lightbox-next { grid-area: next; }
+.lightbox-count { grid-area: count; place-self: center; margin: 0; font: 500 1.15rem / 1 var(--font-display); color: var(--color-accent-pale); font-variant-numeric: lining-nums; white-space: nowrap; }
+/* a phone upright: the photo from edge to edge, the buttons under it where the thumbs are */
+@media (max-width: 767px) {
+  .lightbox { padding: 0.75rem 0 1rem; }
+  .lightbox[open] { grid-template: '. . close' auto 'photo photo photo' minmax(0, 1fr) 'prev count next' auto / 4.5rem minmax(0, 1fr) 4.5rem; }
+  .lightbox figure { --words: 9rem; gap: 1rem; }
+  .lightbox figcaption { padding-inline: var(--gutter); font-size: 1.15rem; }
+}
+/* and held sideways: as high as the window, words and buttons beside it */
+@media (max-height: 500px) and (orientation: landscape) {
+  .lightbox { padding: 0; }
+  .lightbox[open] { grid-template: '. count close' auto '. . .' minmax(0, 1fr) '. prev next' auto / minmax(0, 1fr) 6.5rem 6.5rem; }
+  .lightbox figure { grid-area: 1 / 1 / -1 / -1; flex-direction: row; justify-content: flex-end; gap: 0; }
+  .lightbox img { width: min(100% - 13rem, var(--w), 100cqh * var(--r)); margin: auto; }
+  .lightbox figcaption { width: 13rem; padding: 3.5rem 1.25rem; font-size: 1.05rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lightbox[open] { animation: appear 0.3s ease; }
+  @keyframes appear { from { opacity: 0; } }
+}
+
+/* ---------- buttons ----------
+   The first of a row leads and those after it are outlined, so that a page has one clear thing to do */
+.btn, .btn-row a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 50px;
+  padding: 0.85em 2em;
+  border: 1px solid var(--rim, var(--plate));
+  background: var(--plate);
+  font: 600 0.76rem / 1.4 var(--font-primary);
+  letter-spacing: 0.13em;
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+.btn, .btn:hover, .btn-row a, .page-content .btn-row a:hover { color: var(--ink); text-decoration: none; }
+:is(.btn, .btn-row a):active { transform: translateY(1px); }
+
+.btn-primary { --plate: var(--color-secondary); --ink: #fff; }
+.btn-primary:hover { --plate: var(--color-primary-dark); }
+.btn-outline { --plate: transparent; --rim: rgba(255, 255, 255, 0.5); --ink: #fff; }
+.btn-outline:hover { --plate: rgba(255, 255, 255, 0.12); --rim: #fff; }
+.btn-outline-primary { --plate: transparent; --rim: var(--color-secondary); --ink: var(--color-secondary); }
+.btn-outline-primary:hover { --plate: var(--color-secondary); --ink: #fff; }
+
+.btn-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1.75rem 0; }
+.btn-row p { display: contents; }
+@media (max-width: 639px) {
+  .btn-row a { flex: 1 1 auto; }
+  .btn-row:not(.btn-row--outline):has(> :nth-child(3)) > :first-child > a:first-child { flex-basis: 100%; }
+}
+/* the others, and every one of an outlined row */
+.btn-row a { --plate: transparent; --rim: color-mix(in srgb, var(--color-secondary) 55%, transparent); --ink: var(--color-secondary); }
+.btn-row a:hover { --plate: color-mix(in srgb, var(--color-secondary) 11%, transparent); --rim: var(--color-secondary); }
+/* the first */
+.btn-row:not(.btn-row--outline) > :first-child > a:first-child { --plate: var(--color-secondary); --rim: var(--color-secondary); --ink: #fff; }
+.btn-row:not(.btn-row--outline) > :first-child > a:first-child:hover { --plate: var(--color-primary-dark); }
+.on-dark .btn-row:not(.btn-row--outline) > :first-child > a:first-child { --ink: var(--ground-3); }
+/* in gold, if the site has any */
+:where(html:not(.gold--none)) :is(.btn-row, .on-dark .btn-row).btn-row--gold > :first-child > a:first-child {
+  --light: 0%;
+  --leaf: color-mix(in srgb, var(--color-accent), var(--color-accent-pale) var(--light));
+  --plate: linear-gradient(100deg, var(--leaf), color-mix(in srgb, var(--leaf), var(--color-accent-pale) 45%) 45%, var(--leaf));
+  --rim: rgb(var(--gold-deep));
+  --ink: var(--color-dark);
+}
+:is(.btn-row, .on-dark .btn-row).btn-row--gold > :first-child > a:first-child:hover { --light: 40%; }
+.btn-row > * > a:focus-visible, .btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.on-dark .btn-row > * > a:focus-visible { outline-color: var(--color-accent-pale); }

@@ -3,42 +3,45 @@
  *   1. every existing page, story and settings file passes the validator;
  *   2. every page and story survives stored -> editor -> stored unchanged,
  *      and is written back out as exactly the same .mdx text;
- *   3. a set of hostile documents is refused;
- *   4. the site's own page code draws whatever the validator accepts, and no
- *      address can add CSS of its own to a page;
+ *   3. a set of hostile documents is refused, and so is every link that would
+ *      lead somewhere else than it seems to, with the reason in a few plain
+ *      words and an explanation behind it;
+ *   4. the site's own page code draws whatever the validator accepts, every
+ *      look among it, and no address can add CSS of its own to a page;
  *   5. what the text editor produces can always be published, and what would
  *      not read back from its file is still refused;
- *   6. the largest document the validator accepts is read back quickly.
+ *   6. the most awkward documents the validator accepts are read back quickly;
+ *   7. every reason given for refusing something is short enough to be read at
+ *      once, and every explanation of one belongs to a reason that is given.
  * Run: npx tsx cms/tests/content.test.mjs
  *
- * The publish workflow runs this on the content it is about to commit, so a
- * failure here stops that run. Nothing below may fail for a document that the
- * publish step itself accepted.
+ * The publish workflow runs this before it commits what it has written, so a
+ * failure here stops everybody's changes. Nothing below may fail for a
+ * document that the publish step accepted: what is asked of the files is in
+ * cms/pipeline/check.ts, which that step asks first, and everything else is
+ * tried on made-up documents. There it runs with --changed, and then looks
+ * only at the files that were just written, and leaves out what takes longest
+ * or says nothing about them: every look (in 4), 6 and 7.
  */
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import matter from 'gray-matter';
 import * as tmdx from '@tinacms/mdx';
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { bodyField } from '../../tina/templates.ts';
-import { validateDoc, slugProblem } from '../shared/validate.mjs';
+import { draw, drawProblem, drawSite, fileProblems } from '../pipeline/check.ts';
+import { BLOCKS, bodyField } from '../../lib/blocks.mjs';
+import * as checks from '../shared/validate.mjs';
 import { storedToEditor, editorToStored } from '../shared/convert.mjs';
-import { urlProblem, KEPT_OFF_SITE, IFRAME_HOSTS } from '../shared/urls.mjs';
+import * as urls from '../shared/urls.mjs';
+import { WHY, whyOf } from '../shared/why.mjs';
 import { KINDS, LIMITS } from '../shared/schema.mjs';
 import { harmless } from '../shared/tagging.mjs';
-import { readBack, readBackProblems, render } from '../pipeline/format.ts';
-import { cssUrl } from '../../lib/url.ts';
+import * as format from '../pipeline/format.ts';
+import { siteClasses } from '../../lib/looks.mjs';
+import { cssUrl, link as linkOnSite } from '../../lib/url.ts';
 
-// The site's page code is written for Next, which supplies React to it; here it has to be put in reach by hand.
-globalThis.React = React;
-const { default: HomeView } = await import('../../components/HomeView.tsx');
 const { default: ContentView } = await import('../../components/ContentView.tsx');
+const { default: HomeView } = await import('../../components/HomeView.tsx');
 const { default: PageHero } = await import('../../components/PageHero.tsx');
-const { default: StoriesView } = await import('../../components/StoriesView.tsx');
-const { default: SitemapView, sitemapColumns } = await import('../../components/SitemapView.tsx');
-const { default: SearchView } = await import('../../components/SearchView.tsx');
-const { default: NotFoundView } = await import('../../components/NotFoundView.tsx');
 
 const parse = (mdx) => tmdx.parseMDX(mdx, bodyField, (u) => u);
 const write = (ast) => tmdx.serializeMDX(ast, bodyField, (u) => u);
@@ -51,94 +54,68 @@ const fail = (msg) => {
   if (failures <= 25) console.log('  FAIL', msg);
 };
 
+const { KEPT_OFF_SITE, IFRAME_HOSTS, frameAddress } = urls;
+const { readBack, render } = format;
+// every reason that any of the checks below gives is kept, to be looked at in 7
+const reasons = new Set();
+const kept = (check) => (...given) => {
+  const said = check(...given);
+  for (const reason of [said].flat()) if (reason) reasons.add(reason);
+  return said;
+};
+const validateDoc = kept(checks.validateDoc);
+const slugProblem = kept(checks.slugProblem);
+const urlProblem = kept(urls.urlProblem);
+const readBackProblems = kept(format.readBackProblems);
+
 const NUL = String.fromCharCode(0);
 const RLO = String.fromCharCode(0x202e); // right-to-left override
 const TAB = String.fromCharCode(9);
 const LF = String.fromCharCode(10);
-const CR = String.fromCharCode(13);
 const BACKSLASH = String.fromCharCode(92);
 const NBSP = String.fromCharCode(0xa0);
 
 // ---- 1 + 2: the real content
 let docs = 0;
 let rewritten = 0;
+const onlyChanged = process.argv.includes('--changed');
+const justWritten = onlyChanged ? execFileSync('git', ['ls-files', '--modified', '--others', '--exclude-standard', '-z', '--', 'content'], { encoding: 'utf8' }).split(NUL) : [];
+const asked = (file) => fs.existsSync(file) && (!onlyChanged || justWritten.includes(file));
+// (git keeps no empty folder: when every story is off the website, there is none)
 const namesIn = (dir) =>
-  fs
-    .readdirSync(dir)
+  (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
     .filter((f) => f.endsWith('.mdx'))
     .map((f) => f.slice(0, -4));
-/** A page's text without the empty lines at its two ends, as the publish step writes it. */
-const withoutBlankLines = (text) => {
-  let from = 0;
-  let to = text.length;
-  while (from < to && (text[from] === LF || text[from] === CR)) from++;
-  while (to > from && (text[to - 1] === LF || text[to - 1] === CR)) to--;
-  return text.slice(from, to);
-};
-/**
- * Everything that is asked of one page or story file, given its text. Returns
- * what is wrong with it (nothing, for a sound file). The same is asked further
- * down of the file the publish step would write for anything typed in the
- * editor, since this is what that file will meet in the publish workflow.
- */
-function fileProblems(kind, name, raw) {
-  const found = [];
-  const { data, content } = matter(raw);
-  const ast = parse(content);
-  const errors = validateDoc(kind, { ...data, body: ast });
-  if (errors.length) found.push(`does not validate: ${errors.slice(0, 3).join(' | ')}`);
-  if (slugProblem(name, kind)) found.push(`file name refused (${slugProblem(name, kind)})`);
-  const back = editorToStored(storedToEditor(ast));
-  if (canon(back) !== canon(ast)) {
-    const a = canon(ast);
-    const b = canon(back);
-    let i = 0;
-    while (a[i] === b[i]) i++;
-    found.push(`changes in the editor round trip near: ${a.slice(Math.max(0, i - 80), i + 120)}  =/=  ${b.slice(Math.max(0, i - 80), i + 120)}`);
-  }
-  if (write(back) !== write(ast)) found.push('would be written out differently after an editor round trip');
-  const doc = { ...data, body: ast };
-  const misread = readBackProblems(kind, doc, render(kind, doc));
-  if (misread.length) found.push(`does not read back the same once published: ${misread.slice(0, 3).join(' | ')}`);
-
-  // The publish step writes and reads the settings at the top of a file with parts of gray-matter, not
-  // its front door (cms/shared/format.ts says why). The site's build reads with gray-matter itself, so
-  // the two must agree, on this file and on the file the publish step would write for it.
-  let mine = null;
-  try {
-    mine = readBack(kind, raw);
-  } catch (e) {
-    found.push(`cannot be read by the publish step (${e.message})`);
-  }
-  if (mine && canon(mine) !== canon(doc)) found.push("is not read by the publish step the way the site's build reads it");
-  const front = {};
-  for (const field of KINDS[kind].fields) if (field.name !== 'body' && data[field.name] !== undefined && data[field.name] !== null) front[field.name] = data[field.name];
-  if (render(kind, doc) !== matter.stringify(`${LF}${withoutBlankLines(String(write(ast)))}${LF}`, front)) found.push('would not be written the way gray-matter writes it');
-  return { found, differsInLayout: write(ast).trim() !== content.trim() };
-}
 for (const [dir, kind] of [
   ['content/pages', 'page'],
   ['content/stories', 'story'],
 ]) {
   for (const name of namesIn(dir)) {
+    const file = `${dir}/${name}.mdx`;
+    if (!asked(file)) continue;
     docs++;
-    const checked = fileProblems(kind, name, fs.readFileSync(path.join(dir, `${name}.mdx`), 'utf8'));
+    const raw = fs.readFileSync(file, 'utf8');
+    const checked = fileProblems(kind, name, raw);
     for (const problem of checked.found) fail(`${name}.mdx ${problem}`);
     if (checked.differsInLayout) rewritten++;
   }
 }
 const settings = {};
 for (const kind of ['home', 'site']) {
+  const file = `content/settings/${kind}.json`;
+  if (!asked(file)) continue;
   docs++;
-  settings[kind] = JSON.parse(fs.readFileSync(`content/settings/${kind}.json`, 'utf8'));
+  settings[kind] = JSON.parse(fs.readFileSync(file, 'utf8'));
   const errors = validateDoc(kind, settings[kind]);
   if (errors.length) fail(`${kind}.json does not validate: ${errors.slice(0, 4).join(' | ')}`);
+  const undrawn = drawProblem(kind, settings[kind]);
+  if (undrawn) fail(`${kind}.json: ${undrawn}`);
 }
 // Pages, stories and the hand-written files in public/ share one set of web addresses: no two may have the same one.
-const pageNames = namesIn('content/pages');
-const storyNames = namesIn('content/stories');
+// (The publish step sees to it for what it writes.)
+const [pageNames, storyNames] = onlyChanged ? [[], []] : [namesIn('content/pages'), namesIn('content/stories')];
 for (const name of pageNames) if (storyNames.includes(name)) fail(`"${name}" is both a page and a story; only one of them can be at ${name}.html`);
-const handWritten = fs.existsSync('public') ? fs.readdirSync('public').filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5)) : [];
+const handWritten = onlyChanged ? [] : fs.readdirSync('public').filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5));
 for (const name of handWritten) {
   if (pageNames.includes(name) || storyNames.includes(name)) fail(`public/${name}.html and a page or story share the address ${name}.html`);
   if (!slugProblem(name, 'page') || !slugProblem(name, 'story')) {
@@ -161,7 +138,7 @@ const deep = (n) => {
 };
 const emptyBody = { type: 'root', children: [] };
 const VIDEO = 'https://www.youtube.com/embed/2WxlcQOZ7Vk'; // one YouTube video: the only kind of frame from another site
-const THEIRS = 'https://cdn.attacker.example'; // a site an editor could control, and change after approval
+const THEIRS = 'https://cdn.attacker.example'; // a site an editor could control, and change after publishing
 const hostile = {
   'script link': body(link('javascript:alert(1)')),
   'script link, mixed case': body(link('JaVaScRiPt:alert(1)')),
@@ -174,6 +151,10 @@ const hostile = {
   'protocol-relative link': body(link('//evil.example/x')),
   'backslash link': body(link(`${BACKSLASH}${BACKSLASH}evil.example${BACKSLASH}x`)),
   'link with password': body(link('https://user:pw@evil.example/')),
+  'link over plain http': body(link('http://www.example.org/')),
+  'link over plain http whose words name another site': body(p({ type: 'a', url: 'http://www.evil.example', title: null, children: [t('www.example.org')] })),
+  'an address typed as words, with letters of another alphabet': body(p({ type: 'a', url: `http://www.ex${String.fromCharCode(0x430)}mple.org`, title: null, children: [t(`www.ex${String.fromCharCode(0x430)}mple.org`)] })),
+  'contact address that adds someone else': body(block('ContactCard', { email: 'info@zahrahasanaat.org?bcc=thief%40evil.example' })),
   'link breaking out of an attribute': body(link('https://a.example/"><script>alert(1)</script>')),
   'link with a hidden right-to-left mark': body(link(`https://a.example/${RLO}gpj.exe`)),
   'image from a script': body(img('javascript:alert(1)')),
@@ -204,6 +185,7 @@ const hostile = {
   'unknown field': { title: 'x', body: emptyBody, script: 'alert(1)' },
   'missing title': { body: emptyBody },
   'focus breaking out of css': { title: 'x', heroFocus: '50% 10%; background:url(//evil.example)', body: emptyBody },
+  'focus on phones breaking out of css': { title: 'x', heroFocusPhone: '50% 10%; background:url(//evil.example)', body: emptyBody },
   'hero image via script': { title: 'x', heroImage: 'javascript:alert(1)', body: emptyBody },
   'related link via script': { title: 'x', body: emptyBody, related: [{ title: 'x', links: [{ label: 'x', href: 'javascript:alert(1)' }] }] },
   'body is a string of html': { title: 'x', body: '<script>alert(1)</script>' },
@@ -211,9 +193,10 @@ const hostile = {
   'a curly bracket in a picture description': body(p({ type: 'img', url: '/assets/a.webp', alt: 'a { b', caption: null, children: [t('')] })),
   'a curly bracket in a block setting': body(block('Gallery', { caption: 'x }', children: { type: 'root', children: [] } })),
   'a paragraph starting with import': body(p(t('import x from "y"'))),
+  'words that only keep a place': body(p(t('Write here.'))),
   'an editor marker left in text': body(p(t(`word${String.fromCharCode(0x2061, 0x2062, 0x2063, 0x2064)}`))),
 
-  // pictures and videos kept on another site: whoever runs that site can swap the file after the page is approved
+  // pictures and videos kept on another site: whoever runs that site can swap the file after the page is published
   'picture kept on another site': body(img(`${THEIRS}/p.jpg`)),
   'picture kept on another site, no file ending': body(img(`${THEIRS}/no-extension-needed`)),
   'image row with a picture kept on another site': body(block('MediaText', { image: `${THEIRS}/row.jpg`, children: emptyBody })),
@@ -257,7 +240,11 @@ const hostile = {
   'video file name with a space': body(block('VideoFile', { src: '/assets/video/a b.mp4' })),
   // text the publish step would take minutes to read back (the limits are in cms/shared/schema.mjs)
   'a wall of ] characters': body(p(t(']'.repeat(400000)))),
-  'one ] more than the limit, spread over the page': body(...Array.from({ length: LIMITS.richBrackets + 1 }, () => p(t('see [1]')))),
+  'one bracket more than the limit, spread over the page': body(...Array.from({ length: LIMITS.richBrackets + 1 }, (_, i) => p(t('see [<'[4 + (i % 2)])))),
+  'brackets past the limit in picture descriptions': body(img('/assets/a.webp', '!['.repeat(LIMITS.richBrackets / 2)), img('/assets/a.webp', '['.repeat(LIMITS.richBrackets / 2 + 1))),
+  'brackets past the limit in block settings': body(block('ContactCard', { address: '<'.repeat(LIMITS.richBrackets), note: '<' })),
+  'one character more than a page may have': body(...Array.from({ length: Math.ceil((LIMITS.richChars + 1) / 1000) }, () => p(t('a word '.repeat(150).slice(0, 1000))))),
+  'one uploaded picture more than a page may have': body(...Array.from({ length: LIMITS.pictures + 1 }, (_, i) => img(`/assets/uploads/cms/${String(i).padStart(40, '0')}.webp`))),
   'one line break more than the limit inside text': body(p(t(`a${LF}`.repeat(LIMITS.richLines + 1)))),
   'line breaks past the limit in picture descriptions': body(...Array.from({ length: 3 }, () => img('/assets/a.webp', LF.repeat(Math.ceil((LIMITS.richLines + 1) / 3))))),
   'line breaks past the limit in picture captions': body(...Array.from({ length: 3 }, () => img('/assets/a.webp', 'x', LF.repeat(Math.ceil((LIMITS.richLines + 1) / 3))))),
@@ -265,6 +252,9 @@ const hostile = {
   'a paragraph one character over the limit': body(p(t('a'.repeat(LIMITS.richBlockChars + 1)))),
   'a paragraph over the limit, in several pieces': body(p(t('a '.repeat(LIMITS.richBlockChars / 4), { bold: true }), t('b '.repeat(LIMITS.richBlockChars / 4 + 1)))),
   'a list item over the limit': body({ type: 'ul', children: [{ type: 'li', children: [{ type: 'lic', children: [t('a'.repeat(LIMITS.richBlockChars + 1))] }] }] }),
+  'settings that are too much only together': body(...Array.from({ length: Math.ceil(LIMITS.docBytes / LIMITS.text) }, () => block('ContactCard', { address: 'x'.repeat(LIMITS.text) }))),
+  'blank space past the limit between pictures': body(block('Gallery', { children: { type: 'root', children: [p(t(' '.repeat(LIMITS.richBlockChars + 1)))] } })),
+  'blank space past the limit between buttons': body(block('ButtonRow', { children: { type: 'root', children: [p(t(' '.repeat(LIMITS.richBlockChars + 1)))] } })),
   'a table cell over the limit': body({ type: 'table', children: [{ type: 'tr', children: [{ type: 'td', children: [p(t('a'.repeat(LIMITS.richBlockChars + 1)))] }] }] }),
 };
 let refused = 0;
@@ -281,9 +271,24 @@ if (validateDoc('site', menu).length >= 2) refused++;
 else fail('hostile menu accepted');
 mustRefuse('__proto__', 'prototype kind', {});
 
+// A homepage and menus with something in every field, made up from the schema: whatever is written further
+// down about the site's own page code holds for any settings, not only for those the website has today.
+const SAMPLE = { string: 'x', text: 'x', link: 'a.html', image: '/assets/a.webp', video: '/assets/video/a.mp4', iframe: VIDEO, focus: '50% 30%', boolean: true, tags: ['x'], slugs: ['story-x'] };
+const sampleOf = (field) => {
+  if (field.pattern) return { email: 'a@b.co', phone: '+91 22 1234 5678' }[field.pattern];
+  if (field.type === 'select') return field.options[0].value;
+  if (field.type === 'number') return field.min;
+  if (field.type === 'object') return filled(field.fields);
+  if (field.type === 'list') return [filled(field.fields)];
+  if (field.type === 'richtext') return { type: 'root', children: [field.blocks === 'all' ? p(t('x')) : img('/assets/a.webp')] };
+  return SAMPLE[field.type];
+};
+const filled = (fields) => Object.fromEntries(fields.map((field) => [field.name, sampleOf(field)]));
+const home = filled(KINDS.home.fields);
+const site = filled(KINDS.site.fields);
+for (const [kind, { fields }] of Object.entries(KINDS)) if (validateDoc(kind, filled(fields)).length) fail(`the made-up ${kind} is refused: ${validateDoc(kind, filled(fields))[0]}`);
+
 // the homepage and the menus: every group the site's page code reads without checking must be there
-const home = settings.home;
-const site = settings.site;
 const without = (doc, name, value) => {
   const copy = { ...doc };
   if (value === undefined) delete copy[name];
@@ -302,6 +307,21 @@ for (const [kind, doc, name] of [
   mustRefuse(kind, `${kind} settings with "${name}" set to nothing`, without(doc, name, null));
 }
 mustRefuse('site', 'menus with an empty site title', without(site, 'siteTitle', ''));
+// every setting that holds text or a list has its limit
+const tooMuch = (field) =>
+  ({
+    string: () => 'x'.repeat((field.max || LIMITS.string) + 1),
+    text: () => 'x'.repeat((field.max || LIMITS.text) + 1),
+    tags: () => Array(LIMITS.tags + 1).fill('x'),
+    slugs: () => Array(LIMITS.tags + 1).fill('story-x'),
+    list: () => Array(LIMITS.listItems + 1).fill(filled(field.fields)),
+  })[field.type]?.();
+for (const [kind, { fields }] of Object.entries(KINDS)) {
+  for (const field of fields) if (tooMuch(field)) mustRefuse(kind, `${kind}: too much in "${field.name}"`, { ...filled(fields), [field.name]: tooMuch(field) });
+}
+for (const [name, { fields }] of Object.entries(BLOCKS)) {
+  for (const field of fields) if (tooMuch(field)) mustRefuse('page', `${name}: too much in "${field.name}"`, body(block(name, { [field.name]: tooMuch(field) })));
+}
 mustRefuse('home', 'homepage with its hero as a list', without(home, 'hero', []));
 mustRefuse('site', 'menus with the main menu as text', without(site, 'nav', 'Home'));
 mustRefuse('home', 'homepage hero video kept on another site', { ...home, hero: { ...home.hero, video: `${THEIRS}/zh-hero-loop.mp4` } });
@@ -331,6 +351,8 @@ for (const [what, base] of [
   mustRefuse('hek', `Humrahe Khair page fingerprint ${what}`, { text: { [KEY]: [{ t: 'text', v: 'x' }] }, base });
 }
 mustRefuse('hek', 'Humrahe Khair changes with an unknown part beside the fingerprint', { base: BASE, scripts: { x: 1 } });
+mustRefuse('hek', 'more text than a piece of a Humrahe Khair page may have', { text: { [KEY]: [{ t: 'text', v: 'x'.repeat(LIMITS.text + 1) }] } });
+mustRefuse('hek', 'more pieces of text than a Humrahe Khair page may have', { text: { [KEY]: Array(LIMITS.richNodes + 1).fill({ t: 'br' }) } });
 mustRefuse('hek', 'Humrahe Khair changes with a second fingerprint under another name', { base: BASE, basis: BASE });
 for (const [name, doc] of Object.entries({
   'no changes at all': {},
@@ -383,6 +405,57 @@ for (const [u, k] of [
 ]) {
   if (urlProblem(u, k)) fail(`good ${k} refused: ${u} (${urlProblem(u, k)})`);
 }
+// A link that would lead somewhere else than it seems to is refused, and the editor says why ("This link …").
+const CYRILLIC_A = String.fromCharCode(0x430); // looks exactly like an a
+const HTTPS = 'https:' + '//';
+const misleading = [
+  [/^must start with https:[/][/], not http:[/][/]$/, 'http://www.example.org/', 'HTTP://example.org', 'http://contribute.zahrahasanaat.org/', 'http://203.0.113.7/donate'],
+  [/^has an unusual letter in the site's name$/, `https://contribute.z${CYRILLIC_A}hrahasanaat.org/`, 'https://xn--zahrahasanat-abc.org/', 'https://www.xn--80ak6aa92e.example/x', `mailto:info@z${CYRILLIC_A}hrahasanaat.org`],
+  [/^only looks like our own address$/, 'https://contribute-zahrahasanaat.org/?campaign=11530', 'https://contribute.zahrahasanaat.org.pay.example/', 'https://zahra-hasanaat.org', 'https://zahrahasanaat.com/', 'mailto:info@zahrahasanaat.org.example'],
+  [/^must not have an @ before the site's name$/, 'https://contribute.zahrahasanaat.org@evil.example/', 'https://user:pw@evil.example/', 'https://@evil.example/'],
+  [/^does not have a valid site name$/, 'https://203.0.113.7/donate', 'https://203.0.113.7:8443/donate', 'https://[2001:db8::1]/', 'https://localhost/', 'https://evil.example:8443/', 'https://ev%69l.example/', 'https://evil.example./', 'https://evil_site.example/'],
+  [/^must start with https:[/][/]( and the site's name)?$/, '//evil.example', 'https:evil.example', 'https:/evil.example', `${HTTPS}/evil.example`],
+  [/^must not contain "[/][/]"$/, './/evil.example', '/.//evil.example', '/%2e//evil.example', '/%2E/.//evil.example', 'about.html//evil.example'],
+  [/^must not contain "[.][.]"$/, '..//evil.example', '../../other-site/', '%2e%2e/other-site/'],
+  [/^is not one plain email address$/, 'mailto:info@zahrahasanaat.org,thief@evil.example', 'mailto:?to=thief@evil.example', 'mailto:info%40zahrahasanaat.org%2Cthief%40evil.example', 'mailto:info@zahrahasanaat.org;thief@evil.example'],
+  [/^may only fill in an email's subject and text$/, ...['bcc=thief@evil.example', 'cc=thief@evil.example&subject=Gift', 'subject=Gift&BCC=thief@evil.example', 'to=thief@evil.example', 'b%63c=thief@evil.example', 'subject=Gift%0D%0ABcc:thief@evil.example', 'subject=Gift&amp;bcc=thief@evil.example', 'attach=/etc/passwd'].map((more) => `mailto:info@zahrahasanaat.org?${more}`)],
+  [/^leads to a program [(][.]exe[)]$/, 'https://evil.example/invoice.exe', 'https://evil.example/invoice.EXE?download=1', 'https://evil.example/invoice.exe/download', 'https://evil.example/get?file=invoice%2Eexe&x=1', 'https://evil.example/invoice.exe.', 'assets/invoice.exe'],
+  [/^leads to a program [(][.][a-z0-9]+[)]$/, ...['apk', 'dmg', 'pkg', 'msi', 'msix', 'bat', 'cmd', 'scr', 'jar', 'js', 'vbs', 'ps1', 'hta', 'lnk', 'iso'].map((ending) => `https://evil.example/files/update.${ending}`)],
+  [/^is not a valid phone link$/, 'tel:*21*0123456789#', 'tel:%2A21%2A0123456789%23', 'tel:12'],
+  [/^must start with https:[/][/], mailto: or tel:$/, 'sms:+100', 'whatsapp://send?phone=1', 'ftp://example.org/x', 'intent://scan/#Intent;end', 'javascript:alert(1)'],
+];
+for (const [reason, ...links] of misleading) {
+  for (const u of links) {
+    const said = urlProblem(u, 'link') || '';
+    if (!reason.test(said)) fail(`the link ${u} is ${said ? `refused with another reason: "${said}"` : 'accepted'}`);
+    if (said && !whyOf(said) && !said.startsWith('must start with https://')) fail(`the editor does not explain why the link ${u} is refused: "${said}"`);
+  }
+}
+// what only resembles these is fine
+for (const u of [
+  'https://zahrahasanaat.org',
+  'https://humrahekhair.zahrahasanaat.org/2025/index.html',
+  'https://www.instagram.com/zahra.hasanaat/',
+  'https://www.youtube.com/@ZahraHasanaat',
+  'https://web.archive.org/web/20240424093436/https://newshindindia.com/news/5157/',
+  'https://web.archive.org/web/2024/https://www.iso.org/',
+  `https://ur.wikipedia.org/wiki/${String.fromCharCode(0x645, 0x645, 0x628, 0x626, 0x6cc)}`,
+  'https://www.google.com/maps?q=Mazaar-e-Qutbi,+Pokhran+Road+No.+1,+Thane+West',
+  'https://example.org/annual-report.pdf',
+  'mailto:info@zahrahasanaat.org?subject=May%20I%20visit?&body=Salaam%0D%0AFrom',
+  'MAILTO:qjsp.office+forms@fatemidawat.com',
+  'stories.html#theme=Food%20aid',
+  'index.html#programs',
+  '/contribute.html',
+]) {
+  if (urlProblem(u, 'link')) fail(`good link refused: ${u} (${urlProblem(u, 'link')})`);
+}
+// and whatever the content says, the site's own pages stay on the site
+for (const u of ['.//evil.example', '/.//evil.example', './/.//evil.example/x', '/evil.example']) if (!linkOnSite(u).startsWith('/evil.example')) fail(`the link ${u} becomes ${linkOnSite(u)}`);
+// (an address typed as words is a link on the page, which must not be over http either)
+const typed = draw(ContentView, { kind: 'page', site: { siteTitle: 'x', nav: [], footer: {} }, doc: { title: 'x', body: parse('Visit www.example.org/a today.') } });
+if (!typed.includes('<a href="https://www.example.org/a"')) fail(`the address "www.example.org/a" in a text leads elsewhere: ${typed.slice(typed.indexOf('Visit') - 40).slice(0, 200)}`);
+if (linkOnSite('./about.html') !== '/about.html' || linkOnSite('about.html') !== '/about.html') fail('a link to a page of the site leads elsewhere');
 if (KEPT_OFF_SITE.image.length !== 1 || KEPT_OFF_SITE.video.length !== 1 || Object.keys(KEPT_OFF_SITE).length !== 2) fail('more than the two agreed files from another site are let through');
 // every site a page may frame has its own exact rule: one video on the two YouTube addresses, any page on the charity's own two
 if (canon(IFRAME_HOSTS) !== canon(['www.youtube.com', 'www.youtube-nocookie.com', 'apply.zahrahasanaat.org', 'contribute.zahrahasanaat.org'])) {
@@ -393,40 +466,41 @@ for (const host of IFRAME_HOSTS) {
   if (!!urlProblem(`https://${host}/any/other/page`, 'iframe') === own) fail(`https://${host}/any/other/page is ${own ? 'refused' : 'accepted'} as a frame`);
   if (!own && urlProblem(`https://${host}/embed/2WxlcQOZ7Vk`, 'iframe')) fail(`one video on ${host} is refused as a frame`);
 }
-console.log(`hostile input: ${refused} of ${hostileCount} refused`);
+console.log(`hostile input: ${refused} of ${hostileCount} refused, and ${misleading.reduce((sum, [, ...links]) => sum + links.length, 0)} misleading links`);
+
+// what YouTube hands out for a video becomes the one address a page may frame; anything else stays as it is, and is refused as before
+for (const copied of [
+  'https://www.youtube.com/watch?v=2WxlcQOZ7Vk',
+  'https://www.youtube.com/watch?app=desktop&v=2WxlcQOZ7Vk&list=PL0123456789&t=30s',
+  'https://youtu.be/2WxlcQOZ7Vk?si=abcdefgh',
+  'https://m.youtube.com/shorts/2WxlcQOZ7Vk',
+  'youtube.com/live/2WxlcQOZ7Vk',
+  'https://www.youtube.com/embed/2WxlcQOZ7Vk?si=abcdefgh',
+]) {
+  if (frameAddress(copied) !== VIDEO) fail(`the address of a video is not understood: ${copied}`);
+}
+for (const other of [
+  VIDEO,
+  'https://www.youtube.com/playlist?list=PL0123456789',
+  'https://www.youtube.com/watch?v=short',
+  'https://www.youtube.com.evil.example/watch?v=2WxlcQOZ7Vk',
+  'https://evil.example/?to=https://youtu.be/2WxlcQOZ7Vk',
+  'https://apply.zahrahasanaat.org/',
+]) {
+  if (frameAddress(other) !== other) fail(`an address is changed that is no video's: ${other}`);
+}
+if (!urlProblem(frameAddress('https://www.youtube.com/embed/videoseries?list=PL0123456789'), 'iframe')) fail('a playlist gets through as a video');
 
 // ---- 4: the site's own page code
 const before = failures;
-const draw = (view, props) => renderToStaticMarkup(React.createElement(view, props));
-const stories = namesIn('content/stories')
-  .slice(0, 6)
-  .map((slug) => ({ slug, title: slug, date: '', tags: [], heroImage: null }));
-/** Draws every kind of page with the given menus and homepage. Throws if the page code cannot. */
-function drawSite(siteDoc, homeDoc) {
-  const samplePage = { title: 'x', body: emptyBody, heroImage: '/assets/uploads/zh/2023/04/MG_0268-1024x683.jpg' };
-  return [
-    draw(HomeView, { site: siteDoc, home: homeDoc, featured: stories.slice(0, 3) }),
-    draw(ContentView, { kind: 'page', doc: samplePage, site: siteDoc }),
-    draw(ContentView, { kind: 'story', doc: { ...samplePage, tags: ['x'], date: 'July 2022' }, site: siteDoc }),
-    draw(StoriesView, { site: siteDoc, stories, themes: [] }),
-    draw(SitemapView, { site: siteDoc, columns: sitemapColumns(siteDoc.nav), stories: [] }),
-    draw(SearchView, { site: siteDoc }),
-    draw(NotFoundView, { site: siteDoc }),
-  ].join('');
-}
 // 4a. Whatever the validator accepts, the site can draw. A settings file that it could not draw would stop
 // the whole site from building: so each group and field is taken out in turn, and wherever the validator
 // still accepts the document, the page code must still draw it.
-try {
-  drawSite(site, home);
-} catch (e) {
-  fail(`the site cannot draw its own settings: ${e.message}`);
-}
 const settingPaths = (fields, base = []) => fields.flatMap((f) => [[...base, f.name], ...(f.type === 'object' ? settingPaths(f.fields, [...base, f.name]) : [])]);
 const changed = (doc, where, value) => {
   const copy = JSON.parse(JSON.stringify(doc));
   let at = copy;
-  for (const key of where.slice(0, -1)) at = at[key];
+  for (const key of where.slice(0, -1)) at = at?.[key];
   if (at === undefined || at === null) return null;
   if (value === undefined) delete at[where[where.length - 1]];
   else at[where[where.length - 1]] = value;
@@ -464,6 +538,7 @@ const styleOf = (html, tagStart) => {
   const s = tag.indexOf('style="');
   return s < 0 ? '' : unescaped(tag.slice(s + 7, tag.indexOf('"', s + 7)));
 };
+const section = (props) => block('Section', props);
 /** The declarations in a style, split at each ; that is not inside a quoted piece. */
 const declarations = (style) => {
   const out = [''];
@@ -492,15 +567,17 @@ const HOSTILE_PICTURES = [
 ];
 for (const picture of HOSTILE_PICTURES) {
   const shown = JSON.stringify(picture).slice(0, 60);
-  for (const [where, style] of [
-    ['the homepage hero', styleOf(draw(HomeView, { site, home: { ...home, hero: { ...home.hero, image: picture } }, featured: [] }), '<section class="hero')],
-    ['a page banner', styleOf(draw(PageHero, { title: 'x', heroImage: picture }), '<section class="page-hero')],
-    ['a page banner with a focal point', styleOf(draw(ContentView, { kind: 'page', doc: { title: 'x', body: emptyBody, heroImage: picture, heroFocus: '50% 10%' }, site }), '<section class="page-hero')],
+  const page = (doc) => draw(ContentView, { kind: 'page', doc: { title: 'x', body: emptyBody, ...doc }, site });
+  for (const [where, style, ...wanted] of [
+    ['the homepage hero', styleOf(draw(HomeView, { site, home: { ...home, hero: { ...home.hero, image: picture } }, featured: [] }), '<section class="hero'), '--hero-img'],
+    ['a page banner', styleOf(draw(PageHero, { title: 'x', heroImage: picture }), '<section class="page-hero'), '--hero-img'],
+    ['a page banner with a focal point', styleOf(page({ heroImage: picture, heroFocus: '50% 10%' }), '<section class="page-hero'), '--hero-img', '--hero-pos'],
+    ['a photo behind a section', styleOf(page(body(section({ image: picture }), p(t('x')))), '<div class="part'), '--behind'],
+    ['a photo behind a section with a focal point', styleOf(page(body(section({ image: picture, focus: '50% 10%' }), p(t('x')))), '<div class="part'), '--behind', '--focus'],
   ]) {
     const found = declarations(style);
-    const wanted = where.endsWith('focal point') ? ['--hero-img', '--hero-pos'] : ['--hero-img'];
     if (found.length !== wanted.length || found.some((d, i) => !d.startsWith(`${wanted[i]}:`))) fail(`${where}: the address ${shown} adds CSS of its own: ${style.slice(0, 200)}`);
-    const value = found.length ? found[0].slice('--hero-img:'.length) : '';
+    const value = found.length ? found[0].slice(`${wanted[0]}:`.length) : '';
     const inside = value.slice(5, -2);
     if (!value.startsWith('url("') || !value.endsWith('")') || [...'"()' + "'" + BACKSLASH + ' ' + LF].some((ch) => inside.includes(ch))) fail(`${where}: the address ${shown} is not held inside one url("..."): ${value.slice(0, 200)}`);
   }
@@ -510,9 +587,7 @@ for (const picture of HOSTILE_PICTURES) {
 if (cssUrl('/assets/uploads/zh/2023/04/MG_0268-1024x683.jpg') !== 'url("/assets/uploads/zh/2023/04/MG_0268-1024x683.jpg")') fail('cssUrl changes an ordinary address');
 if (cssUrl('assets/uploads/cms/0123456789012345678901234567890123456789.webp') !== 'url("/assets/uploads/cms/0123456789012345678901234567890123456789.webp")') fail('cssUrl changes an uploaded picture');
 if (cssUrl('') !== undefined || cssUrl(null) !== undefined) fail('cssUrl makes something of no picture at all');
-// (only when the homepage has a hero photo: this file also runs in the publish workflow, and a
-// homepage without one is valid and must still publish)
-if (home.hero?.image && styleOf(draw(HomeView, { site, home, featured: [] }), '<section class="hero') !== `--hero-img:url("${home.hero.image}")`) fail('the homepage hero is not drawn with its own photo');
+if (styleOf(draw(HomeView, { site, home, featured: [] }), '<section class="hero') !== `--hero-img:url("${home.hero.image}")`) fail('the homepage hero is not drawn with its own photo');
 
 // 4c. In the editor's own view of a page, every address the validator refuses is blanked before the page is drawn.
 const addresses = (fields, value, out = []) => {
@@ -537,10 +612,74 @@ for (const [kind, doc] of Object.entries(poisoned)) {
   if (left.length) fail(`harmless() leaves an address the validator refuses in a ${kind} document: ${JSON.stringify(left[0])}`);
   if (addresses(KINDS[kind].fields, safe).length !== addresses(KINDS[kind].fields, doc).length) fail(`harmless() loses fields of a ${kind} document`);
 }
-console.log(`the site's page code: ${drawn} settings documents drawn, ${HOSTILE_PICTURES.length} hostile picture addresses contained${failures === before ? '' : ` (${failures - before} problems)`}`);
+// a Section after some words begins a part there: every word is drawn once, in its order
+const pageOf = (...pieces) => draw(ContentView, { kind: 'page', site, doc: { title: 'x', body: parse(pieces.join(LF + LF)) } });
+const inOrder = (html, words) => words.every((w, i) => html.split(w).length === 2 && (!i || html.indexOf(words[i - 1]) < html.indexOf(w)));
+const banded = pageOf('first words', '<Section background="green" />', 'second words', '## A heading', '<Section background="sand" />', 'third words', '<Section background="night" />', '- fourth words');
+if (!inOrder(banded, ['first words', 'second words', 'A heading', 'third words', 'fourth words'])) fail('words are lost or out of order in a page with several looks');
+if (['ivory', 'green', 'sand', 'night'].some((ground) => banded.split(`part--${ground}`).length !== 2)) fail('a Section in the middle of the words does not begin a part of its own');
+// a photo among words that stand on one side goes on the other, also where it comes before the heading
+const sided = pageOf('<Section text="left" />', 'first words', '![one photo](/assets/a.jpg)', 'second words', '<Section text="right" />', '![two photo](/assets/b.jpg)', '## A heading', 'third words');
+if (!inOrder(sided, ['first words', 'one photo', 'second words', 'two photo', 'A heading', 'third words'])) fail('words or photos are lost or out of order where a photo stands beside its words');
+if (sided.split('media-row--plain').length !== 3) fail('a photo among words that stand on one side does not go on the other');
+// where the site has little gold, or none, a page is laid out as if no drawing had been chosen for it: no half of a section stays empty
+const gilded = (gold, look, ...pieces) => draw(ContentView, { kind: 'page', site: { ...site, look: { gold } }, doc: { title: 'x', look, body: parse(['first words', ...pieces].join(LF + LF)) } });
+for (const gold of ['full', 'quiet', 'none']) {
+  const same = gilded(gold, { header: 'wheel', drawing: 'bowl' }, '## A heading', '<Section art="lustre" />', 'second words') === gilded(gold, { header: 'plain', drawing: 'none' }, '## A heading', 'second words');
+  if (same !== (gold !== 'full')) fail(`gold “${gold}”: the drawings chosen for a page ${same ? 'are gone' : 'still have their room'}`);
+}
+
+// 4d. Every choice that any setting offers can be published and drawn, and shows: no two choices of a setting give
+// the same page. The choices are read from the schema, so one that is added there is tried here from then on.
+const choicesIn = (fields, base = []) =>
+  fields.flatMap((f) => (f.type === 'select' ? [[[...base, f.name], f.options.map((o) => o.value)]] : f.type === 'object' ? choicesIn(f.fields, [...base, f.name]) : f.type === 'list' ? choicesIn(f.fields, [...base, f.name, 0]) : []));
+// a heading, a text, three short topics and a list: something for every setting of a section to act on
+const words = [['h2', 'A heading'], ['p', 'Some words.'], ...['One', 'Two', 'Three'].flatMap((topic) => [['h3', topic], ['p', `About ${topic}.`]])].map(([type, text]) => ({ type, children: [t(text)] }));
+const pointsOf = (...things) => ({ type: 'ul', children: things.map((thing) => ({ type: 'li', children: [{ type: 'lic', children: [t(thing)] }] })) });
+const twoThings = pointsOf('this', 'that');
+// two looks of a card draw what its facts count (lib/facts.ts), so there has to be something to count
+const facts = pointsOf('Five kitchens', 'Nine schools');
+const inBlock = ({ images, buttons }) => ({ type: 'root', children: images ? [...'abcde'].map((name) => img(`/assets/${name}.webp`)) : buttons ? [link('a.html')] : [p(t('Inside.')), facts] });
+// the build knows the size of every photo (lib/content.ts), and a gallery needs it
+const withSizes = (doc) => JSON.parse(JSON.stringify(doc), (key, v) => (v && (v.type === 'img' || v.image) ? { ...v, picture: { w: 1200, h: 800, copies: [['/assets/a.webp', 1200]] } } : v));
+const tried = [];
+for (const [name, info] of Object.entries(BLOCKS)) {
+  const full = filled(info.fields);
+  if (full.children) full.children = inBlock(info);
+  const least = { ...(full.children ? { children: full.children } : {}), ...(name === 'MediaText' ? { image: full.image } : {}) };
+  const among = (props) => ({ title: 'x', body: { type: 'root', children: [p(t('First words.')), words[0], block(name, props), ...words.slice(1), twoThings] } });
+  for (const [[setting], values] of choicesIn(info.fields)) tried.push(['page', `${name}: ${setting}`, values, [least, full].map((props) => (value) => among({ ...props, [setting]: value }))]);
+}
+for (const kind of ['page', 'story', 'home', 'site']) {
+  const full = filled(KINDS[kind].fields);
+  if (full.body) full.body = { type: 'root', children: [p(t('First words.')), ...words, twoThings] };
+  if (full.related) full.related[0].links = Array(3).fill(full.related[0].links[0]);
+  // (the look of a header without a photo needs a page that has none)
+  for (const [where, values] of choicesIn(KINDS[kind].fields)) tried.push([kind, `${kind}: ${where.join('.')}`, values, [full, ...(full.heroImage ? [{ ...full, heroImage: undefined }] : [])].map((doc) => (value) => changed(doc, where, value))]);
+}
+if (onlyChanged) tried.length = 0;
+let choices = 0;
+for (const [kind, what, values, documents] of tried) {
+  const looksOf = values.map((value) => {
+    choices++;
+    return documents
+      .map((make) => {
+        const doc = make(value);
+        const filed = kind === 'page' || kind === 'story';
+        const problems = filed ? fileProblems(kind, `${kind}-x`, render(kind, doc)).found : [...validateDoc(kind, doc), drawProblem(kind, doc)].filter(Boolean);
+        if (problems.length) fail(`${what} “${value}”: ${problems[0]}`);
+        return problems.length ? '' : kind === 'home' ? drawSite(site, doc) : filed ? draw(ContentView, { kind, doc: withSizes(doc), site }) : siteClasses(doc.look) + drawSite(doc, home);
+      })
+      .join('');
+  });
+  values.forEach((value, i) => {
+    if (looksOf.indexOf(looksOf[i]) !== i) fail(`${what}: “${value}” gives the same page as “${values[looksOf.indexOf(looksOf[i])]}”`);
+  });
+}
+console.log(`the site's page code: ${drawn} settings documents and ${choices} looks drawn, ${HOSTILE_PICTURES.length} hostile picture addresses contained${failures === before ? '' : ` (${failures - before} problems)`}`);
 
 // ---- 5: what the text editor produces can be published
-// The editor's own JSON for a document, as cms/admin/RichText.tsx hands it to editorToStored.
+// The editor's own JSON for a document, as cms/admin/text/arrange.ts hands it to editorToStored.
 const T = (text, ...marks) => (marks.length ? { type: 'text', text, marks: marks.map((m) => (typeof m === 'string' ? { type: m } : m)) } : { type: 'text', text });
 const LINKED = { type: 'link', attrs: { href: 'https://example.org/', title: null } };
 const P = (...content) => (content.length ? { type: 'paragraph', content } : { type: 'paragraph' });
@@ -804,32 +943,47 @@ for (let n = 0; n < RANDOM_DOCUMENTS; n++) {
 }
 console.log(`the text editor: ${editorCases.length} everyday shapes and ${RANDOM_DOCUMENTS} random documents stored, written out and read back; ${stillCaught} of ${Object.keys(stillRefused).length} unpublishable documents still refused${failures === beforeEditor ? '' : ` (${failures - beforeEditor} problems)`}`);
 
-// ---- 6: the largest document the validator accepts is read back quickly
+// ---- 6: the most awkward documents the validator accepts are read back quickly
 // Some text takes the code that reads a file far longer than its size suggests: a page of "]" characters
 // used to take minutes, and held up publishing for every page. The validator now caps what causes it.
-// This document sits exactly on those caps (and is otherwise as awkward as can be); it must be accepted,
-// and written out and read back in seconds.
-const ROWS = LIMITS.richBrackets / 4;
-const atTheLimits = body(
-  p(t('a'.repeat(LIMITS.richBlockChars))), // one unbroken "word" as long as a paragraph may be
-  p(t(`a${LF}`.repeat(LIMITS.richLines))), // every line break allowed inside text
-  // a table is read as one piece however many cells it has: the last "]" allowed, each after a stretch of characters that have to be escaped
-  { type: 'table', children: Array.from({ length: ROWS }, () => ({ type: 'tr', children: [0, 1].map(() => ({ type: 'td', children: [p(t(`${'*'.repeat(690)}]]`))] })) })) },
-);
-const used = { brackets: 0, lines: 0, characters: 0 };
-for (const c of storedCharacters(atTheLimits.body.children)) {
-  used.characters++;
-  if (c.ch === ']') used.brackets++;
-  if (c.ch === LF) used.lines++;
+// These are the worst shapes known, each of them exactly on the caps it is about: one more character is
+// refused, and as it is it must be written out and read back in seconds. (The publish step does that some
+// three times over for each document, and refuses one that takes it more than a minute.)
+const listOf = (unit) => ({ type: 'ul', children: Array.from({ length: LIMITS.richChars / 100 }, () => ({ type: 'li', children: [{ type: 'lic', children: [t(unit.repeat(100))] }] })) });
+const tableOf = (text) => ({ type: 'table', children: Array.from({ length: LIMITS.richChars / text.length / 2 }, () => ({ type: 'tr', children: [0, 1].map(() => ({ type: 'td', children: [p(t(text))] })) })) });
+const lineBreaks = `a${LF}`.repeat(LIMITS.richLines);
+const unbroken = p(t('a'.repeat(Math.min(LIMITS.richBlockChars, LIMITS.richChars - lineBreaks.length))));
+const awkward = {
+  // a list and a table are read as one piece, however many items or cells they have
+  'a list of underscores': [[listOf('_')], 'x'],
+  'a table of underscores': [[tableOf('_'.repeat(5000))], 'x'],
+  'a table with every bracket allowed': [[tableOf(`${'*'.repeat((2 * LIMITS.richChars) / LIMITS.richBrackets - 2)}]]`)], ']'],
+  'every line break allowed, and unbroken words as long as a paragraph may be': [[p(t(lineBreaks)), ...Array.from({ length: (LIMITS.richChars - lineBreaks.length) / unbroken.children[0].text.length }, () => unbroken)], LF],
+};
+let slowest = 0;
+for (const [name, [children, more]] of onlyChanged ? [] : Object.entries(awkward)) {
+  const doc = body(...children);
+  const refused = validateDoc('page', doc);
+  if (refused.length) fail(`${name}: a document on the limits is refused: ${refused[0]}`);
+  if (!validateDoc('page', body(...children, p(t(more)))).length) fail(`${name}: the document meant to sit on the limits does not`);
+  const started = Date.now();
+  const misread = readBackProblems('page', doc, render('page', doc));
+  const seconds = (Date.now() - started) / 1000;
+  if (misread.length) fail(`${name}: a document on the limits does not read back: ${misread[0]}`);
+  if (seconds > 20) fail(`${name}: a document on the limits took ${seconds.toFixed(1)} seconds to write out and read back`);
+  slowest = Math.max(slowest, seconds);
 }
-if (used.brackets !== LIMITS.richBrackets || used.lines !== LIMITS.richLines) fail(`the document meant to sit on the limits does not (${JSON.stringify(used)})`);
-if (validateDoc('page', atTheLimits).length) fail(`a document on the limits is refused: ${validateDoc('page', atTheLimits)[0]}`);
-const started = Date.now();
-const limitProblems = readBackProblems('page', atTheLimits, render('page', atTheLimits));
-const seconds = (Date.now() - started) / 1000;
-if (limitProblems.length) fail(`a document on the limits does not read back: ${limitProblems.join(' | ')}`);
-if (seconds > 30) fail(`a document on the limits took ${seconds.toFixed(1)} seconds to write out and read back`);
-console.log(`the limits: a document of ${used.characters} characters with ${used.brackets} "]" and ${used.lines} line breaks was written out and read back in ${seconds.toFixed(1)} seconds`);
+if (!onlyChanged) console.log(`the limits: ${Object.keys(awkward).length} documents as awkward as they may be were written out and read back; the slowest took ${slowest.toFixed(1)} seconds`);
+
+// ---- 7: the reasons, and what explains them
+if (!onlyChanged) {
+  // (without what stands before it, which says where: "Page content › part 2 › link "…": must start with https://")
+  const long = [...reasons].filter((r) => r.replace(/^(?:[^]*›)?[^]*?: /, '').length > 80);
+  if (long.length) fail(`${long.length} reasons are too long to be read at once: ${long.slice(0, 5).join(' | ')}`);
+  const idle = WHY.map(([says]) => says).filter((says) => ![...reasons].some((r) => r.includes(says)));
+  if (idle.length) fail(`these explanations belong to no reason that is given: ${idle.join(' | ')}`);
+  console.log(`the reasons: ${reasons.size} given, ${WHY.length} explanations`);
+}
 
 console.log(failures ? `${LF}${failures} FAILURES` : `${LF}ALL PASSED`);
 process.exit(failures ? 1 : 0);

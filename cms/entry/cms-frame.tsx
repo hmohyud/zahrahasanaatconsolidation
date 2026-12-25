@@ -8,24 +8,26 @@
  */
 import Head from 'next/head';
 import dynamic from 'next/dynamic';
-import { getHome, getSite, listStoriesMeta } from '../lib/content';
+import { getHome, getSite, listPageSlugs, listStoriesMeta, listStorySlugs, tilesFor } from '../lib/content';
 
 const enabled = process.env.NEXT_PUBLIC_CMS_BUILD === '1';
 const SiteFrame: any = enabled ? dynamic(() => import('../cms/frame/SiteFrame'), { ssr: false }) : () => null;
 
-export default function CmsFrame(props: { site: any; home: any; stories: any[] }) {
+export default function CmsFrame(props: { site: any; home: any; stories: any[]; tiles: any }) {
   return (
     <>
       <Head>
         <meta name="robots" content="noindex, nofollow, noarchive" />
         <meta name="referrer" content="no-referrer" />
       </Head>
-      <SiteFrame site={props.site} home={props.home} stories={props.stories} />
+      <SiteFrame {...props} />
     </>
   );
 }
 
 export async function getStaticProps() {
   if (!enabled) return { notFound: true };
-  return { props: { site: getSite(), home: getHome(), stories: listStoriesMeta() } };
+  // a link may lead to any page, so there is a photo or a motif for each
+  const tiles = tilesFor(['stories', ...listPageSlugs(), ...listStorySlugs()].map((slug) => `${slug}.html`));
+  return { props: { site: getSite(), home: getHome(), stories: listStoriesMeta(), tiles } };
 }

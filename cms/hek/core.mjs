@@ -13,8 +13,8 @@
  * A set of changes also records which copy of the page it was made on (`base`,
  * the page's fingerprint) and is only ever applied to that exact copy. After
  * a hand edit the changes are refused until someone has looked at them on the
- * new page in the editor and sent them for approval again, so what an approver
- * saw is always what gets built.
+ * new page in the editor and published them again, so what the person who
+ * published them saw is always what gets built.
  */
 import crypto from 'crypto';
 import fs from 'fs';

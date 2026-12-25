@@ -11,13 +11,17 @@
  *   link     where a link goes           image     a picture
  *   video    a video file                iframe    another site shown in a frame
  *   select   one of `options`            boolean   on / off
+ *            (`look`: the editor shows a picture of each)
  *   number   a number (min..max)         tags      a list of short words
  *   slugs    a list of page file names   focus     a focal point such as "50% 30%"
  *   object   a group of `fields`         list      a repeatable group of `fields`
  *   richtext formatted text with blocks
  */
+import { BLOCKS, LEAF_BLOCKS, f, look, zoom } from '../../lib/blocks.mjs';
+import { DRAWINGS, ENDINGS, GROUNDS, HEADERS, HEADER_PHOTOS, HEADINGS, HOME_ART, HOME_FIGURES, HOME_PLATES, HOME_ROWS, RELATED, SITE_LOOKS, STORY_LISTS } from '../../lib/looks.mjs';
 
-const f = (type, name, label, extra = {}) => ({ type, name, label, ...extra });
+export { BLOCKS, LEAF_BLOCKS };
+
 const linkItem = (extra = []) => [f('string', 'label', 'Label'), f('link', 'href', 'Link (e.g. education.html)'), ...extra];
 const pageHead = [
   f('string', 'eyebrow', 'Eyebrow'),
@@ -25,103 +29,30 @@ const pageHead = [
   f('text', 'subtitle', 'Subtitle'),
 ];
 
-/** Blocks an editor can insert into formatted text. */
-export const BLOCKS = {
-  MediaText: {
-    label: 'Image + Text Row',
-    nest: 'leaf', // may contain the leaf blocks below, not another row or card
+/** How a page or story looks as a whole; each section, block and photo has choices of its own (lib/looks.mjs) */
+const pageLook = (...more) =>
+  f('object', 'look', 'Look', {
     fields: [
-      f('image', 'image', 'Image'),
-      f('text', 'alt', 'Image description (read aloud by screen readers)'),
-      f('select', 'layout', 'Layout', {
-        options: [
-          { value: 'split', label: 'Side by side (default)' },
-          { value: 'wide', label: 'Wide photo, text below' },
-          { value: 'inset', label: 'Small photo, text wraps around it' },
-        ],
-      }),
-      f('boolean', 'mediaRight', 'Image on the right'),
-      f('select', 'ratio', 'Photo shape (blank = the photo as it is)', {
-        options: [
-          { value: '3/2', label: 'Landscape 3:2' },
-          { value: '4/3', label: 'Landscape 4:3' },
-          { value: '5/4', label: 'Landscape 5:4' },
-          { value: '16/9', label: 'Wide 16:9' },
-          { value: '21/9', label: 'Panorama 21:9' },
-          { value: '3/1', label: 'Panorama strip 3:1' },
-          { value: '1/1', label: 'Square' },
-          { value: '4/5', label: 'Portrait 4:5' },
-        ],
-      }),
-      f('focus', 'focus', 'Focal point when cropped (e.g. "50% 30%" = centre, upper third)'),
-      f('text', 'caption', 'Caption under the photo (optional)'),
-      f('boolean', 'illustration', 'Drawing or graphic (no photo frame)'),
-      f('richtext', 'children', 'Text'),
+      look('header', 'Header pattern (where there is no photo)', HEADERS),
+      look('photo', 'Header photo', HEADER_PHOTOS),
+      look('drawing', 'Drawing beside the first words', DRAWINGS),
+      look('headings', 'Over the headings', HEADINGS),
+      ...more,
     ],
-  },
-  CoverCard: {
-    label: 'Highlight Card',
-    nest: 'leaf',
-    fields: [f('richtext', 'children', 'Card content')],
-  },
-  Gallery: {
-    label: 'Photo Gallery',
-    images: true,
-    fields: [f('richtext', 'children', 'Images'), f('text', 'caption', 'Caption under the gallery (optional)')],
-  },
-  Carousel: {
-    label: 'Sliding Gallery',
-    images: true,
-    fields: [
-      f('select', 'variant', 'Style', {
-        options: [
-          { value: 'photos', label: 'Photos (wide, filled)' },
-          { value: 'quotes', label: 'Square cards (shown whole)' },
-        ],
-      }),
-      f('richtext', 'children', 'Slides'),
-    ],
-  },
-  ButtonRow: {
-    label: 'Buttons',
-    buttons: true,
-    fields: [f('richtext', 'children', 'Buttons')],
-  },
-  Embed: {
-    label: 'Video / Embed',
-    fields: [
-      f('iframe', 'url', 'Embed link (e.g. https://www.youtube.com/embed/…)'),
-      f('string', 'title', 'Title (read aloud by screen readers)'),
-      f('number', 'aspect', 'Height as % of width (blank = 56.25, i.e. 16:9)', { min: 10, max: 300 }),
-    ],
-  },
-  PortalEmbed: {
-    label: 'Embedded Portal (full-width frame)',
-    fields: [
-      f('iframe', 'url', 'Portal link'),
-      f('string', 'title', 'Title'),
-      f('number', 'minHeight', 'Minimum height in pixels (blank = 900)', { min: 200, max: 6000 }),
-    ],
-  },
-  VideoFile: {
-    label: 'Video File',
-    fields: [f('video', 'src', 'Video link (mp4)'), f('image', 'poster', 'Poster image')],
-  },
-  ContactCard: {
-    label: 'Contact Details',
-    fields: [
-      f('string', 'heading', 'Heading (optional)'),
-      f('string', 'email', 'Email address', { pattern: 'email' }),
-      f('string', 'phone', 'Phone number', { pattern: 'phone' }),
-      f('string', 'hours', 'Phone hours (e.g. 9am – 5pm IST)'),
-      f('text', 'address', 'Postal address'),
-      f('text', 'note', 'Note below the details (optional)'),
-    ],
-  },
-};
+  });
 
-/** Blocks allowed inside an Image + Text Row or a Highlight Card. */
-export const LEAF_BLOCKS = ['Carousel', 'PortalEmbed', 'Gallery', 'Embed', 'VideoFile', 'ButtonRow', 'ContactCard'];
+/** The same for the homepage, section by section. Left empty, a section has the drawing made for it (styles/home.css) */
+const homeLook = f('object', 'look', 'Look of the sections', {
+  fields: [
+    ['welcome', 'Why we exist'],
+    ['film', 'Film section'],
+    ['programs', 'Program cards', look('rows', 'Photos', HOME_ROWS)],
+    ['figures', 'Impact numbers'],
+    ['feature', 'Feature band'],
+    ['stories', 'Latest stories'],
+    ['call', 'Bottom call-to-action'],
+  ].map(([name, label, ...own]) => f('object', name, label, { fields: [look('background', 'Background', GROUNDS), look('art', 'Drawing', HOME_ART), ...own] })),
+});
 
 export const KINDS = {
   page: {
@@ -132,11 +63,13 @@ export const KINDS = {
       f('string', 'eyebrow', 'Eyebrow (small label above the title)'),
       f('text', 'subtitle', 'Subtitle (short line under the title)'),
       f('image', 'heroImage', 'Banner photo'),
-      f('focus', 'heroFocus', 'Banner focal point (e.g. "50% 10%" keeps the top of the photo in view)'),
+      f('focus', 'heroFocus', 'Focal point'),
+      f('focus', 'heroFocusPhone', 'Focal point on phones'),
+      pageLook(),
       f('richtext', 'body', 'Page content', { blocks: 'all' }),
       f('list', 'related', 'Related links (shown at the bottom)', {
         itemLabel: 'title',
-        fields: [f('string', 'title', 'Section heading'), f('list', 'links', 'Links', { itemLabel: 'label', fields: linkItem() })],
+        fields: [f('string', 'title', 'Section heading'), look('look', 'Style', RELATED, 'related'), f('list', 'links', 'Links', { itemLabel: 'label', fields: linkItem() })],
       }),
     ],
   },
@@ -149,13 +82,16 @@ export const KINDS = {
       f('string', 'date', 'Display date (e.g. July 2022)'),
       f('tags', 'tags', 'Themes'),
       f('image', 'heroImage', 'Banner / card photo'),
+      f('focus', 'heroFocus', 'Focal point'),
+      f('focus', 'heroFocusPhone', 'Focal point on phones'),
+      pageLook(look('ending', 'At the end', ENDINGS)),
       f('richtext', 'body', 'Story', { blocks: 'all' }),
     ],
   },
   // `required` on a group or list below means the site's own page code reads it
   // without checking that it is there (components/HomeView.tsx, Layout.tsx). A
   // settings file without it would stop the whole site from building, so the
-  // check refuses one before it can be approved.
+  // check refuses one before it can be published.
   home: {
     label: 'Homepage',
     single: true,
@@ -188,7 +124,7 @@ export const KINDS = {
           f('text', 'intro', 'Supporting paragraph'),
           f('list', 'differentiators', 'What sets us apart', {
             itemLabel: 'heading',
-            fields: [f('string', 'heading', 'Heading'), f('text', 'text', 'Text')],
+            fields: [f('string', 'heading', 'Heading'), f('text', 'text', 'Text'), look('figure', 'Drawing', HOME_FIGURES)],
           }),
         ],
       }),
@@ -209,13 +145,9 @@ export const KINDS = {
           f('string', 'title', 'Title'),
           f('text', 'text', 'Description'),
           f('link', 'href', 'Link'),
-          f('select', 'icon', 'Icon', {
-            options: ['book', 'globe', 'heart', 'coin', 'shield', 'home', 'leaf', 'users', 'sun', 'hands'].map((v) => ({ value: v, label: v })),
-          }),
-          f('focus', 'focus', 'Focal point of the photo (e.g. "50% 30%")'),
-          f('select', 'zoom', 'Photo', {
-            options: [['1.2', 'A little closer'], ['1.4', 'Closer'], ['1.7', 'Much closer']].map(([value, label]) => ({ value, label })),
-          }),
+          f('focus', 'focus', 'Focal point'),
+          zoom,
+          look('icon', 'Drawing', HOME_PLATES),
         ],
       }),
       f('list', 'impact', 'Impact numbers', {
@@ -230,6 +162,7 @@ export const KINDS = {
           f('string', 'title', 'Title'),
           f('text', 'text', 'Text'),
           f('image', 'image', 'Photo'),
+          f('focus', 'focus', 'Focal point of the photo (e.g. "50% 30%")'),
           f('string', 'buttonLabel', 'Button label'),
           f('link', 'buttonHref', 'Button link'),
         ],
@@ -242,6 +175,7 @@ export const KINDS = {
           f('list', 'buttons', 'Buttons', { itemLabel: 'label', fields: linkItem([f('boolean', 'outline', 'Outline style')]) }),
         ],
       }),
+      homeLook,
     ],
   },
   site: {
@@ -249,6 +183,14 @@ export const KINDS = {
     single: true,
     fields: [
       f('string', 'siteTitle', 'Site title', { required: true }), // part of every page's title
+      f('object', 'look', 'Look of the whole site', {
+        fields: [
+          look('colours', 'Colours', SITE_LOOKS.colours),
+          look('gold', 'Gold', SITE_LOOKS.gold),
+          look('titles', 'Headings', SITE_LOOKS.titles),
+          look('spacing', 'Spacing', SITE_LOOKS.spacing),
+        ],
+      }),
       f('list', 'nav', 'Main menu', {
         required: true,
         itemLabel: 'label',
@@ -276,7 +218,12 @@ export const KINDS = {
         ],
       }),
       f('object', 'storiesPage', 'Stories page', {
-        fields: [...pageHead, f('string', 'allFilterLabel', 'Label for the "all themes" filter'), f('string', 'emptyText', 'Message when a theme has no stories')],
+        fields: [
+          ...pageHead,
+          f('select', 'list', 'The list of stories', { options: STORY_LISTS }),
+          f('string', 'allFilterLabel', 'Label for the "all themes" filter'),
+          f('string', 'emptyText', 'Message when a theme has no stories'),
+        ],
       }),
       f('object', 'sitemapPage', 'Site index page', { fields: [...pageHead, f('string', 'storiesHeading', 'Heading above the story list')] }),
       f('object', 'searchPage', 'Search page', {
@@ -311,16 +258,19 @@ export const LIMITS = {
   tags: 60,
   richNodes: 6000,
   richDepth: 14,
-  richChars: 400000,
-  docBytes: 600000,
+  richChars: 100000,
+  docBytes: 400000, // (the step that reads the database refuses more than this, too: cms/pipeline/fetch.mjs)
+  pictures: 100, // uploaded pictures in one document (the same)
+  pictureEdge: 2400, // pixels: the editor makes every picture this size or smaller, and nothing larger is published
   // The publish step writes a page out as a file and reads it back, and the
-  // code that reads it takes far longer than usual on three kinds of text:
+  // code that reads it takes far longer than usual on some kinds of text:
   // twice as much of it takes four times as long, so a page stuffed with it
   // could hold up publishing for everyone. Real pages come nowhere near these
-  // (the longest paragraph on the site is under 2,000 characters; no page has
-  // a "]" or a line break inside its text at all).
-  richBlockChars: 20000, // the text of one paragraph, heading, list item, quote or table cell
-  richBrackets: 1000, // "]" characters in the text of one page
+  // (the longest paragraph on the site is under 2,000 characters, the longest
+  // page under 20,000; none has a bracket like these, a "<" or a line break
+  // inside its text at all).
+  richBlockChars: 6000, // the text of one paragraph, heading, list item, quote or table cell
+  richBrackets: 1000, // "[", "]" and "<" characters in the text, picture descriptions and block settings of one page
   richLines: 2000, // line breaks inside text, picture descriptions and block settings on one page
 };
 

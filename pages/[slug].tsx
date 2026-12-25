@@ -15,6 +15,7 @@ import {
   withPictures,
   Tile,
 } from '../lib/content';
+import { relatedOf } from '../lib/related';
 import { moreStories, StoryMeta } from '../lib/stories';
 
 type Props = {
@@ -45,7 +46,7 @@ export async function getStaticProps({ params }: { params: { slug: string } }) {
         kind: 'page',
         doc: withPictures(page),
         site,
-        tiles: tilesFor((page.related || []).flatMap((s: any) => (s?.links || []).map((l: any) => l.href))),
+        tiles: tilesFor(relatedOf({ doc: page, file: params.slug, site }).flatMap(({ links }) => links.map((l) => l.href || ''))),
       },
     };
   }

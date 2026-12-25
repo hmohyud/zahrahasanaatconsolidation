@@ -32,25 +32,30 @@
       "title": "Nutrition & Ration",
       "text": "Daily cooked meals and household ration support, designed around dignity: simple enrolment, scheduled collection instead of queues, home delivery for those who cannot travel, and a community of volunteers behind every basket.",
       "href": "food.html",
-      "icon": "leaf"
+      "icon": "leaf",
+      "focus": "80% 40%"
     },
     {
       "title": "Medical",
       "text": "Specialist medical camps, mother and child health services, outpatient care and telemedicine for families in rural and semi-urban India — with structured follow-up so that a first consultation becomes lasting care.",
       "href": "health.html",
-      "icon": "heart"
+      "icon": "heart",
+      "focus": "45% 8%",
+      "zoom": "1.4"
     },
     {
       "title": "Education",
       "text": "A community library, child-centred English classes, creative workshops, vocational training for women and computer literacy — safe, joyful learning spaces where children and adults build language, skills and confidence.",
       "href": "education.html",
-      "icon": "book"
+      "icon": "book",
+      "focus": "46% 30%",
+      "zoom": "1.2"
     },
     {
       "title": "Grants & Livelihoods",
       "text": "Needs-assessed grants and interest-free loans for medical costs, school fees and household essentials, backed by dedicated case workers who stay with each family on the path from crisis to stability to self-reliance.",
       "href": "financial.html",
-      "icon": "coin"
+      "icon": "stair"
     },
     {
       "title": "Wellness",
@@ -64,13 +69,17 @@
       "title": "Community Outreach",
       "text": "Trust comes before services. Through monthly neighbourhood visits built around art and listening, home visits, counsellor-led family follow-up and trained volunteers, we build the long-term relationships that connect families to lasting support.",
       "href": "outreach.html",
-      "icon": "users"
+      "icon": "users",
+      "focus": "56% 0%",
+      "zoom": "1.7"
     },
     {
       "title": "Humrahe Khair",
       "text": "Humrahe Khair, meaning Together for Good, brings communities together through dialogue gatherings, collaborative service projects and shared resource mapping, turning conversation into practical cooperation across organisations in India and the USA.",
       "href": "hek.html",
-      "icon": "globe"
+      "icon": "globe",
+      "focus": "50% 76%",
+      "zoom": "1.4"
     }
   ],
   "impact": [
@@ -102,7 +111,8 @@
     "text": "Outreach is the connective tissue of our work: basti visits, counsellors and trained volunteers who build trust street by street, understand what each family actually needs, and link them to sustained support across our programs.",
     "image": "/assets/uploads/zh/2023/04/MG_9972-1024x683.jpg",
     "buttonLabel": "How outreach works",
-    "buttonHref": "outreach.html"
+    "buttonHref": "outreach.html",
+    "focus": "55% 50%"
   },
   "cta": {
     "title": "Make a Difference Today",
@@ -135,19 +145,23 @@
     "differentiators": [
       {
         "heading": "A hub, not a distribution point",
-        "text": "Each centre is a welcoming local space where people access services, build relationships and gain skills — shaped by its own neighbourhood, and part of a network that shares one mission of dignity and capability."
+        "text": "Each centre is a welcoming local space where people access services, build relationships and gain skills — shaped by its own neighbourhood, and part of a network that shares one mission of dignity and capability.",
+        "figure": "hub"
       },
       {
         "heading": "Connected support, not isolated projects",
-        "text": "Food, education, health, wellbeing and livelihood programmes are designed to reinforce one another. Someone who first comes for food support might join a skills class; a child in tuition might move into computer literacy — every doorway leads to another."
+        "text": "Food, education, health, wellbeing and livelihood programmes are designed to reinforce one another. Someone who first comes for food support might join a skills class; a child in tuition might move into computer literacy — every doorway leads to another.",
+        "figure": "links"
       },
       {
         "heading": "Relationships as infrastructure",
-        "text": "Counsellors, outreach workers and volunteers are not peripheral extras — they are the human system through which trust and continuity are built, so that help arrives as a sustained relationship rather than a one-off transaction."
+        "text": "Counsellors, outreach workers and volunteers are not peripheral extras — they are the human system through which trust and continuity are built, so that help arrives as a sustained relationship rather than a one-off transaction.",
+        "figure": "bridge"
       },
       {
         "heading": "From recipient to contributor",
-        "text": "The aim is not dependence but growth. People who arrive needing support are helped to become participants, then contributors — volunteers, mentors and local leaders who carry the work forward in their own communities."
+        "text": "The aim is not dependence but growth. People who arrive needing support are helped to become participants, then contributors — volunteers, mentors and local leaders who carry the work forward in their own communities.",
+        "figure": "growth"
       }
     ]
   }

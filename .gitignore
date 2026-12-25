@@ -21,12 +21,11 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
-# ---- Next.js + TinaCMS build artifacts ----
+# ---- Next.js build artifacts ----
 node_modules/
 .next/
 /out/
-/tina/__generated__/
-# public/admin/index.html sends /admin to the editor; anything else there (an old Tina build) stays out
+# public/admin/index.html sends /admin to the editor; anything else there stays out
 /public/admin/*
 !/public/admin/index.html
 *.tsbuildinfo

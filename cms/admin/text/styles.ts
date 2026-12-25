@@ -1,0 +1,144 @@
+import { FINGER, NO_HOVER, WIDE } from './beside';
+
+/** Styles for editing a page's text, on top of the website's own. Nothing here changes where anything stands */
+export const textCss = `
+.cms-text { outline:none; }
+.cms-text .ProseMirror-selectednode { outline:3px solid #d89b2b; outline-offset:3px; }
+.cms-text .selectedCell { background:rgba(216,155,43,.18); }
+.cms-text .opening-art, .cms-text img, html:has(.cms-text) .page-hero { cursor:pointer; }
+/* a line that the site draws without an element of its own */
+cms-line { display:contents; }
+blockquote > cms-line:not(:only-child) { display:block; }
+/* a date and the first of several paragraphs after it are one line: it stands in their element, and they keep their columns */
+@media (min-width: 960px) {
+  .timeline li > div:has(> cms-line:first-child) { display:contents; }
+  .timeline li > div > cms-line:first-child > .timeline-date { grid-area:1 / 1 / span 9; }
+  .timeline li > div > cms-line:first-child > :last-child { grid-column:2; padding-top:0.35rem; }
+  .timeline li > div > cms-line:first-child ~ * { grid-column:2; }
+}
+.cms-gap { font-size:0; }
+/* a line in bold that the site sets as a small heading, no bolder than others */
+.cms-label strong { font-weight:inherit; }
+.cms-outside { display:flex; align-items:center; justify-content:center; width:100%; min-height:90px; padding:16px; background:#eef0ea; color:#5d6a63; font:14px/1.4 Inter,system-ui,sans-serif; text-align:center; }
+/* still to be written, or to be chosen */
+.cms-unfinished, cms-line.cms-unfinished > * { opacity:.6; }
+
+/* the bar for text lies over the site's own bar, so that it covers none of the page */
+.cms-toolbar { --high:calc(var(--c-tap) + 10px); position:fixed; top:max(4px, calc((var(--cms-top, 64px) - var(--high)) / 2)); left:50%; z-index:2147482000; display:flex; gap:2px; align-items:center; height:var(--high); padding:4px; transform:translateX(-50%); background:#fff; border:1px solid var(--c-line); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.18); font:14px/1 Inter,system-ui,sans-serif; color:var(--c-ink); }
+.cms-toolbar.is-away { display:none; }
+.cms-tool { flex:none; display:inline-flex; align-items:center; justify-content:center; width:var(--c-tap); height:var(--c-tap); padding:0; border:0; border-radius:6px; background:none; color:var(--c-ink); font-size:15px; }
+.cms-tool:hover:not(:disabled) { background:var(--c-hover); }
+.cms-tool.is-active { background:var(--c-ink); color:#fff; }
+.cms-toolbar .cms-select { flex:0 1 116px; min-width:0; }
+.cms-linkbox { position:absolute; top:calc(100% + 6px); left:0; width:min(340px, calc(100vw - 24px)); padding:12px 14px 14px; border:1px solid var(--c-line); border-radius:10px; background:#fff; box-shadow:0 8px 28px rgba(0,0,0,.2); }
+.cms-linkbox .cms-field { margin-bottom:10px; }
+
+/* the cogs, and the "+" between sections: over the page, or in an entry of the menu where they are smaller */
+html.cms-frame .cms-gear { position:absolute; display:flex; align-items:center; justify-content:center; width:var(--c-tap); height:var(--c-tap); padding:0; border:1px solid var(--c-line); border-radius:50%; background:#fff; color:var(--c-ink); box-shadow:0 2px 8px rgba(0,0,0,.22); }
+html.cms-frame .cms-gear:hover { background:var(--c-ok-bg); color:var(--c-accent); }
+.cms-gear--page { z-index:850; }
+.cms-moving .cms-gear--page { visibility:hidden; }
+html.cms-frame :is(.menu li, div.site-title) { position:relative; }
+html.cms-frame :is(.menu li, div.site-title) > .cms-gear { top:-6px; right:-8px; z-index:20; width:22px; height:22px; }
+html.cms-frame :is(.menu li, div.site-title) > .cms-gear svg { width:13px; height:13px; }
+html.cms-frame .menu > li > .cms-gear { top:calc(50% - 25px); }
+html.cms-frame div.site-title > .cms-gear { top:calc(50% - 11px); right:-24px; }
+@media (min-width: 960px) { html.cms-frame .submenu li { width:fit-content; max-width:100%; } }
+@media (hover: hover) { html.cms-frame :is(.menu li, div.site-title):not(:hover) > .cms-gear:not(:focus-visible) { opacity:0; pointer-events:none; } }
+@media ${NO_HOVER} {
+  html.cms-frame .menu li > .cms-gear { display:none; }
+  html.cms-frame div.site-title > .cms-gear { top:calc(50% - var(--c-tap) / 2); right:calc(-4px - var(--c-tap)); width:var(--c-tap); height:var(--c-tap); }
+}
+
+/* words that are typed where they stand on the page (cms/frame/typing.ts) */
+.cms-typing { display:inline-block; min-width:.6em; outline:2px solid #d89b2b; outline-offset:4px; border-radius:1px; white-space:pre-wrap; cursor:text; }
+a:has(.cms-typing) { -webkit-user-drag:none; }
+
+/* the drawer comes from below, or stands at the right with the page beside it (beside.ts) */
+.cms-page { transform-origin:0 0; }
+html.cms-frame { --drawer:clamp(300px, 46vh, 460px); }
+body:has(> .cms-drawer) { padding-bottom:var(--drawer); }
+.cms-drawer { position:fixed; inset:auto 0 0; z-index:2147482500; height:var(--drawer); display:flex; flex-direction:column; outline:none; background:#fff; box-shadow:0 0 30px rgba(0,0,0,.18); color:var(--c-ink); font:14px/1.45 Inter,system-ui,sans-serif; text-align:left; animation:cms-rise .24s cubic-bezier(.3, .7, .2, 1); }
+@keyframes cms-rise { from { transform:translateY(100%); } }
+@media ${WIDE} {
+  html.cms-frame { --side:clamp(320px, 26vw, 340px); }
+  body:has(> .cms-drawer) { padding-bottom:0; }
+  .cms-drawer { inset:0 0 0 auto; width:var(--side); height:auto; animation-name:cms-enter; }
+  html.cms-beside { scrollbar-width:none; }
+  html.cms-beside::-webkit-scrollbar { display:none; }
+  html.cms-beside .site-header { position:relative; }
+  html.cms-beside .to-top { display:none; }
+  html.cms-beside .cms-toolbar { left:calc((100vw - var(--side)) / 2); }
+  /* for fingers the buttons need a row of their own */
+  @media ${FINGER} { .cms-drawer-actions:not(:empty) { order:1; flex-basis:100%; } }
+}
+@keyframes cms-enter { from { transform:translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .cms-drawer { animation:none; } }
+
+.cms-drawer-head { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:6px 8px; border-bottom:1px solid var(--c-line); }
+.cms-drawer :is(h2, h3) { min-width:0; margin:0; overflow:hidden; color:inherit; font:600 14px/1.4 Inter,system-ui,sans-serif; letter-spacing:normal; text-overflow:ellipsis; white-space:nowrap; }
+.cms-drawer h2 { flex:1 1 70px; }
+.cms-drawer h2:first-child { padding-left:8px; }
+.cms-drawer h3 { font-size:13px; }
+.cms-drawer-actions { display:flex; gap:2px; }
+.cms-drawer-body { position:relative; flex:1; min-height:0; padding:12px 16px 20px; overflow:hidden auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.cms-part + .cms-part { margin-top:18px; }
+.cms-part-head { display:flex; align-items:center; gap:6px; min-height:24px; margin-bottom:6px; }
+.cms-more { min-height:var(--c-tap); margin:-6px 0 -6px auto; padding:0 0 0 14px; border:0; background:none; color:var(--c-accent); font-size:13px; font-weight:600; }
+.cms-more:hover { text-decoration:underline; }
+.cms-tiles + .cms-field { margin-top:12px; }
+.cms-drawer-body > .cms-input { margin-bottom:12px; }
+.cms-drawer-body > .cms-btn { margin:18px 0 0 -12px; }
+
+/* pictures to choose from. A few: in the drawer from below they are one row to push along, in the one at the side they stand beside each other */
+.cms-tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:8px; }
+.cms-tiles h3 { grid-column:1 / -1; margin-top:12px; }
+.cms-tiles h3:first-child { margin-top:0; }
+.cms-part > .cms-tiles { display:flex; margin:0 -16px; padding:3px 16px; overflow:auto hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
+.cms-part > .cms-tiles .cms-tile { flex:0 0 116px; }
+.cms-part > .cms-tiles:is(.cms-tiles--heading, .cms-tiles--headings) .cms-tile { flex-basis:56px; }
+@media ${WIDE} {
+  .cms-tiles, .cms-part > .cms-tiles { display:grid; grid-template-columns:repeat(var(--row, 3), minmax(0, 1fr)); margin:0; padding:0; overflow:visible; }
+  .cms-tiles:is(.cms-tiles--art, .cms-tiles--drawing, .cms-tiles--ending, .cms-tiles--header, .cms-tiles--photo, .cms-tiles--section, .cms-tiles--words) { --row:2; }
+  .cms-tiles:is(.cms-tiles--heading, .cms-tiles--headings) { --row:6; gap:6px; }
+}
+.cms-tile { position:relative; display:flex; flex-direction:column; gap:5px; min-width:0; padding:0; border:0; border-radius:6px; background:none; color:var(--c-ink); font-size:12px; line-height:1.3; text-align:center; }
+.cms-mini { position:relative; display:block; width:100%; aspect-ratio:16 / 10; overflow:hidden; border-radius:6px; background:var(--color-background, #fff); box-shadow:0 0 0 1px var(--c-line); pointer-events:none; contain:strict; }
+.cms-tile:hover .cms-mini { box-shadow:0 0 0 2px #aab3ab; }
+.cms-tile[aria-checked="true"] .cms-mini { box-shadow:0 0 0 1px #fff, 0 0 0 3px var(--c-accent); }
+.cms-auto { position:absolute; left:4px; bottom:4px; padding:1px 5px; border-radius:4px; background:rgba(255,255,255,.88); color:var(--c-soft); font-size:10px; line-height:1.4; }
+.cms-tile--photo .cms-mini { display:grid; place-items:center; background:var(--c-hover); color:var(--c-soft); }
+:is(.cms-tiles--heading, .cms-tiles--headings) .cms-mini { aspect-ratio:1; }
+/* the top of a page is wide and low, but not on a phone */
+@media (min-width: 640px) { :is(.cms-tiles--header, .cms-tiles--photo) .cms-mini { aspect-ratio:5 / 2; } }
+
+/* what is drawn in them is as wide as the window (or a little wider, on a phone), and made small */
+.cms-mini-sheet { --sheet:max(100vw, 600px); position:absolute; inset:0 auto auto 0; display:block; width:var(--sheet); transform-origin:0 0; }
+.cms-mini :is(.page-content > .part, .home) { min-height:calc(var(--sheet) * 10 / 16); }
+/* a ready-made section stands in the middle */
+.cms-tiles--section .page-content > .part { align-content:center; }
+/* gold is drawn as on a small window, where it takes more of the room, and at its full strength */
+@media (min-width: 960px) {
+  :is(.cms-tiles--art, .cms-tiles--section) .cms-mini-sheet { --sheet:max(70vw, 900px); }
+  :is(.cms-tiles--header, .cms-tiles--photo) .cms-mini-sheet { --sheet:900px; }
+}
+.cms-tiles--art .art::before, .cms-tiles--art .art::after { opacity:1 !important; }
+.cms-tiles--art :is(.part, .home) > * { opacity:.4; }
+/* one of the figures on the homepage, by itself */
+.cms-tiles--figure .home::before, .cms-tiles--figure .home-points > div > * { display:none; }
+.cms-tiles--figure .home-points > div { display:block; width:calc(var(--wide) * var(--u)); --before:0px; --after:0px; }
+.cms-tiles--figure .home-points > div[class]::before { display:block; margin:0; }
+/* what closes a story fills its picture, drawn as for a phone, with fewer lines */
+.cms-tiles--ending .cms-mini-sheet { --sheet:28rem; }
+.cms-tiles--ending .page-content > .part:last-child:not(.art, .on-dark) { --size:26rem; padding:0; color:transparent; }
+.cms-tiles--ending .page-content > .part:last-child:not(.art, .on-dark)::after { aspect-ratio:308 / 200; background-image:var(--small); }
+/* a mark by itself, without its heading and what else is in the section. What the site takes by itself is seen on the page */
+:is(.cms-tiles--heading, .cms-tiles--headings) .cms-auto { inset:0; display:grid; place-items:center; background:none; }
+:is(.cms-tiles--heading, .cms-tiles--headings) .cms-tile:has(.cms-auto) .part > * { visibility:hidden; }
+:is(.cms-tiles--heading, .cms-tiles--headings) .part::before, :is(.cms-tiles--heading, .cms-tiles--headings) .part::after { display:none; }
+:is(.cms-tiles--heading, .cms-tiles--headings) .page-content > .part { min-height:var(--sheet); }
+:is(.cms-tiles--heading, .cms-tiles--headings) .part > :not(:first-child) { display:none; }
+:is(.cms-tiles--heading, .cms-tiles--headings) .part--headed > :first-child { display:grid; justify-items:center; max-width:none; padding:0; font-size:0 !important; }
+:is(.cms-tiles--heading, .cms-tiles--headings) .part--headed > :first-child::before { position:static; width:2.5rem; margin:0; transform:none; }
+:is(.cms-tiles--heading, .cms-tiles--headings) .part--headed > :first-child::after { margin:0; }
+`;

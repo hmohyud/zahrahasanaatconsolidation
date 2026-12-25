@@ -1,293 +1,352 @@
 /**
- * Builds the editing form for a document straight from its description in
+ * Builds the form for anything on a page straight from its description in
  * cms/shared/schema.mjs, so the form, the save check and the publish check
- * always agree on what a document may contain.
+ * always agree on what a document may contain. A label says no more than a
+ * name: what its brackets say is an example in the empty box, or behind a (?).
  */
-import React, { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Backend, SiteId } from '../backend/types';
-import { urlProblem } from '../shared/urls.mjs';
-import { BaselineEntry, IMAGE_ACCEPT, MediaEntry, imageSrc, pendingMedia, prepareImage, slugOf } from './util';
-import RichText from './RichText';
+import React, { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import type { Photo } from '../../lib/content';
+import { frameAddress, urlProblem } from '../shared/urls.mjs';
+import { whyOf } from '../shared/why.mjs';
+import { Wrong } from './Dialog';
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon, DesktopIcon, ForwardIcon, PhoneIcon, PictureIcon, PlusIcon, TrashIcon } from './icons';
+import { tip, Why } from './Tip';
+import { BaselineEntry, imageSrc, LISTINGS, nameOf, slugOf } from './util';
 
-export type CmsContextValue = {
-  backend: Backend;
-  site: SiteId;
-  me: string; // the signed-in person's address
-  role: 'owner' | 'editor';
-  index: BaselineEntry[]; // every page and story, for link suggestions
-  media: MediaEntry[]; // pictures already on the website
-  uploaded: string[]; // pictures uploaded during this session
-  barSlot?: HTMLElement | null; // where the open page puts its tools: the one bar at the top
-  addUploaded: (path: string) => void;
-  /** The newest published menus/footer and homepage, so every page is drawn with the current ones. */
-  shared?: { site: any | null; home: any | null };
-  /**
-   * Set only inside the page frame, which has no sign-in of its own: choosing or
-   * uploading a picture is handed to the editor window, and this resolves to
-   * the chosen picture (or null if the person closed the chooser).
-   */
-  pickImage?: () => Promise<string | null>;
+export type FormContext = {
+  /** Every page and story, for what a link leads to */
+  index: BaselineEntry[];
+  /** Lets the person choose pictures in the editor's own window; none if they thought better of it */
+  pick: (many?: boolean) => Promise<string[]>;
+  /** The photo at the top of the page that a link leads to */
+  photoAt: (href?: string) => Photo | null;
+  /** The way to the page that a link leads to, if it can be opened here */
+  way?: (href: string) => (() => void) | undefined;
 };
-export const CmsContext = createContext<CmsContextValue | null>(null);
-export const useCms = () => {
-  const ctx = useContext(CmsContext);
-  if (!ctx) throw new Error('Editor context is missing');
-  return ctx;
-};
+export const Forms = createContext<FormContext>({ index: [], pick: async () => [], photoAt: () => null });
 
-type FieldDef = { type: string; name: string; label: string; [k: string]: any };
+export type FieldDef = { type: string; name: string; label: string; [k: string]: any };
 
-/* ----------------------------------------------------------------- dialog */
-
-export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+/** The name in a label, and what stands in brackets after it: an example, or an explanation */
+export function parted(label: string): { name: string; example?: string; why?: string } {
+  const [, name, more] = /^(.*?) [(]([^()]*)[)](?:, optional)?$/.exec(label) || [];
+  if (!name) return { name: label };
+  if (more.startsWith('e.g. ')) return { name, example: more };
+  // (that something can be left empty, or what kind of file it is, is not worth a word)
+  return more === 'optional' || more.length < 5 ? { name } : { name, why: `${more[0].toUpperCase()}${more.slice(1)}` };
+}
+const Label = ({ label, id, children }: { label: string; id?: string; children?: React.ReactNode }) => {
+  const { name, why } = parted(label);
   return (
-    <div className="cms-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`cms-dialog${wide ? ' cms-dialog--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="cms-dialog-head">
-          <strong>{title}</strong>
-          <button type="button" className="cms-btn cms-btn--quiet" onClick={onClose} aria-label="Close">
-            Close
+    <div className="cms-label">
+      <label htmlFor={id}>{name}</label>
+      {why && <Why>{why}</Why>}
+      {children}
+    </div>
+  );
+};
+
+/* ----------------------------------------------------------------- photos */
+
+/** "left top", "50% 30%" or nothing, as percentages from the left and from the top */
+function pointOf(focus?: string | null): [number, number] {
+  const point: [number, number] = [50, 50];
+  const sides: Record<string, [number, number]> = { left: [0, 0], right: [0, 100], top: [1, 0], bottom: [1, 100] };
+  (focus || '').trim().split(' ').filter(Boolean).forEach((word, i) => {
+    const [way, at] = sides[word] || [i, parseFloat(word)];
+    point[way] = Number.isNaN(at) ? 50 : at;
+  });
+  return point;
+}
+
+/** The point on a photo that stays in sight wherever it is cropped, set with a finger, the mouse or the arrow keys. `usual` is where it is unless it is set */
+function Point({ picture, value, usual, onChange }: { picture: string; value?: string | null; usual?: string | null; onChange: (v?: string) => void }) {
+  const [x, y] = pointOf(value || usual);
+  const set = (...point: number[]) => onChange(point.map((n) => `${Math.max(0, Math.min(100, Math.round(n)))}%`).join(' '));
+  const onPointer = (e: React.PointerEvent) => {
+    if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId);
+    else if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    set(((e.clientX - box.left) / box.width) * 100, ((e.clientY - box.top) / box.height) * 100);
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const [dx, dy] = ({ ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, -5], ArrowDown: [0, 5] } as Record<string, number[]>)[e.key] || [0, 0];
+    if (!dx && !dy) return;
+    e.preventDefault();
+    set(x + dx, y + dy);
+  };
+  return (
+    <button type="button" className="cms-point" {...tip('What must be seen', 'Drag the ring onto it: it stays in sight where the photo is cropped')} onPointerDown={onPointer} onPointerMove={onPointer} onKeyDown={onKeyDown}>
+      <img src={imageSrc(picture)} alt="" draggable={false} />
+      <span className={value ? undefined : 'is-usual'} style={{ left: `${x}%`, top: `${y}%` }} />
+    </button>
+  );
+}
+
+/** A photo with everything that is said about it: which one, and what must be seen of it on a computer and on a phone */
+function PhotoField({ label, src, points, value, usual, onChange, onPoint }: {
+  label: string;
+  src?: string;
+  /** Its focal points: for every screen, and for phones where that can be another one */
+  points: FieldDef[];
+  value: Record<string, any>;
+  usual?: string | null;
+  /** Without it the photo belongs to the page that is linked to */
+  onChange?: (src?: string) => void;
+  onPoint: (name: string, v?: string) => void;
+}) {
+  const { pick } = useContext(Forms);
+  const [at, setAt] = useState(0);
+  const point = points[at];
+  const change = () => pick().then(([chosen]) => chosen && onChange!(chosen));
+  const button = (name: string, icon: React.ReactNode, on: () => void, pressed?: boolean) => (
+    <button type="button" className="cms-icon" {...tip(name)} aria-pressed={pressed} onClick={on}>
+      {icon}
+    </button>
+  );
+  return (
+    <div className="cms-field cms-photo" data-field={points[0]?.name || label}>
+      <Label label={label}>
+        <span className="cms-label-tools">
+          {src && points.length > 1 && (
+            <>
+              {button('On a computer', <DesktopIcon />, () => setAt(0), at === 0)}
+              {button('On a phone', <PhoneIcon />, () => setAt(1), at === 1)}
+            </>
+          )}
+          {src && point && value[point.name] && button('Back to automatic', <CloseIcon />, () => onPoint(point.name, undefined))}
+        </span>
+      </Label>
+      {src && point ? <Point picture={src} value={value[point.name]} usual={at ? value[points[0].name] || usual : usual} onChange={(v) => onPoint(point.name, v)} /> : src && <img src={imageSrc(src)} alt="" />}
+      {onChange && (
+        <div className="cms-row">
+          <button type="button" className="cms-btn" onClick={change}>
+            <PictureIcon /> {src ? 'Replace' : 'Choose'}
           </button>
+          {src && button('Remove', <TrashIcon />, () => onChange(undefined))}
         </div>
-        <div className="cms-dialog-body">{children}</div>
-      </div>
+      )}
     </div>
   );
 }
 
-/* ----------------------------------------------------------- image picker */
+/* ------------------------------------------------------- pages by their names */
 
-/** Asks the editor window to show the picture chooser (used inside the page frame). */
-function RemotePicker({ pick, onPick, onClose }: { pick: () => Promise<string | null>; onPick: (path: string) => void; onClose: () => void }) {
+/** A page, by what it is written down as */
+type Target = { value: string; title: string };
+/** Every page that a link can lead to */
+export const targetsOf = (index: BaselineEntry[]): Target[] =>
+  index.flatMap((d) =>
+    d.kind === 'site'
+      ? Object.keys(LISTINGS).flatMap((view) => (view === 'notfound' ? [] : { value: `${view}.html`, title: nameOf(d, view) }))
+      : { value: `${d.kind === 'home' ? 'index' : slugOf(d.id)}.html`, title: nameOf(d) },
+  );
+/** What stands in the box for an address: the name of a page here, or an email address or a number as people write them */
+function nameOfLink(pages: Target[], href: string): string {
+  const [, to, place = ''] = /^[/]?([a-z0-9-]+[.]html)(#.*)?$/.exec(href) || [];
+  const page = pages.find(({ value }) => value === to);
+  return page ? `${page.title} ${place}`.trim() : href.replace(/^(mailto|tel):/, '');
+}
+/** And the address for what people write in it */
+function linkTo(words: string): string {
+  if (/^[^\s@/:?]+@[^\s@/:?]+[.][a-z]+$/i.test(words)) return `mailto:${words}`;
+  if (/^[+]?[\d\s()-]{7,}$/.test(words)) return `tel:${words.replace(/[^\d+]/g, '')}`;
+  return /^([a-z0-9-]+[.])+(?!(html?|pdf|docx?)\b)[a-z]{2,}([/?#]\S*)?$/i.test(words) ? `https://${words}` : words;
+}
+
+/** A box to type in, with the pages below it whose names have those words in them, or all of them while it is empty */
+function PageInput({ id, value, among, placeholder, isWrong, onType, onPage, onLeave }: {
+  id?: string;
+  value: string;
+  among: Target[];
+  placeholder: string;
+  isWrong?: boolean;
+  onType: (words: string) => void;
+  onPage: (page: string) => void;
+  onLeave?: () => void;
+}) {
+  const [isOpen, setOpen] = useState(false);
+  const [at, setAt] = useState(-1);
+  const list = useId();
+  const words = value.trim().toLowerCase();
+  const shown = isOpen && !words.includes('//') ? among.filter((d) => d.title.toLowerCase().includes(words) || d.value.includes(words)) : [];
   useEffect(() => {
-    let live = true;
-    pick().then(
-      (path) => {
-        if (!live) return;
-        if (path) onPick(path);
-        else onClose();
-      },
-      () => live && onClose(),
-    );
-    return () => {
-      live = false;
-    };
-    // asked once, when the chooser is opened
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return null;
-}
-
-export function MediaPicker({ onPick, onClose }: { onPick: (path: string) => void; onClose: () => void }) {
-  const { pickImage } = useCms();
-  return pickImage ? <RemotePicker pick={pickImage} onPick={onPick} onClose={onClose} /> : <LocalMediaPicker onPick={onPick} onClose={onClose} />;
-}
-
-function LocalMediaPicker({ onPick, onClose }: { onPick: (path: string) => void; onClose: () => void }) {
-  const { backend, site, media, uploaded, addUploaded } = useCms();
-  const [filter, setFilter] = useState('');
-  const [shown, setShown] = useState(48);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const input = useRef<HTMLInputElement>(null);
-
-  const library = useMemo(() => {
-    const all = [...uploaded.map((path) => ({ path, bytes: 0 })), ...media];
-    const q = filter.trim().toLowerCase();
-    return q ? all.filter((m) => m.path.toLowerCase().includes(q)) : all;
-  }, [media, uploaded, filter]);
-
-  async function upload(file?: File | null) {
-    if (!file) return;
-    setBusy(true);
-    setError('');
-    try {
-      const prepared = await prepareImage(file);
-      const result = await backend.uploadImage(site, prepared);
-      pendingMedia()[result.path] = result.url;
-      addUploaded(`/${result.path}`);
-      onPick(`/${result.path}`);
-    } catch (e: any) {
-      setError(e?.message || 'The picture could not be uploaded.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
+    const options = document.getElementById(list);
+    (options?.children[at] || options)?.scrollIntoView({ block: 'nearest' });
+  }, [list, at, shown.length > 0]);
+  const take = (page: Target) => {
+    onPage(page.value);
+    setOpen(false);
+  };
+  const onBlur = () => {
+    const named = shown.find((d) => d.title.toLowerCase() === words);
+    if (named) take(named);
+    setOpen(false);
+    onLeave?.();
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (by && shown.length) setAt((at + by + shown.length) % shown.length);
+    else if (e.key === 'Enter' && shown[Math.max(at, 0)]) take(shown[Math.max(at, 0)]);
+    else if (e.key === 'Escape' && shown.length) setOpen(false);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   return (
-    <Dialog title="Choose a picture" onClose={onClose} wide>
-      <div
-        className="cms-drop"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          upload(e.dataTransfer.files && e.dataTransfer.files[0]);
-        }}
-      >
-        <input ref={input} type="file" accept={IMAGE_ACCEPT} hidden onChange={(e) => upload(e.target.files && e.target.files[0])} />
-        <button type="button" className="cms-btn cms-btn--primary" disabled={busy} onClick={() => input.current && input.current.click()}>
-          {busy ? 'Uploading…' : 'Upload a new picture'}
-        </button>
-        <span className="cms-hint">or drop one here. It is resized for the web automatically.</span>
-      </div>
-      {error && <p className="cms-error">{error}</p>}
-      <input className="cms-input" placeholder="Search pictures already on the site" value={filter} onChange={(e) => { setFilter(e.target.value); setShown(48); }} />
-      <div className="cms-media-grid">
-        {library.slice(0, shown).map((m) => (
-          <button type="button" key={m.path} className="cms-media-item" title={m.path} onClick={() => onPick(m.path)}>
-            <img src={imageSrc(m.path)} alt="" loading="lazy" />
-            <span>{m.path.split('/').pop()}</span>
-          </button>
-        ))}
-      </div>
-      {library.length > shown && (
-        <button type="button" className="cms-btn" onClick={() => setShown(shown + 96)}>
-          Show more ({library.length - shown} left)
-        </button>
+    <div className="cms-pick">
+      <input
+        id={id}
+        className="cms-input"
+        role="combobox"
+        aria-expanded={shown.length > 0}
+        aria-controls={list}
+        aria-activedescendant={shown[at] && `${list}${at}`}
+        aria-invalid={isWrong || undefined}
+        value={value}
+        placeholder={placeholder}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(e) => (setOpen(true), setAt(-1), onType(e.target.value))}
+        onFocus={(e) => (e.target.select(), setOpen(!words))}
+        onKeyDown={onKeyDown}
+        onBlur={onBlur}
+      />
+      {shown.length > 0 && (
+        <ul id={list} role="listbox">
+          {shown.map((d, i) => (
+            // (pressed, and not clicked: by then the box would have lost the cursor, and the list be gone)
+            <li key={d.value} id={`${list}${i}`} role="option" aria-selected={i === at} onMouseDown={(e) => (e.preventDefault(), take(d))}>
+              {d.title}
+            </li>
+          ))}
+        </ul>
       )}
-      {library.length === 0 && <p className="cms-hint">No pictures match.</p>}
-    </Dialog>
+    </div>
   );
 }
 
-function ImageField({ value, onChange }: { value?: string; onChange: (v?: string) => void }) {
-  const [open, setOpen] = useState(false);
+const NOTHING = { words: '', value: '' };
+function LinkInput({ id, value = '', onChange }: { id: string; value?: string; onChange: (v?: string) => void }) {
+  const { index, way } = useContext(Forms);
+  const pages = targetsOf(index);
+  // what is typed stays as it is until the cursor leaves the box; only then is it worth a complaint
+  const [typed, setTyped] = useState(NOTHING);
+  const go = value && way?.(value);
+  const problem = value && typed === NOTHING ? urlProblem(value, 'link') : null;
+  const onType = (words: string) => {
+    const value = linkTo(words.trim());
+    setTyped({ words, value });
+    onChange(value || undefined);
+  };
   return (
-    <div className="cms-image-field">
-      {value ? <img src={imageSrc(value)} alt="" /> : <div className="cms-image-empty">No picture</div>}
-      <div className="cms-row">
-        <button type="button" className="cms-btn" onClick={() => setOpen(true)}>
-          {value ? 'Change' : 'Choose'}
-        </button>
-        {value && (
-          <button type="button" className="cms-btn cms-btn--quiet" onClick={() => onChange(undefined)}>
-            Remove
+    <>
+      <div className="cms-link-field">
+        <PageInput
+          id={id}
+          value={typed.value === value ? typed.words : nameOfLink(pages, value)}
+          among={pages}
+          placeholder="A page's name, or https://…"
+          isWrong={!!problem}
+          onType={onType}
+          onPage={onChange}
+          onLeave={() => setTyped(NOTHING)}
+        />
+        {go && (
+          <button type="button" className="cms-icon" {...tip('Go to this page')} onClick={go}>
+            <ForwardIcon />
           </button>
         )}
       </div>
-      {open && (
-        <MediaPicker
-          onClose={() => setOpen(false)}
-          onPick={(path) => {
-            onChange(path);
-            setOpen(false);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-/* ----------------------------------------------------------------- fields */
-
-function UrlInput({ kind, value, onChange, id }: { kind: 'link' | 'video' | 'iframe'; value?: string; onChange: (v?: string) => void; id: string }) {
-  const { index } = useCms();
-  const problem = value ? urlProblem(value, kind) : null;
-  const listId = `${id}-pages`;
-  return (
-    <>
-      <input
-        id={id}
-        className={`cms-input${problem ? ' cms-input--bad' : ''}`}
-        value={value || ''}
-        list={kind === 'link' ? listId : undefined}
-        // what the checks accept (cms/shared/urls.mjs): a video is a file of this site; a frame is one YouTube video or one of the charity's own sites
-        placeholder={kind === 'link' ? 'https://…  or a page, e.g. education.html' : kind === 'video' ? 'A video file of this site, e.g. assets/video/name.mp4' : 'https://www.youtube.com/embed/…  or a page on apply. or contribute.zahrahasanaat.org'}
-        onChange={(e) => onChange(e.target.value.trim() || undefined)}
-        spellCheck={false}
-      />
-      {kind === 'link' && (
-        <datalist id={listId}>
-          {index.map((d) => (
-            <option key={d.id} value={`${slugOf(d.id)}.html`}>
-              {d.title}
-            </option>
-          ))}
-        </datalist>
-      )}
-      {problem && <span className="cms-error">This link {problem}.</span>}
+      {problem && <Wrong said={{ words: `This link ${problem}`, why: whyOf(problem) }} />}
     </>
   );
 }
 
-function ListInput({ value, onChange, placeholder }: { value?: string[]; onChange: (v?: string[]) => void; placeholder: string }) {
+/* ----------------------------------------------------------------- lists */
+
+const Chip = ({ name, onRemove }: { name: string; onRemove: () => void }) => (
+  <span className="cms-chip">
+    <span>{name}</span>
+    <button type="button" {...tip(`Remove ${name}`)} onClick={onRemove}>
+      <CloseIcon />
+    </button>
+  </span>
+);
+function Words({ id, value = [], onChange }: { id: string; value?: string[]; onChange: (v?: string[]) => void }) {
   const [text, setText] = useState('');
-  const items = value || [];
   const add = () => {
-    const t = text.trim();
-    if (t && !items.includes(t)) onChange([...items, t]);
+    const word = text.trim();
+    if (word && !value.includes(word)) onChange([...value, word]);
     setText('');
   };
+  const keep = (next: string[]) => onChange(next.length ? next : undefined);
   return (
     <div className="cms-chips">
-      {items.map((t, i) => (
-        <span className="cms-chip" key={`${t}-${i}`}>
-          {t}
-          <button type="button" aria-label={`Remove ${t}`} onClick={() => onChange(items.filter((_, j) => j !== i).length ? items.filter((_, j) => j !== i) : undefined)}>
-            ×
-          </button>
-        </span>
+      {value.map((word, i) => (
+        <Chip key={`${word}-${i}`} name={word} onRemove={() => keep(value.filter((_, j) => j !== i))} />
       ))}
-      <input
-        className="cms-input cms-input--inline"
-        value={text}
-        placeholder={placeholder}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ',') {
-            e.preventDefault();
-            add();
-          }
-        }}
-        onBlur={add}
-      />
+      <input id={id} className="cms-input" value={text} placeholder="Add, then Enter" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ',') && (e.preventDefault(), add())} onBlur={add} />
+    </div>
+  );
+}
+function Stories({ id, value = [], onChange }: { id: string; value?: string[]; onChange: (v?: string[]) => void }) {
+  const { index } = useContext(Forms);
+  const [text, setText] = useState('');
+  const stories = index.filter((d) => d.kind === 'story');
+  const keep = (next: string[]) => onChange(next.length ? next : undefined);
+  return (
+    <div className="cms-chips">
+      {value.map((slug, i) => (
+        <Chip key={`${slug}-${i}`} name={stories.find((d) => slugOf(d.id) === slug)?.title || slug} onRemove={() => keep(value.filter((_, j) => j !== i))} />
+      ))}
+      <PageInput id={id} value={text} among={stories.flatMap((d) => (value.includes(slugOf(d.id)) ? [] : { value: slugOf(d.id), title: d.title }))} placeholder="Add a story by its name" onType={setText} onPage={(slug) => (keep([...value, slug]), setText(''))} />
     </div>
   );
 }
 
 function ItemList({ field, value, onChange }: { field: FieldDef; value?: any[]; onChange: (v?: any[]) => void }) {
+  const { pick } = useContext(Forms);
   const items = value || [];
+  const photo = field.fields.find((f: FieldDef) => f.type === 'image')?.name;
   const [open, setOpen] = useState<number | null>(null);
+  const keep = (next: any[], at: number | null = null) => {
+    onChange(next.length ? next : undefined);
+    setOpen(at);
+  };
   const move = (i: number, by: number) => {
     const next = items.slice();
-    const [it] = next.splice(i, 1);
-    next.splice(i + by, 0, it);
-    onChange(next);
-    setOpen(null);
+    next.splice(i + by, 0, ...next.splice(i, 1));
+    keep(next, open === i ? i + by : null);
   };
+  // where an item is its picture, several can be taken at once
+  const add = () => (photo ? pick(true).then((paths) => paths.length && keep([...items, ...paths.map((path) => ({ [photo]: path }))])) : keep([...items, {}], items.length));
   return (
     <div className="cms-list">
       {items.map((item, i) => {
-        const label = (field.itemLabel && item && item[field.itemLabel]) || `Item ${i + 1}`;
+        const label = String((field.itemLabel && item?.[field.itemLabel]) || `${i + 1}`);
         return (
           <div className="cms-list-item" key={i}>
             <div className="cms-list-head">
               <button type="button" className="cms-list-toggle" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
-                <span className="cms-caret">{open === i ? '▾' : '▸'}</span> {String(label).slice(0, 70)}
+                <ChevronDownIcon /> {photo && item?.[photo] && <img src={imageSrc(item[photo])} alt="" />}
+                <span>{label.slice(0, 70)}</span>
               </button>
-              <button type="button" className="cms-icon" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
-                ↑
-              </button>
-              <button type="button" className="cms-icon" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
-                ↓
-              </button>
-              <button
-                type="button"
-                className="cms-icon"
-                aria-label="Remove"
-                onClick={() => {
-                  const next = items.filter((_, j) => j !== i);
-                  onChange(next.length ? next : undefined);
-                  setOpen(null);
-                }}
-              >
-                ×
-              </button>
+              {i > 0 && (
+                <button type="button" className="cms-icon" {...tip('Move up')} onClick={() => move(i, -1)}>
+                  <ChevronUpIcon />
+                </button>
+              )}
+              {open === i && i < items.length - 1 && (
+                <button type="button" className="cms-icon" {...tip('Move down')} onClick={() => move(i, 1)}>
+                  <ChevronDownIcon />
+                </button>
+              )}
+              {open === i && (
+                <button type="button" className="cms-icon" {...tip('Remove')} onClick={() => keep(items.filter((_, j) => j !== i))}>
+                  <TrashIcon />
+                </button>
+              )}
             </div>
             {open === i && (
               <div className="cms-list-body">
@@ -297,70 +356,56 @@ function ItemList({ field, value, onChange }: { field: FieldDef; value?: any[]; 
           </div>
         );
       })}
-      <button
-        type="button"
-        className="cms-btn"
-        onClick={() => {
-          onChange([...items, {}]);
-          setOpen(items.length);
-        }}
-      >
-        + Add
+      <button type="button" className="cms-btn" onClick={add}>
+        <PlusIcon /> Add
       </button>
     </div>
   );
 }
 
-function Group({ field, value, onChange }: { field: FieldDef; value: any; onChange: (v: any) => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="cms-group">
-      <button type="button" className="cms-group-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="cms-caret">{open ? '▾' : '▸'}</span> {field.label}
-      </button>
-      {open && (
-        <div className="cms-group-body">
-          <FieldForm fields={field.fields} value={value || {}} onChange={onChange} />
-        </div>
-      )}
-    </div>
-  );
+/* ----------------------------------------------------------------- the form */
+
+/** A box that is as high as what is written in it */
+function Text({ id, value, placeholder, onChange }: { id: string; value: string; placeholder?: string; onChange: (v: string) => void }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  React.useLayoutEffect(() => {
+    const { style, scrollHeight, offsetHeight, clientHeight } = box.current!;
+    if (scrollHeight > clientHeight) style.height = `${Math.min(scrollHeight + offsetHeight - clientHeight, 260)}px`;
+  }, [value]);
+  return <textarea ref={box} id={id} className="cms-input" rows={2} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
 }
 
 function Field({ field, value, onChange }: { field: FieldDef; value: any; onChange: (v: any) => void }) {
   const id = useId();
-  const { index } = useCms();
+  const { name, example } = parted(field.label);
+  const typed = (v: string) => onChange(v === '' ? undefined : v);
   let control: React.ReactNode;
   switch (field.type) {
     case 'string':
-      control = <input id={id} className="cms-input" value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)} />;
+      control = <input id={id} className="cms-input" value={value ?? ''} placeholder={example} onChange={(e) => typed(e.target.value)} />;
       break;
     case 'text':
-      control = (
-        <textarea
-          id={id}
-          className="cms-input"
-          rows={Math.min(8, Math.max(2, String(value ?? '').split('\n').length + Math.floor(String(value ?? '').length / 70)))}
-          value={value ?? ''}
-          onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
-        />
-      );
-      break;
-    case 'focus':
-      control = <input id={id} className="cms-input" value={value ?? ''} placeholder="50% 30%" onChange={(e) => onChange(e.target.value.trim() || undefined)} />;
+      control = <Text id={id} value={value ?? ''} placeholder={example} onChange={typed} />;
       break;
     case 'link':
+      control = <LinkInput id={id} value={value} onChange={onChange} />;
+      break;
     case 'video':
-    case 'iframe':
-      control = <UrlInput id={id} kind={field.type} value={value} onChange={onChange} />;
+    case 'iframe': {
+      const problem = value ? urlProblem(value, field.type) : null;
+      const address = (typed: string) => (field.type === 'iframe' ? frameAddress(typed) : typed) || undefined;
+      control = (
+        <>
+          <input id={id} className="cms-input" aria-invalid={!!problem || undefined} value={value ?? ''} placeholder={field.type === 'video' ? 'assets/video/name.mp4' : 'https://…'} spellCheck={false} onChange={(e) => onChange(address(e.target.value.trim()))} />
+          {problem && <Wrong said={{ words: `This link ${problem}`, why: whyOf(problem) }} />}
+        </>
+      );
       break;
-    case 'image':
-      control = <ImageField value={value} onChange={onChange} />;
-      break;
+    }
     case 'select':
       control = (
-        <select id={id} className="cms-input" value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)}>
-          <option value="">(default)</option>
+        <select id={id} className="cms-input" value={value ?? ''} onChange={(e) => typed(e.target.value)}>
+          <option value="">Automatic</option>
           {field.options.map((o: any) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -371,67 +416,36 @@ function Field({ field, value, onChange }: { field: FieldDef; value: any; onChan
       break;
     case 'boolean':
       return (
-        <label className="cms-check">
-          <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked ? true : undefined)} /> {field.label}
+        <label className="cms-check" data-field={field.name}>
+          <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked ? true : undefined)} /> {name}
         </label>
       );
     case 'number':
-      control = (
-        <input
-          id={id}
-          className="cms-input cms-input--short"
-          type="number"
-          value={value ?? ''}
-          min={field.min}
-          max={field.max}
-          onChange={(e) => onChange(e.target.value === '' || Number.isNaN(Number(e.target.value)) ? undefined : Number(e.target.value))}
-        />
-      );
+      control = <input id={id} className="cms-input cms-input--short" type="number" value={value ?? ''} min={field.min} max={field.max} onChange={(e) => onChange(e.target.value === '' || Number.isNaN(Number(e.target.value)) ? undefined : Number(e.target.value))} />;
       break;
     case 'tags':
-      control = <ListInput value={value} onChange={onChange} placeholder="Type and press Enter" />;
+      control = <Words id={id} value={value} onChange={onChange} />;
       break;
     case 'slugs':
-      control = (
-        <>
-          <ListInput value={value} onChange={onChange} placeholder="Story file name, then Enter" />
-          <span className="cms-hint">
-            Stories on the site:{' '}
-            {index
-              .filter((d) => d.kind === 'story')
-              .slice(0, 400)
-              .map((d) => slugOf(d.id))
-              .filter((s) => !(value || []).includes(s))
-              .slice(0, 6)
-              .join(', ')}
-            …
-          </span>
-        </>
-      );
+      control = <Stories id={id} value={value} onChange={onChange} />;
       break;
-    case 'object':
-      return <Group field={field} value={value} onChange={onChange} />;
     case 'list':
       control = <ItemList field={field} value={value} onChange={onChange} />;
       break;
-    case 'richtext':
-      control = <RichText value={value} onChange={onChange} />;
-      break;
     default:
-      control = <span className="cms-error">This field cannot be edited here.</span>;
+      return null;
   }
   return (
     <div className="cms-field" data-field={field.name}>
-      <label htmlFor={id} className="cms-label">
-        {field.label}
-        {field.required && <span className="cms-required"> (required)</span>}
-      </label>
+      <Label label={field.label} id={id} />
       {control}
     </div>
   );
 }
 
-export function FieldForm({ fields, value, onChange }: { fields: FieldDef[]; value: any; onChange: (v: any) => void }) {
+export function FieldForm({ fields: all, value, onChange }: { fields: FieldDef[]; value: any; onChange: (v: any) => void }) {
+  const { photoAt } = useContext(Forms);
+  const fields = all.filter((field) => !field.look); // (a look is chosen by its picture, in text/Drawer.tsx)
   const set = (name: string, v: any) => {
     const next = { ...(value || {}) };
     if (v === undefined) delete next[name];
@@ -440,9 +454,17 @@ export function FieldForm({ fields, value, onChange }: { fields: FieldDef[]; val
   };
   return (
     <>
-      {fields.map((field) => (
-        <Field key={field.name} field={field} value={value ? value[field.name] : undefined} onChange={(v) => set(field.name, v)} />
-      ))}
+      {fields.map((field, i) => {
+        if (field.type !== 'image' && field.type !== 'focus') return <Field key={field.name} field={field} value={value?.[field.name]} onChange={(v) => set(field.name, v)} />;
+        if (field.type === 'focus' && ['image', 'focus'].includes(fields[i - 1]?.type)) return null; // drawn with the photo before it
+        // a photo, with the focal points right after it; or the focal point for the photo of the page that is linked to
+        const isOwn = field.type === 'image';
+        const rest = fields.slice(isOwn ? i + 1 : i);
+        const points = rest.slice(0, rest.findIndex((f) => f.type !== 'focus') < 0 ? undefined : rest.findIndex((f) => f.type !== 'focus'));
+        const photo = isOwn ? { src: value?.[field.name], focus: null } : photoAt(value?.href);
+        if (!isOwn && !photo) return null;
+        return <PhotoField key={field.name} label={isOwn ? field.label : 'Photo'} src={photo!.src} points={points} value={value || {}} usual={photo!.focus} onChange={isOwn ? (v) => set(field.name, v) : undefined} onPoint={set} />;
+      })}
     </>
   );
 }

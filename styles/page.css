@@ -5,85 +5,93 @@
    heading, and each part into runs of words (.prose) and whole pieces: photo
    rows, galleries, topics, cards. components/RichBody.tsx draws them.
 
-   Up to 959px everything stands in one column. On a wider screen each part is a
-   band across the window, every piece in it keeps to the same two outer edges
-   as the header and the footer, and longer text stands in two even columns.
+   Each part is a band across the window. Up to 959px everything in it stands in
+   one column. On a wider screen every piece keeps to the same two outer edges as
+   the header and the footer, and longer text stands in two even columns.
    ======================================================================== */
+.page-main { --band: 2.5rem; }
+.page-main:has(> .page-content) { padding: 0; }
 .part, .story-bar, .related { padding-inline: max(var(--gutter), calc((100% - var(--page-width)) / 2)); }
+/* a drawing that needs room of its own over or under the words asks for it with --room-above and --room-below */
+.part { padding-block: calc(var(--band-above, var(--band)) + var(--room-above, 0rem)) calc(var(--band) + var(--room-below, 0rem)); }
+/* every second part is a band of sand, as on the homepage */
+.part--sand { border-block: 1px solid var(--color-border); }
 
 /* ---------- the space above each piece, on every screen ---------- */
-.part + .part, .story-bar + .part { margin-top: 3.25rem; }
-.page-content .part > *, .page-content .opening-words > * { margin-block: clamp(2.25rem, 1.8rem + 1.6vw, 3.25rem) 0; }
-.page-content .part > :is(.media-row, .cards) + .img-gallery { margin-top: 1.25rem; }
-.page-content .part > .gallery-caption { margin-top: 0.8rem; }
-.page-content :is(.part, .opening-words) > .btn-row { margin-top: 1.75rem; }
+.page-content :is(.part, .part-words, .opening-words) > * { margin-block: var(--between-pieces, clamp(2.25rem, 1.8rem + 1.6vw, 3.25rem)) 0; }
+.page-content :is(.part, .part-words, .opening-words) > .btn-row { margin-top: 1.75rem; }
 .page-content .part--headed > :first-child + * { margin-top: 1.35rem; }
 .page-content .part--headed > :first-child + .prose, .page-content .part > :is(h3, h4) + * { margin-top: 0.85rem; }
-.page-content .part > :first-child, .page-content .opening-words > :first-child { margin-top: 0; }
+.page-content :is(.part, .part-words, .opening-words) > :first-child { margin-top: 0; }
+.page-content :is(.part, .part-words, .opening-words) > :last-child,
+.page-content .videos:last-child > :last-child { margin-bottom: 0; }
 .page-content .prose > :first-child { margin-top: 0; }
 .page-content .prose > :last-child { margin-bottom: 0; }
 .page-content .prose > h3:not(:first-child) { margin-top: 2.25rem; }
-.page-content .prose > p > img { margin-block: 0; }
-.cards, .cells { display: grid; gap: 1.25rem; }
-.page-content :is(.cards, .cells) > * { margin: 0; }
-.page-content .cells > hr { margin: 1rem auto; }
 
 /* The page's first words begin with a large letter, but not where they are a label ("Date: …") */
-@media (max-width: 959px) { .prose--first { --initial: 3.6em; } }
-.prose--first.prose--columns, .opening-words > .prose--first { --initial: 3.6em; }
-.prose--first > p:first-child:not(:has(> strong:first-child))::first-letter {
+@media (max-width: 959px) { .prose--first { --initial: 2; } }
+.prose--first:is(.prose--columns, .prose--page), :is(.opening-words, .part-words) > .prose--first, .story-bar + .part > .media-row { --initial: 2; }
+.prose--first > p:first-child:not(:has(> strong:first-child))::first-letter,
+.story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child::first-letter {
+  -webkit-initial-letter: var(--initial);
+  initial-letter: var(--initial);   /* as high as two lines, and it stands on the second */
+  margin-right: 0.38em;
   font-family: var(--font-display);
-  float: left;
-  font-size: var(--initial);
-  line-height: 0.78;
   font-weight: 600;
-  margin: 0.06em 0.12em 0 0;
   color: var(--color-primary-dark);
 }
+/* Firefox doesn't know that yet: there the size is worked out from the text's own (--initial-size, for a lead) */
+@supports not ((initial-letter: 2) or (-webkit-initial-letter: 2)) {
+  .prose--first > p:first-child:not(:has(> strong:first-child))::first-letter,
+  .story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child::first-letter {
+    float: left;
+    margin: 0.115em 0.12em 0 0;
+    font-size: var(--initial-size, 4.12em);
+    line-height: 0.72;
+  }
+}
+.page-content .hangs::first-letter { padding-bottom: 0.3em; } /* a J reaches below its line, and one more line makes room for it */
 
-/* A medallion at each heading, as in an illuminated manuscript. Five kinds take turns, starting from a
-   different one on each page; a page with a single heading has none. */
-.medal-1 { --medal: var(--orn-medal-1); }
-.medal-2 { --medal: var(--orn-medal-2); }
-.medal-3 { --medal: var(--orn-medal-3); }
-.medal-4 { --medal: var(--orn-medal-4); }
-.medal-5 { --medal: var(--orn-medal-5); }
+/* a line in bold that stands where the heading would */
+.page-content .part--headed > p:first-child { margin-bottom: 0; font-family: var(--font-display); font-weight: 600; text-wrap: balance; }
+.page-content .part--headed > p:first-child > * { font-weight: inherit; color: inherit; }
+.prose--lead strong { font-weight: 600; }
+/* a heading as long as a sentence, wherever it stands */
+.page-content :is(.part, .part-words, .prose, .media-row-body) > .sentence:is(h2, h3, h4) { max-width: 34em; font-size: clamp(1.3rem, 1.1rem + 0.9vw, 1.85rem); font-weight: 500; line-height: 1.42; color: var(--color-secondary); text-wrap: pretty; }
+.page-content .sentence--quoted { font-style: italic; }
+
+/* a link that is a line of its own: as high as a finger needs, and the lines around it stay where they are */
+:not(.btn-row) > .onward > a { display: inline-block; padding-block: 0.8rem; margin-block: -0.8rem; }
+
+/* A medallion at each heading, as in an illuminated manuscript (styles/looks/grounds.css has the nine) */
 .medal > :first-child::before { content: ''; aspect-ratio: 120 / 206; background: var(--medal) center / contain no-repeat; pointer-events: none; }
 
-.story-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; }
-.page-content .story-bar .story-back { margin: 0; }
-.page-content .story-bar + .part { margin-top: 1.9rem; }
+/* what follows a line of Arabic is its translation and stands under its middle at every width */
+.arabic-line + .prose--lead { text-align: center; }
+
 .opening-art { display: none; }
-.page-content .contents { margin-bottom: 0; }
-.page-content .contents ol { margin-block: 0; }
-.page-content .contents li { margin: 0; }
-.page-content .contents a:not(:hover) { color: var(--color-foreground); text-decoration: none; }
-@media (min-width: 720px) { .page-content .contents ol { margin-left: 0; } }
-@media (max-width: 719px) { .page-content .contents ol { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); } }
 
 @media (max-width: 639px) { .page-content { font-size: 1.06rem; line-height: 1.72; } }
 
 /* ---------- phones and tablets: one column ---------- */
 @media (max-width: 959px) {
+  /* the heading of a part is as large whatever its level, and larger than that of a card or a topic in it. On a tablet it grows with the window, up to its size on a wide screen */
+  .page-content .part--headed > :is(h2, h3, h4, p):first-child:not(.sentence) { font-size: clamp(1.7rem, 0.9rem + 2.13vw, 2.1rem); line-height: 1.12; }
+  .prose--lead { --initial-size: 3.28em; font: 500 1.35rem / 1.42 var(--font-display); text-wrap: pretty; }
   .medal > :first-child { position: relative; padding-left: 2.55rem; }
   .medal > :first-child::before { position: absolute; left: 0; top: 0.56em; width: 1.75rem; transform: translateY(-50%); }
-  .page-content .part--opening .contents { margin: 0 0 clamp(2.25rem, 1.8rem + 1.6vw, 3.25rem); }
-  .part--opening:has(> .contents) { display: flex; flex-direction: column; }
-  .part--opening > .contents { order: -1; }
-  .related { margin-top: 3rem; }
+  /* a small heading that follows at once keeps clear of the section's own */
+  .page-content .part--headed > :first-child + :is(.media-row, .prose:has(> :is(h3, h4):first-child)) { margin-top: 2.1rem; }
 }
-@media (min-width: 700px) and (max-width: 1023px) {
-  .story-grid:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+@media (min-width: 450px) and (max-width: 959px) {
+  .prose--lead { font-size: clamp(1.35rem, 0.9rem + 1.6vw, 1.7rem); }
+  .arabic-line + .prose--lead { text-wrap: balance; }
 }
 
 /* ---------- a wide screen ---------- */
 @media (min-width: 960px) {
-  .page-main { padding: 0; }
-  .part, .related { padding-block: clamp(3.25rem, 2.2rem + 1.9vw, 4.75rem); }
-  .part + .part, .page-content .story-bar + .part { margin-top: 0; }
-
-  /* every second part is a band of sand, as on the homepage */
-  .part--tint, .page-content:not(:has(> .part--tint:last-child)) + .related { background: var(--color-light-gray); border-block: 1px solid var(--color-border); }
+  .page-main { padding: 0; --band: clamp(3.25rem, 2.2rem + 1.9vw, 4.75rem); }
 
   /* a part's heading stands over the middle of the page, under its medallion */
   .page-content .part--headed > :first-child {
@@ -92,12 +100,11 @@
     font-size: clamp(2.1rem, 1.5rem + 1.3vw, 2.6rem);
     line-height: 1.16;
     text-align: center;
-    text-wrap: balance;
   }
   .page-content .part--headed > :first-child + :is(*, .prose) { margin-top: 2.4rem; }
-  .page-content .part--headed > :first-child + .prose--line { margin-top: 1.1rem; }
+  .page-content .part--headed > :first-child + .prose--centre { margin-top: 1.1rem; }
   .medal > :first-child::before { display: block; width: 2.5rem; margin: 0 auto 1.1rem; }
-  .part--headed:not(.medal, .part--quote) > :first-child::after {
+  .ruled > :first-child::after {
     content: '';
     display: block;
     width: 154px;
@@ -108,102 +115,61 @@
       linear-gradient(to right, transparent, var(--color-accent)) left center / 54px 1px no-repeat,
       linear-gradient(to left, transparent, var(--color-accent)) right center / 54px 1px no-repeat;
   }
-  .page-content .part--quote > :first-child { max-width: 34em; font-size: clamp(1.5rem, 1.1rem + 0.9vw, 1.85rem); font-style: italic; font-weight: 500; line-height: 1.42; color: var(--color-secondary); }
   .part--headed > :first-child + hr, .prose > :is(h3, h4) + hr { display: none; }
   .page-content .part > :is(h3, h4):not(:first-child) { text-align: center; }
 
   /* words: two columns with a gold hairline between them */
-  .prose--columns { columns: 2; column-gap: clamp(3.5rem, 7vw, 6.5rem); column-rule: 1px solid rgba(176, 138, 52, 0.32); }
+  .prose--columns { columns: 2; column-gap: clamp(3.5rem, 7vw, 6.5rem); column-rule: 1px solid rgba(var(--gold-deep), 0.32); }
   .prose--columns :is(li, img, figure, pre, h3, h4) { break-inside: avoid; }
   .prose--columns :is(h3, h4) { break-after: avoid; }
   .prose--columns p { orphans: 3; widows: 3; }
+  .prose--columns li:first-child { break-after: avoid; }   /* no point of a list stands alone */
+  .prose--columns li:last-child { break-before: avoid; }
+  .prose--columns > .second-column { break-before: column; }
+  .prose--columns:has(> .second-column) > p { break-inside: avoid; }   /* does the same in Firefox, which doesn't know "column" here */
+  /* a paragraph that leads into a list stays whole; if the two are all there is, each has a column of its own */
+  .prose--columns > p:has(+ :is(ul, ol)) { break-inside: avoid; }
+  .prose--columns > :is(p:first-child, :is(h2, h3, h4):first-child + p) + :is(ul, ol):last-child:not(:has(> :nth-child(7))) { break-before: column; }
   .prose--columns p:is(:has(> img), :has(> strong:only-child)) { break-after: avoid; }   /* a photo and its caption, a label and its text */
-  .prose--line { max-width: 58rem; margin-inline: auto !important; text-align: center; font-size: 1.2rem; text-wrap: balance; }
-  .part:not(.part--opening) > .prose--line.prose--first > p:first-child::first-letter { float: none; margin: 0; font: inherit; color: inherit; }
+  /* Safari and Firefox don't know "break-after: avoid". A heading and its short text are one box there (.kept),
+     and any other heading reaches, unseen, over the first three lines of its text: a box isn't cut in two */
+  .prose--columns :is(.kept, h2) { break-inside: avoid; }
+  .prose--columns > :is(h2, h3, h4)::after { content: ''; display: block; height: 6.8rem; margin-bottom: -6.8rem; }
+  .prose--centre, .prose--lead { max-width: 58rem; margin-inline: auto; text-align: center; font-size: 1.2rem; text-wrap: balance; }
+  .prose--lead { font: 500 clamp(1.5rem, 1.1rem + 0.9vw, 1.85rem) / 1.5 var(--font-display); }
+  .prose--page { max-width: 44rem; margin-inline: auto; }
+  .part:not(.part--opening) > :is(.prose--centre, .prose--lead).prose--first > p:first-child::first-letter { float: none; -webkit-initial-letter: normal; initial-letter: normal; margin: 0; font: inherit; color: inherit; }
   .page-content :is(.part) > .btn-row { justify-content: center; }
+
+  /* words on one side. The other, as far as the edge of the window, is the room of the drawing: .art::before and ::after
+     are placed in that box. It stands beside the words only, not beside photos and cards that follow them */
+  .part:is(.part--left, .part--right) { display: grid; grid-template: minmax(20rem, auto) / minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(3.5rem, 7vw, 6.5rem); }
+  .part.part--right { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .part-words { grid-area: 1 / 1; align-self: center; }
+  .part--right > .part-words { grid-column: 2; }
+  .part-words ~ * { grid-column: 1 / -1; }
+  .part--left::before, .part--left::after { grid-column: 2 / auto; }
+  .part--right::before, .part--right::after { grid-column: auto / 2; }
+  .part:has(> .part-words + *)::before, .part:has(> .part-words + *)::after { grid-row-end: 2; }
+  .page-content :is(.part-words, .opening-words) > :first-child { margin-inline: 0; text-align: left; }
+  .page-content .part-words > :first-child + :is(*, .prose) { margin-top: 1.4rem; }
+  .part-words > .prose { margin-inline: 0; }
+  .part-words > .prose--centre { font-size: 1.25rem; text-align: left; text-wrap: pretty; }
+  :is(.part-words, .opening-words) > :first-child::before { margin-left: 0; }
+  .part-words.ruled > :first-child::after { margin-left: 0; background: var(--orn-lozenge) left / 36px 12px no-repeat, linear-gradient(to right, var(--color-accent), transparent) right / 110px 1px no-repeat; }
 
   /* the opening: words on one side, on the other the page's sections or a drawing that melts into the page */
   .part--opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(3.5rem, 7vw, 6.5rem); align-items: center; }
   .page-content .part--opening > * { margin: 0; }
   .opening-words { font-size: 1.12em; }
-  .opening-words > .prose { columns: auto; max-width: none; font-size: inherit; text-align: left; text-wrap: wrap; }
+  .opening-words > .prose { columns: auto; max-width: none; text-align: left; text-wrap: pretty; }
+  .opening-words > .prose:not(.prose--lead) { font-size: inherit; }
   .page-content .opening-words .btn-row { justify-content: flex-start; }
   .opening-art { display: block; align-self: stretch; min-height: 21rem; background: center / contain no-repeat; }
-  .opening-art--rosette { background-image: var(--orn-rosette); }
-  .opening-art--roundel { background-image: var(--orn-roundel); }
-  .opening-art--vine { background-image: var(--orn-vine); }
-  .opening-art--keel { background-image: var(--orn-keel); }
-  .part--opening .contents { padding: 1.75rem 2rem; background: var(--color-surface); border: 1px solid var(--color-border); }
-  .part--opening .contents ol { columns: auto; }
-  .part--opening:has(> .contents) { align-items: start; }
-
-  /* rows of several things side by side, always filling the page: 3 or 6 three to a row, 4 or 8 four, 5 as 3 and 2, 7 as 4 and 3 */
-  .page-content .topics, .related-links { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 2.75rem; }
-  .page-content .topics > *, .page-main .related-links > * { grid-column: span 4; }
-  :is(.topics, .related-links) > :first-child:last-child { grid-column: 1 / -1 !important; }
-  :is(.topics, .related-links) > :is(:first-child:nth-last-child(2), :first-child:nth-last-child(2) ~ *),
-  :is(.topics, .related-links) > :first-child:nth-last-child(5) ~ :nth-child(n + 4),
-  :is(.topics, .related-links) > :is(:first-child:nth-last-child(4), :first-child:nth-last-child(4) ~ *, :first-child:nth-last-child(8), :first-child:nth-last-child(8) ~ *),
-  :is(.topics, .related-links) > :is(:first-child:nth-last-child(7), :first-child:nth-last-child(7) ~ :nth-child(-n + 4)) { grid-column: span 6 !important; }
-  .cards--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cards--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.5rem clamp(3.5rem, 7vw, 6.5rem); }
-  .cells > hr { display: none; }
-
-  /* photo rows */
-  .media-row--split { column-gap: clamp(3rem, 5.5vw, 5rem); }
-  .page-content .media-row-body > :is(h2, h3, h4):first-child { font-size: clamp(1.6rem, 1.2rem + 0.8vw, 1.95rem); }
-  .media-row--wide .media-row-media figcaption { text-align: center; }
-  .media-row--wide .media-row-body { margin-top: 2rem; }
-  .media-row--inset { display: grid; grid-template: 1fr auto auto 1fr / minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(3rem, 5.5vw, 5rem); }
-  .media-row--inset .media-row-media, .page-content .media-row--inset.media-row--right .media-row-media { float: none; width: auto; margin: 0; align-self: center; }
-  .media-row--inset .media-row-media { grid-area: 1 / 1 / -1 / 2; }
-  .media-row--inset .media-row-before { grid-area: 2 / 2; }
-  .media-row--inset .media-row-body { grid-area: 3 / 2; }
-  .media-row--inset.media-row--right { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
-  .media-row--inset.media-row--right .media-row-media { grid-area: 1 / 2 / -1 / 3; }
-  .media-row--inset.media-row--right :is(.media-row-before, .media-row-body) { grid-column: 1; }
-  .page-content .media-row-before > :first-child { margin-top: 0; }
-  .media-row.media-row--inset.media-row--art:not(#_) { grid-template: auto / minmax(0, 10rem) minmax(0, 1fr); gap: 2.25rem; align-items: center; }
-  .media-row.media-row--inset.media-row--art:not(#_) :is(.media-row-media, .media-row-body) { grid-area: auto; order: 0; }
-
-  /* cards: the title over the middle, a list in as many columns as it has points for */
-  .highlight-card { padding: clamp(2.25rem, 3.6vw, 3.5rem); border: 1px solid var(--color-border); }
-  .part--tint .highlight-card { background: var(--color-background); }
-  .highlight-card::before, .highlight-card::after { content: ''; position: absolute; inset: 0 0 auto auto; width: 92px; aspect-ratio: 1; z-index: -1; background: var(--orn-fan) 0 0 / 100% 100% no-repeat; opacity: 0.6; transform: scaleX(-1); }
-  .highlight-card::after { inset: 0 auto auto 0; transform: none; }
-  .page-content .highlight-card > :is(h2, h3, h4):first-child { margin-bottom: 1.6rem; font-size: 1.75rem; text-align: center; }
-  .page-content .highlight-card--list > :is(ul, ol) { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 1.9rem 2.25rem; margin: 0; padding: 0; list-style: none; counter-reset: point; }
-  .page-content .highlight-card--list > :is(ul, ol) > li { margin: 0; padding-top: 1rem; border-top: 1px solid rgba(176, 138, 52, 0.55); font-size: 0.98em; line-height: 1.65; counter-increment: point; }
-  .highlight-card--list > ol > li::before { content: counter(point); display: block; margin-bottom: 0.35rem; font: 600 2.1rem / 1 var(--font-display); color: var(--color-accent-deep); }
-  .highlight-card--words { text-align: center; }
-  .highlight-card--words > p { max-width: 44em; margin-inline: auto; font-family: var(--font-display); font-size: 1.5rem; line-height: 1.5; color: var(--color-secondary); text-wrap: balance; }
-  .cards .highlight-card { display: block; padding: 2.25rem 2rem; }
-  .cards .highlight-card--words { text-align: left; }
-  .cards .highlight-card--words > p { font: inherit; line-height: inherit; color: inherit; text-wrap: wrap; }
-  .page-content .cards .highlight-card > :first-child { text-align: left; }
-  .page-content .cards .highlight-card--list > :is(ul, ol) { grid-template-columns: 1fr; gap: 1rem; }
-  .cards .highlight-card::after { display: none; }
-
-  /* photos to page through, two at a time; a film on a dark ground */
-  .carousel .carousel-slide { flex-basis: 50%; scroll-snap-align: start; border-right: 6px solid var(--color-background); }
-  .part--tint .carousel .carousel-slide { border-color: var(--color-light-gray); }
-  .carousel.carousel--quotes .carousel-slide { flex-basis: 33.334%; }
-  .carousel-track { border: 0; background: none; }
-  .video-panel { padding: clamp(1.5rem, 3vw, 2.75rem); background: linear-gradient(150deg, var(--color-dark), var(--color-dark-lighter)); }
-  .video-embed { width: min(100%, 60rem); margin: 0 auto; }
-
-  /* a story's place among the others, over its text */
-  .story-bar { padding-block: 1.6rem; border-bottom: 1px solid var(--color-border); }
-
-  /* the links that close a page */
-  .related { margin: 0; border: 0; text-align: center; }
-  .page-main .related + .related { padding-top: 0; }
-  .page-main .related-title { margin: 0 0 2.2rem; font-size: clamp(1.9rem, 1.4rem + 1vw, 2.3rem); }
-  .page-main .related-links { gap: 1rem; text-align: left; }
-}
-@media (min-width: 1240px) {
-  .page-content :is(.topics, .related-links) > :is(:first-child:nth-last-child(4), :first-child:nth-last-child(4) ~ *, :first-child:nth-last-child(8), :first-child:nth-last-child(8) ~ *),
-  .page-main .related-links > :is(:first-child:nth-last-child(4), :first-child:nth-last-child(4) ~ *, :first-child:nth-last-child(8), :first-child:nth-last-child(8) ~ *),
-  .page-main :is(.topics, .related-links) > :is(:first-child:nth-last-child(7), :first-child:nth-last-child(7) ~ :nth-child(-n + 4)) { grid-column: span 3 !important; }
+  /* the letter lies on the window's edge, as large as the section has room for, and its cord reaches out to the words */
+  .page-content .part--opening > .opening-art--letter { margin: calc(-1 * var(--band)) calc(-1 * var(--to-window) - 6vw) calc(-1 * var(--band)) -3vw; background-position: right; }
+  /* the wall under the domes stands on the foot of the section and runs out through the window's edge */
+  .page-content .part--opening > .opening-art--dome { margin: 0 calc(-1 * var(--to-window)) calc(-1 * var(--band)) 0; background-position: right bottom; }
+  /* the round table is as high as the section, and comes in through the window's edge */
+  .page-content .part--opening > .opening-art--table { --high: calc(21rem + 2 * var(--band)); min-height: var(--high); margin: calc(-1 * var(--band)) calc(-1 * var(--to-window)) calc(-1 * var(--band)) 0; background-position: right calc(-0.32 * var(--high)) top 50%; background-size: auto calc(1.06 * var(--high)); mask-image: linear-gradient(90deg, transparent, #000 6rem); }
 }

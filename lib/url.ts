@@ -6,8 +6,8 @@
  *    srcs on lazy-loaded images resolve to the domain root and 404;
  *  - relative url() values consumed through CSS custom properties resolve
  *    against the compiled stylesheet's /_next/static/css/ URL, not the page.
- * Handles every stored form: "assets/uploads/x.jpg" (converter),
- * "/assets/uploads/x.jpg" (Tina media manager), and full https:// URLs.
+ * Handles every stored form: "assets/uploads/x.jpg", "/assets/uploads/x.jpg"
+ * and full https:// URLs.
  */
 export function asset(src?: string | null): string | undefined {
   if (!src) return undefined;
@@ -31,17 +31,21 @@ export function asset(src?: string | null): string | undefined {
  * A link as the content writes it ("about.html") as an address that works from anywhere on the site:
  * also from the homepage opened without its last slash, and from the "Page not found" page, which can
  * appear at any depth. Links to other websites, mail addresses and places on the same page stay as
- * they are; an address that would run code leads nowhere.
+ * they are; an address that would run code leads nowhere. Words such as "www.example.org" in a page's
+ * text are read as a link over http, the only kind of such link there is: it goes to https as well.
  */
 export function link(href?: string | null): string | undefined {
   if (!href) return undefined;
   // browsers ignore spaces and control characters inside a scheme, so they are left out of the test
   const plain = Array.from(href).filter((ch) => ch.charCodeAt(0) > 32).join('');
   if (/^(javascript|vbscript|data):/i.test(plain)) return undefined;
-  if (/^(#|\/\/|[a-z][a-z0-9+.-]*:)/i.test(plain)) return href;
+  if (/^(#|\/\/|[a-z][a-z0-9+.-]*:)/i.test(plain)) return href.replace(/^http:/i, 'https:');
   const bp = process.env.NEXT_PUBLIC_BASE_PATH || '';
-  return `${bp}/${href.replace(/^\.?\//, '')}`;
+  return `${bp}/${href.replace(/^(\.?\/)+/, '')}`;
 }
+
+/** A heading's own address on its page: "Why it matters" is at #why-it-matters */
+export const anchorOf = (heading: string): string => heading.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /**
  * A picture's address as a CSS value, url("..."), for use in a style.
