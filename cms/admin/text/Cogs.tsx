@@ -70,7 +70,10 @@ export default function Cogs({ text, links, onOpen, onAdd }: Props) {
   // below the section under the pointer, and above it
   const gaps = [...new Set(marked.flatMap(({ index }) => [index - 1, index]))].filter((i) => i >= 0);
 
-  const elementAt = (at: number) => editor.view.nodeDOM(at) as Element | null;
+  const elementAt = (at: number) => {
+    const node = editor.view.nodeDOM(at);
+    return node instanceof Element ? node : null; // (between two states of the page it can be some words)
+  };
   const goTo = (section: (typeof all)[number]) => section !== current && text.goTo(section.from);
   const cogs: Cog[] = [
     ...(isTouched || over.top ? [{ key: 'page', kind: 'page', title: 'Look of the page', thing: () => document.querySelector('.page-hero h1'), where: 'end', on: () => onOpen('page') } as Cog] : []),

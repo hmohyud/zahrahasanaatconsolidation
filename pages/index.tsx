@@ -2,6 +2,9 @@ import { SiteSettings } from '../components/Layout';
 import HomeView, { StoryMeta } from '../components/HomeView';
 import { getHome, getSite, listStoriesMeta, tilesFor, withPictures, Tile } from '../lib/content';
 
+/** What moves on the page is public/site.js: it needs no scripts of the framework (cms/tests/moves.test.mjs) */
+export const config = { unstable_runtimeJS: false };
+
 export default function HomePage(props: {
   site: SiteSettings;
   home: any;

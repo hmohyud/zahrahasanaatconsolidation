@@ -614,7 +614,10 @@ for (const [kind, doc] of Object.entries(poisoned)) {
 }
 // a Section after some words begins a part there: every word is drawn once, in its order
 const pageOf = (...pieces) => draw(ContentView, { kind: 'page', site, doc: { title: 'x', body: parse(pieces.join(LF + LF)) } });
-const inOrder = (html, words) => words.every((w, i) => html.split(w).length === 2 && (!i || html.indexOf(words[i - 1]) < html.indexOf(w)));
+const inOrder = (drawn, words) => {
+  const html = drawn.replaceAll('\u00a0', ' '); // words that stay on one line
+  return words.every((w, i) => html.split(w).length === 2 && (!i || html.indexOf(words[i - 1]) < html.indexOf(w)));
+};
 const banded = pageOf('first words', '<Section background="green" />', 'second words', '## A heading', '<Section background="sand" />', 'third words', '<Section background="night" />', '- fourth words');
 if (!inOrder(banded, ['first words', 'second words', 'A heading', 'third words', 'fourth words'])) fail('words are lost or out of order in a page with several looks');
 if (['ivory', 'green', 'sand', 'night'].some((ground) => banded.split(`part--${ground}`).length !== 2)) fail('a Section in the middle of the words does not begin a part of its own');

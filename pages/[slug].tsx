@@ -26,6 +26,9 @@ type Props = {
   tiles?: Record<string, Tile>;
 };
 
+/** What moves on the page is public/site.js: it needs no scripts of the framework (cms/tests/moves.test.mjs) */
+export const config = { unstable_runtimeJS: false };
+
 export default function ContentPage(props: Props) {
   return <ContentView {...props} />;
 }

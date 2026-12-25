@@ -6,6 +6,9 @@ export const textCss = `
 .cms-text .ProseMirror-selectednode { outline:3px solid #d89b2b; outline-offset:3px; }
 .cms-text .selectedCell { background:rgba(216,155,43,.18); }
 .cms-text .opening-art, .cms-text img, html:has(.cms-text) .page-hero { cursor:pointer; }
+/* (ProseMirror puts one beside a photo, for the cursor) */
+.cms-text .photo { font-size:0; line-height:0; }
+.cms-text img.ProseMirror-separator { width:0; min-width:0; height:0; min-height:0; margin:0; padding:0; border:0; outline:0; background:none; }
 /* nothing is written yet */
 .cms-text .prose--first > p:first-child:has(> br.ProseMirror-trailingBreak:only-child) { position:relative; }
 .cms-text .prose--first > p:first-child:has(> br.ProseMirror-trailingBreak:only-child)::before { content:"Write here"; position:absolute; inset:0; opacity:.45; pointer-events:none; }
@@ -27,16 +30,21 @@ blockquote > cms-line:not(:only-child) { display:block; }
 .cms-unfinished, cms-line.cms-unfinished > * { opacity:.6; }
 
 /* the bar for text lies over the site's own bar, so that it covers none of the page */
-.cms-toolbar { --high:calc(var(--c-tap) + 10px); position:fixed; top:max(4px, calc((var(--cms-top, 64px) - var(--high)) / 2)); left:50%; z-index:2147482000; display:flex; gap:2px; align-items:center; height:var(--high); padding:4px; transform:translateX(-50%); background:#fff; border:1px solid var(--c-line); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.18); font:14px/1 Inter,system-ui,sans-serif; color:var(--c-ink); }
-/* (the menu stays free: from it one goes to the next page) */
-@media (min-width: 960px) { .cms-toolbar { left:12px; transform:none; } }
+.cms-toolbar { --high:calc(var(--c-tap) + 10px); position:fixed; top:max(4px, calc((var(--cms-top, 64px) - var(--high)) / 2)); left:6px; z-index:2147482000; display:flex; gap:2px; align-items:center; height:var(--high); padding:4px; background:#fff; border:1px solid var(--c-line); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.18); font:14px/1 Inter,system-ui,sans-serif; color:var(--c-ink); }
+/* (the site's menu stays free: from it one goes to the next page) */
+@media (min-width: 640px) and (max-width: 959px) { .cms-toolbar { right:104px; left:auto; } }
 .cms-toolbar.is-away { display:none; }
 .cms-tool { flex:none; display:inline-flex; align-items:center; justify-content:center; width:var(--c-tap); height:var(--c-tap); padding:0; border:0; border-radius:6px; background:none; color:var(--c-ink); font-size:15px; }
-.cms-tool:hover:not(:disabled) { background:var(--c-hover); }
+@media (hover: hover) { .cms-tool:hover:not([aria-disabled="true"], .is-active) { background:var(--c-hover); } }
 .cms-tool.is-active { background:var(--c-ink); color:#fff; }
-.cms-toolbar .cms-select { flex:0 1 128px; min-width:0; }
-.cms-linkbox { position:absolute; top:calc(100% + 6px); left:0; width:min(340px, calc(100vw - 24px)); padding:12px 14px 14px; border:1px solid var(--c-line); border-radius:10px; background:#fff; box-shadow:0 8px 28px rgba(0,0,0,.2); }
-.cms-linkbox .cms-field { margin-bottom:10px; }
+.cms-toolbar > .cms-select { flex:0 1 128px; min-width:0; }
+/* the list of the phone or the tablet itself, behind a sign */
+.cms-tool--style { position:relative; font-weight:600; }
+.cms-tool--style select { position:absolute; inset:0; width:100%; height:100%; opacity:0; }
+.cms-tool--style:focus-within { outline:2px solid #d89b2b; outline-offset:-2px; }
+.cms-linkbox { position:absolute; z-index:2147482000; display:flex; align-items:flex-start; gap:8px; width:min(380px, calc(100vw - 12px)); padding:10px; border:1px solid var(--c-line); border-radius:10px; background:#fff; box-shadow:0 8px 28px rgba(0,0,0,.2); color:var(--c-ink); font:14px/1.4 Inter,system-ui,sans-serif; }
+.cms-linkbox .cms-link-field { flex:1; }
+.cms-marked { background:rgba(216,155,43,.3); }
 
 /* the cogs, and the "+" between sections: over the page, or in an entry of the menu where they are smaller */
 html.cms-frame .cms-gear { position:absolute; display:flex; align-items:center; justify-content:center; width:var(--c-tap); height:var(--c-tap); padding:0; border:1px solid var(--c-line); border-radius:50%; background:#fff; color:var(--c-ink); box-shadow:0 2px 8px rgba(0,0,0,.22); }
@@ -58,6 +66,7 @@ html.cms-frame div.site-title > .cms-gear { top:calc(50% - 11px); right:-24px; }
 
 /* words that are typed where they stand on the page (cms/frame/typing.ts) */
 .cms-typing { display:inline-block; min-width:.6em; outline:2px solid #d89b2b; outline-offset:4px; border-radius:1px; white-space:pre-wrap; cursor:text; }
+.cms-typing.is-empty::before { content:attr(data-name); opacity:.5; }
 a:has(.cms-typing) { -webkit-user-drag:none; }
 
 /* the drawer comes from below, or stands at the right with the page beside it (beside.ts) */
@@ -74,7 +83,6 @@ body:has(> .cms-drawer) { padding-bottom:var(--drawer); }
   html.cms-beside::-webkit-scrollbar { display:none; }
   html.cms-beside .site-header { position:relative; }
   html.cms-beside .to-top { display:none; }
-  html.cms-beside .cms-toolbar { left:calc((100vw - var(--side)) / 2); }
   /* for fingers the buttons need a row of their own */
   @media ${FINGER} { .cms-drawer-actions:not(:empty) { order:1; flex-basis:100%; } }
 }

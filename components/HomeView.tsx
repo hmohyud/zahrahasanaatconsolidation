@@ -1,4 +1,4 @@
-import { CSSProperties, Fragment, ReactNode, useEffect, useRef, useState } from 'react';
+import { CSSProperties, Fragment, ReactNode } from 'react';
 import Head from 'next/head';
 import Arrow from './Arrow';
 import Layout, { SiteSettings } from './Layout';
@@ -9,7 +9,7 @@ import { DARK_GROUNDS, drawsGold, GROUNDS, HOME_ART, HOME_FIGURES, HOME_PLATES }
 import { filling, pictureProps, sizes, type Picture } from '../lib/picture';
 import type { Tile } from '../lib/content';
 import type { StoryMeta } from '../lib/stories';
-import { said } from '../lib/words';
+import { longestOf, said } from '../lib/words';
 
 /** The looks a section may have been given (lib/looks.mjs), as classes. Left empty, a section has its
  *  own ground and the drawing made for it (styles/home.css); anything not on the lists counts as empty. */
@@ -89,10 +89,13 @@ function Programme({ item, tile, place, link: label, places, still }: { item: an
   );
 }
 
-function splitStat(value: string): { n: number; suffix: string } {
-  const m = (value || '').match(/^(\d+)(.*)$/);
-  return m ? { n: parseInt(m[1], 10), suffix: m[2] } : { n: 0, suffix: '' };
+function splitStat(value: string): { n?: number; suffix?: string } {
+  const m = (value || '').match(/^(\d+)(?![\d.,])(.*)$/);
+  return m ? { n: parseInt(m[1], 10), suffix: m[2] } : {};
 }
+
+/** A large title is as large as its place allows, also for its longest word */
+const Title = ({ children }: { children?: string }) => <h2 style={{ ['--longest' as any]: longestOf(children) }}>{children}</h2>;
 
 /** A small figure drawn so that it can be counted: a share as points out of a hundred; up to twelve things as
  *  points, each joined to all the others; up to sixty as rays, every one a little longer than the last.
@@ -157,23 +160,6 @@ export default function HomeView({
   const even = look.programs?.rows === 'even';
   const programmes: any[] = (home.programs || []).filter(Boolean);
   const { feature, cta } = home;
-  const film = useRef<HTMLVideoElement>(null);
-  const [paused, setPaused] = useState(false);
-  // The film is fetched once the rest of the page is there: until then it would only slow it down
-  const [filmDue, setFilmDue] = useState(false);
-  useEffect(() => {
-    const due = () => setFilmDue(true);
-    if (document.readyState === 'complete') return due();
-    window.addEventListener('load', due);
-    return () => window.removeEventListener('load', due);
-  }, []);
-  // Some phones never start a film on their own (low battery, data saver) and say nothing about it
-  useEffect(() => {
-    if (!filmDue) return;
-    const t = setTimeout(() => film.current && setPaused(film.current.paused), 2500);
-    return () => clearTimeout(t);
-  }, [filmDue]);
-
   const opening = asset((home.hero.video && home.hero.videoPoster) || home.hero.image);
 
   return (
@@ -194,10 +180,11 @@ export default function HomeView({
         >
           {/* Silent cut of the introductory film. The still photo stays as the
               poster and as the reduced-motion fallback, so the hero reads the
-              same when the video is blocked or never loads. */}
+              same when the video is blocked or never loads. public/site.js
+              fetches it once the rest of the page is there (data-src), and
+              has the button below stop and start it (data-moves). */}
           {home.hero.video && (
             <video
-              ref={film}
               className="hero-video"
               autoPlay
               muted
@@ -206,25 +193,22 @@ export default function HomeView({
               poster={asset(home.hero.videoPoster || home.hero.image)}
               aria-hidden="true"
               tabIndex={-1}
-              onPlay={() => setPaused(false)}
-              onPause={() => setPaused(true)}
+              data-moves="backdrop"
             >
               {/* Phones get a small upright cut. With no source to match, people
                   who ask for less motion download no film at all. */}
-              {filmDue && home.hero.videoPhone && (
+              {home.hero.videoPhone && (
                 <source
                   media="(max-width: 767px) and (prefers-reduced-motion: no-preference)"
-                  src={asset(home.hero.videoPhone)}
+                  data-src={asset(home.hero.videoPhone)}
                   type="video/mp4"
                 />
               )}
-              {filmDue && (
-                <source
-                  media={`${home.hero.videoPhone ? '(min-width: 768px) and ' : ''}(prefers-reduced-motion: no-preference)`}
-                  src={asset(home.hero.video)}
-                  type="video/mp4"
-                />
-              )}
+              <source
+                media={`${home.hero.videoPhone ? '(min-width: 768px) and ' : ''}(prefers-reduced-motion: no-preference)`}
+                data-src={asset(home.hero.video)}
+                type="video/mp4"
+              />
             </video>
           )}
           <div className="hero-bg"></div>
@@ -257,14 +241,9 @@ export default function HomeView({
             <span></span>
           </a>
           {home.hero.video && (
-            <button
-              type="button"
-              className="hero-pause"
-              aria-label={paused ? 'Play the background film' : 'Pause the background film'}
-              onClick={() => (film.current?.paused ? film.current.play() : film.current?.pause())}
-            >
+            <button type="button" className="hero-pause" aria-label="Pause the background film">
               <svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-                <path d={paused ? 'M3 1.2v9.6L10.6 6z' : 'M2.6 1.5h2.2v9H2.6zM7.2 1.5h2.2v9H7.2z'} />
+                <path d="M2.6 1.5h2.2v9H2.6zM7.2 1.5h2.2v9H7.2z" />
               </svg>
             </button>
           )}
@@ -293,13 +272,13 @@ export default function HomeView({
           <section className={band(site, 'film', 'night', look.film)} id="film">
             <div className="container">
               <div className="home-words reveal">
-                <h2>{home.film.title}</h2>
+                <Title>{home.film.title}</Title>
                 {home.film.text && <p>{said(home.film.text)}</p>}
               </div>
               {/* preload="none" so the film costs nothing until it is played; its cover, far
                   below the first screen, waits for the rest of the page like the film above */}
               <div className="home-film-frame reveal">
-                <video controls playsInline preload="none" poster={filmDue ? asset(home.film.poster) : undefined}>
+                <video controls playsInline preload="none" data-poster={asset(home.film.poster)}>
                   <source src={asset(home.film.src)} type="video/mp4" />
                 </video>
                 {home.film.caption && <p>{home.film.caption}</p>}
@@ -334,7 +313,7 @@ export default function HomeView({
         {/* ---------- IMPACT ---------- */}
         <section className={band(site, 'figures', 'green', look.figures)}>
           <div className="container">
-            <h2 className="reveal">{sec.impactTitle}</h2>
+            <h2 className="reveal" style={{ ['--longest' as any]: longestOf(sec.impactTitle) }}>{sec.impactTitle}</h2>
             {home.impact?.map((s: any, i: number) => {
               const { n, suffix } = splitStat(s.number);
               return (
@@ -359,7 +338,7 @@ export default function HomeView({
               </div>
               <div className="home-words reveal">
                 <div className="eyebrow">{feature.eyebrow}</div>
-                <h2>{feature.title}</h2>
+                <Title>{feature.title}</Title>
                 <p>{said(feature.text)}</p>
                 <a href={link(feature.buttonHref)} className="btn btn-primary">
                   {feature.buttonLabel}

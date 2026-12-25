@@ -6,7 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import { listPageSlugs, listStorySlugs } from '../../lib/content';
-import { changedByHand } from '../pipeline/by-hand';
+import { fileAsOf, lastByHand } from '../pipeline/by-hand';
 import { readBack } from '../shared/format';
 
 const root = process.cwd();
@@ -16,20 +16,27 @@ fs.rmSync(outRoot, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
 const index: { id: string; kind: string; title: string; changed?: number }[] = [];
-const byHand = changedByHand(root, 'content');
-/** When somebody last changed a document's file in the repository, wherever it stood then: on the website, or taken off it. */
-const changed = (place: string) => Math.max(...['content/', 'content/.removed/'].map((folder) => byHand.get(folder + place) || 0)) || undefined;
+const byHand = lastByHand(root, 'content');
+const sameLines = (text: string) => text.split('\r\n').join('\n');
 /**
  * Writes out one document exactly as its file has it, and notes when somebody
- * last changed that file in the repository. The file is read
- * directly, not through getPage() and its like in lib/content.ts: what the
- * website adds there to show a page (the sizes of its photos, say) is no part
- * of the page, and the checks would refuse to publish a page that has it.
+ * last changed that file in the repository, wherever it stood then: on the
+ * website, or taken off it. What it was at that time is written out as well
+ * where the publish step has changed it since: the way back to it from
+ * whatever was published ("Earlier versions"). The file is read directly, not
+ * through getPage() and its like in lib/content.ts: what the website adds
+ * there to show a page (the sizes of its photos, say) is no part of the page,
+ * and the checks would refuse to publish a page that has it.
  */
 function write(id: string, kind: string, name: string, ...file: string[]) {
-  const data = readBack(kind, fs.readFileSync(path.join(root, 'content', ...file), 'utf8'));
+  const text = fs.readFileSync(path.join(root, 'content', ...file), 'utf8');
+  const data = readBack(kind, text);
   fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify(data));
-  index.push({ id, kind, title: (kind === 'page' || kind === 'story') && data.title ? data.title : name, changed: changed(file.filter((part) => part !== '.removed').join('/')) });
+  const place = file.filter((part) => part !== '.removed').join('/');
+  const [last] = ['content/', 'content/.removed/'].map((folder) => ({ file: folder + place, at: 0, commit: '', ...byHand.get(folder + place) })).sort((a, b) => b.at - a.at);
+  const then = last.at ? fileAsOf(root, last.commit, last.file) : '';
+  if (then && sameLines(then) !== sameLines(text)) fs.writeFileSync(path.join(out, `${id}.before.json`), JSON.stringify(readBack(kind, then)));
+  index.push({ id, kind, title: (kind === 'page' || kind === 'story') && data.title ? data.title : name, changed: last.at || undefined });
 }
 
 for (const slug of listPageSlugs()) write(`page.${slug}`, 'page', slug, 'pages', `${slug}.mdx`);

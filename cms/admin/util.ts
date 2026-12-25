@@ -30,6 +30,8 @@ export const loadBaselineIndex = (site: SiteId): Promise<BaselineEntry[]> => fet
 export const loadBaseline = (site: SiteId, id: string): Promise<any> => fetchJson(`/cms-data/${site}/${id}.json`);
 /** The same, for a document that may never have been on the website: null only when it certainly is not there. */
 export const loadBaselineIfAny = (site: SiteId, id: string): Promise<any | null> => loadBaseline(site, id).catch(unlessMissing<any>(null));
+/** A document as somebody last changed it in the repository itself: what it was before anything was published from here. Null for one that was made here. */
+export const loadByHand = async (site: SiteId, { id, changed }: BaselineEntry): Promise<any | null> => (changed ? (await loadBaselineIfAny(site, `${id}.before`)) || loadBaselineIfAny(site, id) : null);
 export type MediaEntry = { path: string; bytes: number };
 export const loadMediaList = (site: SiteId): Promise<MediaEntry[]> => fetchJson(`/cms-data/${site}/media.json`).catch(() => []);
 
@@ -131,6 +133,9 @@ export async function checkUploads(backend: Backend, site: SiteId, data: any, on
 }
 
 /** The address to show a picture from, inside the editor. */
+/** Words without spaces and dashes, which the site sets in its own way, and without the marks of the editor (cms/shared/tagging.mjs) */
+export const letters = (text: string | null) => (text || '').replace(/[\s\u2010-\u2015\u2061-\u2064-]+/g, '');
+
 export function imageSrc(path?: string | null): string | undefined {
   if (!path) return undefined;
   return asset(path);
@@ -196,13 +201,15 @@ export async function prepareImage(file: File): Promise<{ bytes: Uint8Array; typ
 
 /* ------------------------------------------------------------------- misc */
 
+/** The Latin letters and the numbers of a title, as they can stand in a web address; '' where it has none */
 export function slugify(text: string): string {
   return text
     .toLowerCase()
     .normalize('NFKD')
+    .replace(/[\p{M}'‘’ʻʼ`]/gu, '') // "Qur'an" and "Zaïnab" stay one word
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '')
-    .slice(0, 80);
+    .slice(0, 80)
+    .replace(/^-|-$/g, '');
 }
 
 export function timeAgo(ms?: number): string {

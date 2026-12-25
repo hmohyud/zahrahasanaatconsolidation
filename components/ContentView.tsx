@@ -30,9 +30,9 @@ export function Header({ kind, doc, site }: { kind: 'page' | 'story'; doc: any; 
       heroPicture={doc.heroPicture}
       heroFocus={doc.heroFocus}
       heroFocusPhone={doc.heroFocusPhone}
-      // unless chosen, programme pages show their banner photo; stories, and old
-      // 1024px WordPress derivatives (name-1024x683.jpg), keep the dark wash
-      photo={look.photo || (kind === 'page' && !/-\d+x\d+\.(jpe?g|png)$/i.test(doc.heroImage || '') ? 'clear' : 'dark')}
+      // unless chosen, a story shows the whole of its photo beside the title, and a page its banner photo;
+      // old 1024px WordPress derivatives (name-1024x683.jpg) keep the dark wash there
+      photo={look.photo || (kind === 'story' ? 'whole' : !/-\d+x\d+\.(jpe?g|png)$/i.test(doc.heroImage || '') ? 'clear' : 'dark')}
       ornament={drawsGold(site.look) || look.header === 'joined' ? ornamentFor(kind, doc) : 'plain'}
     />
   );

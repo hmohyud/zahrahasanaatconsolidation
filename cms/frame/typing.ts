@@ -4,8 +4,7 @@
  * drawn anew (SiteFrame.tsx sees to that). At the end it gets back what the site had drawn there.
  */
 
-/** Without spaces and dashes, which the site sets in its own way, and without the marks of the editor (cms/shared/tagging.mjs) */
-export const letters = (text: string | null) => (text || '').replace(/[\s\u2010-\u2015\u2061-\u2064-]+/g, '');
+import { letters } from '../admin/util';
 
 /** The element that shows these words and nothing else: this one, or one close around it */
 export function elementWith(el: Element | null, words: string): HTMLElement | null {
@@ -39,11 +38,15 @@ type Options = {
   at: Start;
   /** Enter begins another line. Otherwise it is the end, as Escape and a click elsewhere are */
   lines: boolean;
+  /** Stands there while nothing is written */
+  name: string;
+  /** Something has to be written: if it is left empty, the words that were there come back */
+  isNeeded: boolean;
   onType: (words: string) => void;
   onEnd: () => void;
 };
-/** Returns what ends it from outside */
-export function typeIn(el: HTMLElement, words: string, { at, lines, onType, onEnd }: Options): () => void {
+/** Returns what ends it from outside. `isReplaced`: the page has got other words meanwhile */
+export function typeIn(el: HTMLElement, words: string, { at, lines, name, isNeeded, onType, onEnd }: Options): (isReplaced?: boolean) => void {
   // from its first letter to its last: a small arrow beside them stays where it is
   const nodes = Array.from(el.childNodes);
   const written = nodes.filter((node) => letters(node.textContent));
@@ -51,6 +54,7 @@ export function typeIn(el: HTMLElement, words: string, { at, lines, onType, onEn
   const box = document.createElement('span');
   box.textContent = words;
   box.className = 'cms-typing';
+  box.setAttribute('data-name', name);
   try {
     box.contentEditable = 'plaintext-only';
   } catch {
@@ -62,16 +66,21 @@ export function typeIn(el: HTMLElement, words: string, { at, lines, onType, onEn
   drawn.forEach((node) => node.remove());
 
   let isOver = false;
-  const end = () => {
+  const said = () => (box.textContent || '').replace(/\u00a0/g, ' ').replace(/\n+$/, '');
+  const end = (isReplaced = false) => {
     if (isOver) return;
     isOver = true;
+    if (isNeeded && !isReplaced && !said().trim()) onType(words);
     box.replaceWith(...drawn);
     el.style.minHeight = '';
     onEnd();
   };
   const isWriting = (e: KeyboardEvent) => e.isComposing; // the keys belong to an input method
-  box.addEventListener('input', () => onType((box.textContent || '').replace(/\u00a0/g, ' ').replace(/\n+$/, '')));
-  box.addEventListener('blur', end);
+  box.addEventListener('input', () => {
+    if (said().trim() || !isNeeded) onType(said());
+    box.classList.toggle('is-empty', !box.textContent);
+  });
+  box.addEventListener('blur', () => end());
   box.addEventListener('keydown', (e) => {
     if (isWriting(e) || (e.key !== 'Escape' && (e.key !== 'Enter' || lines || e.shiftKey))) return;
     e.preventDefault();

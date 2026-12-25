@@ -109,11 +109,12 @@ fs.cpSync(path.join(repo, 'scripts', 'old-addresses.json'), path.join(lab, 'scri
 publish('connect', { title: 'Connect' }, p(t('Write to us.')));
 const names = fs.readdirSync(path.join(lab, 'content', 'pages')).map((f) => f.replace(/[.]mdx$/, ''));
 
-// every page asks for the stylesheet the way Next writes it: finish-build.mjs puts the part that the page needs in its place
+// every page asks for the stylesheet the way Next writes it, and finish-build.mjs puts the part that the page needs in its place;
+// and for the site's script, whose address has to change whenever the script does
 const sheet = '/base/_next/static/css/site.css';
-const asksForStyles = `<link rel="preload" href="${sheet}" as="style"/><link rel="stylesheet" href="${sheet}" data-n-g=""/>`;
+const asksForStyles = `<link rel="preload" href="${sheet}" as="style"/><link rel="stylesheet" href="${sheet}" data-n-g=""/><script defer="" src="/base/site.js"></script>`;
 put(`out/${sheet.slice('/base/'.length)}`, fs.readdirSync(path.join(repo, 'styles'), { recursive: true }).filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(path.join(repo, 'styles', f), 'utf8')).join('\n'));
-fs.copyFileSync(path.join(repo, 'public', 'site.js'), path.join(lab, 'out', 'site.js'));
+for (const name of ['site.js', 'search.js']) fs.copyFileSync(path.join(repo, 'public', name), path.join(lab, 'out', name));
 
 let slowest = 0;
 /** Something the build does: it has to be done in seconds. */
@@ -176,6 +177,8 @@ fs.cpSync(path.join(lab, 'public', 'assets', 'share'), path.join(lab, 'out', 'as
 const finish = await run('finish-build.mjs');
 check(finish.status === 0, `the build is finished (${finish.said})`);
 check(finish.said.includes(` ${names.length} with their own styles`) && names.every((name) => read(`out/${name}.html`).startsWith('<style>')), 'and every page has the styles it needs');
+const scripts = new Set(names.map((name) => /<script defer="" src="([^"]*)"/.exec(read(`out/${name}.html`))[1]));
+check(scripts.size === 1 && /^[/]base[/]site[.]js[?][0-9a-f]{8}$/.test([...scripts][0]), `and asks for the site's script as it is now (${[...scripts].join(', ')})`);
 if (finish.status === 0) {
   check(/url=[/]base[/]connect[.]html"/.test(read('out/connect/index.html')) && read('out/connect/index.html').includes('href="https://site.example/base/connect.html"'), 'an old address leads to the page that replaced it');
   check(/url=[/]base[/]"/.test(read('out/about-us/index.html')) && read('out/about-us/index.html').includes('href="https://site.example/base/"') && /::warning::The old address [/]about-us[/] led to about[.]html, which is no longer on the website/.test(finish.said), `and to the homepage, with a warning, once that page has been taken off the website (${read('out/about-us/index.html')})`);

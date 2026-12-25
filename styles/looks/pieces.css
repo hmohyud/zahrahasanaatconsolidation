@@ -267,6 +267,7 @@
 
 /* which ones are in view, how far along that is, and on */
 .carousel-bar { display: flex; align-items: center; margin-top: 0.6rem; }
+.carousel-bar[hidden] { display: none; }
 .page-content .carousel-count { flex: none; margin: 0 1rem 0 0; min-width: 3.4em; font: 500 1.3rem / 1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; color: var(--gold-ink); }
 .carousel-count span { color: var(--color-muted); }
 .carousel-bar button { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--hair); background: none; color: var(--color-secondary); cursor: pointer; transition: background var(--transition), color var(--transition); }

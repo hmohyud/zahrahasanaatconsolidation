@@ -39,18 +39,18 @@ export default function StoryCard({ story, lead, listed }: { story: StoryMeta; l
         <div className="story-words">
           {date && <p className="story-date">{date}</p>}
           <Title className="story-title">
-            <a href={link(`${story.slug}.html`)}>{said(endsTogether(story.title, 17))}</a>
+            <a href={link(`${story.slug}.html`)}>{said(endsTogether(story.title, 11))}</a>
           </Title>
           {opening && (
             <p className="story-opening">
               {inPieces(opening).map((words, i, all) => (
                 <span key={i} className={i + 1 < all.length && !/[.!?]["”’)]*$/.test(words) ? 'goes-on' : undefined}>
-                  {said(endsTogether(words))}
+                  {said(words)}
                 </span>
               ))}
             </p>
           )}
-          {tags.length > 0 && <p className="story-themes">{tags.join(' · ')}</p>}
+          {tags.length > 0 && <p className="story-themes">{tags.map((tag) => tag.replace(/ /g, '\u00a0')).join('\u00a0· ')}</p>}
         </div>
       </div>
     </article>

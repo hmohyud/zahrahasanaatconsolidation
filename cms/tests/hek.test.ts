@@ -800,7 +800,7 @@ async function main() {
     // the screen itself: wired to the above, and locked while something is on its way
     const screen = fs.readFileSync(path.join(repo, 'cms', 'admin', 'HekEditor.tsx'), 'utf8');
     const flat = screen.split(SPACE).join(' ');
-    check(flat.includes("const update = useCallback( (next: Changes, where = 'panel') => { if (lockedRef.current) return;") && screen.includes('lockedRef.current = !!busy;'), 'no change is recorded while the page is locked');
+    check(flat.includes("const update = (changed: Changes, where = 'panel') => { if (lockedRef.current) return;") && screen.includes('lockedRef.current = !!busy;'), 'no change is recorded while the page is locked');
     check(
       screen.includes("post({ type: 'init', changes: changesRef.current, media: media.current, locked: lockedRef.current })") && flat.includes("if (ready) post({ type: 'init', changes: changesRef.current, media: media.current, locked: !!busy }); // eslint-disable-next-line react-hooks/exhaustive-deps }, [busy]);"),
       'the page is told when it is locked, and when it is open again',

@@ -19,25 +19,12 @@ import { blank } from './NewDoc';
 import PageBar, { stateOf } from './PageBar';
 import Pictures from './Pictures';
 import Recovery from './Recovery';
-import { BaselineEntry, checkUploads, historyKey, isSaving, loadBaselineIfAny, nameOf, pendingMedia, resolveMedia, tooDeep } from './util';
+import { goesOn, useSteps, type From } from './steps';
+import { BaselineEntry, checkUploads, historyKey, isSaving, loadBaselineIfAny, loadByHand, nameOf, pendingMedia, resolveMedia, tooDeep } from './util';
 import Versions from './Versions';
 
 /** Where a link or a cog asks the editor to go: another document, perhaps on the other site, in a given view. */
 export type OpenHow = { site?: SiteId; view?: string; menus?: boolean; focus?: string };
-
-/** Undo steps: typing in one place is one step until a pause this long, the end of a sentence, or work somewhere else. */
-export const STEP_PAUSE_MS = 1500;
-const STEPS_KEPT = 100;
-/** Ends of sentences and paragraphs in a document: a step of typing ends once one more of them appears. */
-export function sentenceEnds(data: any): number {
-  const s = JSON.stringify(data) || '';
-  let n = 0;
-  for (let i = 0; i < s.length - 1; i++) {
-    const c = s[i];
-    if ((c === '.' || c === '!' || c === '?') && (s[i + 1] === ' ' || s[i + 1] === '"')) n++;
-  }
-  return n + (s.split('"type":"p"').length - 1) + (s.split('"type":"li"').length - 1);
-}
 
 // What is stored is not trusted to have the right shape: a title that is not
 // text must not be able to stop the document from opening.
@@ -86,6 +73,7 @@ export default function DocEditor({
   menus,
   focus,
   under,
+  again = false,
   onSaved,
   onOpen,
   onDirty,
@@ -105,6 +93,8 @@ export default function DocEditor({
   focus: string;
   /** With the menus: the page they were opened from, which stays beneath them. */
   under: string;
+  /** Come back to: the page's window lets it stand where it stood */
+  again?: boolean;
   onSaved: (meta: DocMeta) => void;
   onOpen: (docId: string, how?: OpenHow) => void;
   /** Told whether there are changes that are not published. */
@@ -114,7 +104,7 @@ export default function DocEditor({
   /** Opens this document afresh, from its newest record. */
   onReopen: () => void;
 }) {
-  const { backend, site, me, confirm, ask, media, uploaded, index, stage, phone, setPhone } = useCms();
+  const { backend, site, me, confirm, ask, media, uploaded, index, stepsOf, stage, phone, setPhone } = useCms();
   const kind = entry.kind;
   /** What was published of a document; null when nothing was, or when its file in the repository is newer: that is then what the website has. */
   const published = (id: string) => backend.loadContent(site, id, 'published', index.find((e) => e.id === id)?.changed);
@@ -132,22 +122,17 @@ export default function DocEditor({
   const [state, setState] = useState<DocMeta | null>(meta);
   const dataNow = useRef<any>(null);
   dataNow.current = data;
-  // the version of the record that the changes kept on this computer were made from
-  const fromRev = useRef(meta ? meta.rev : 0);
   // the document as stored or published, without this computer's changes: getting back to it means there are no changes
   const onSite = useRef('');
+  // as it was when it was opened, which the page's window could perhaps never draw
+  const asOpened = useRef('');
   // every change on screen is kept on this computer (false for the moment between a change and keeping it)
   const [saved, setSaved] = useState(false);
-  // Undo and redo. Each step is the document as it was before a group of changes (see STEP_PAUSE_MS).
-  const past = useRef<any[]>([]);
-  const future = useRef<any[]>([]);
-  const step = useRef<{ where: string; at: number; ends: number; done: boolean } | null>(null);
-  const [steps, setSteps] = useState({ back: 0, forward: 0 });
+  const { steps, begin, add, go } = useSteps(stepsOf(entry.id));
 
-  // A change that was left in the database, never published (see LeftBehind), and every version on screen that was made from it.
+  // A change that was left in the database, never published (see LeftBehind), and whether it is what is on the screen
   const leftover = storedChange(state, me);
-  const ofDraft = useRef(new WeakSet<object>());
-  const onDraft = dirty && ofDraft.current.has(data);
+  const onDraft = dirty && !!steps.from.isDraft;
 
   /** The page as the website was built with it. Null only when the website never had it. */
   const built = useCallback(async () => {
@@ -198,21 +183,15 @@ export default function DocEditor({
         if (m && m.publishedRev > 0) throw new Problem('What the website has could not be loaded', 'It is not opened, because an empty page here could replace the real one.');
         d = blank(kind, entry.title);
       }
-      fromRev.current = m ? m.rev : 0;
       const storedVersion = d;
-      past.current = [];
-      future.current = [];
-      step.current = null;
-      setSteps({ back: 0, forward: 0 });
-      if (u) {
-        d = u.data;
-        fromRev.current = u.file === entry.changed ? u.from : OLD_FILE;
-        if (u.draft) ofDraft.current.add(d);
-      }
+      if (u) d = u.data;
       const why = cannotShow(d);
       if (why) throw new Problem(why);
       // written out only once known to be sound: a document nested without end cannot even be written out
       onSite.current = cannotShow(storedVersion) ? '' : JSON.stringify(storedVersion);
+      const isSameFile = u?.file === entry.changed;
+      begin(d, u ? { rev: isSameFile ? u.from : OLD_FILE, isDraft: u.draft } : { rev: m ? m.rev : 0 }, isSameFile ? u?.steps : []);
+      asOpened.current = steps.now;
       await resolveMedia(backend, site, d);
       setData(d);
       setFormKey((k) => k + 1);
@@ -259,9 +238,9 @@ export default function DocEditor({
       keepTimer.current = null;
     }
     if (!dirtyNow.current || !dataNow.current) return;
-    if (keepUnsent(me, site, entry.id, dataNow.current, fromRev.current, ofDraft.current.has(dataNow.current), entry.changed)) setSaved(true);
+    if (keepUnsent(me, site, entry.id, { data: dataNow.current, from: steps.from.rev, file: entry.changed, draft: steps.from.isDraft, steps: steps.past })) setSaved(true);
     else setTrouble({ list: [NOT_KEPT] });
-  }, [me, site, entry.id, entry.changed]);
+  }, [me, site, entry.id, entry.changed, steps]);
   const keepSoon = useCallback(() => {
     if (keepTimer.current) clearTimeout(keepTimer.current);
     keepTimer.current = setTimeout(keepNow, 400);
@@ -292,11 +271,11 @@ export default function DocEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty]);
 
-  /** Puts a version of the document on screen, and keeps it on this computer unless it is just what is stored. */
+  /** Puts the version that the steps are at on screen, and keeps it on this computer unless it is just what is stored. */
   const put = useCallback(
     (next: any) => {
       dataNow.current = next;
-      const same = JSON.stringify(next) === onSite.current;
+      const same = steps.now === onSite.current;
       dirtyNow.current = !same;
       setData(next);
       setDirty(!same);
@@ -305,32 +284,13 @@ export default function DocEditor({
       if (same) forget();
       else keepSoon();
     },
-    [keepSoon, forget],
+    [keepSoon, forget, steps],
   );
-  /** What is on screen becomes a step of its own, for Undo */
-  const mark = () => {
-    past.current = [...past.current.slice(-(STEPS_KEPT - 1)), dataNow.current];
-    future.current = [];
-    setSteps({ back: past.current.length, forward: 0 });
-  };
-
-  /** A change made on the page. It joins the step under way, or starts a new one. */
-  const change = (next: any, where: string) => {
-    const now = Date.now();
-    const s = step.current;
-    const ends = sentenceEnds(next);
-    if (!s || s.done || s.where !== where || now - s.at > STEP_PAUSE_MS) {
-      mark();
-      step.current = { where, at: now, ends, done: false };
-    } else {
-      s.at = now;
-      if (ends > s.ends) s.done = true; // a sentence or paragraph has just been finished: what comes next is a new step
-      s.ends = ends;
-      future.current = [];
-      setSteps({ back: past.current.length, forward: 0 });
-    }
-    if (ofDraft.current.has(dataNow.current)) ofDraft.current.add(next);
+  /** Another version of the whole page comes on screen, as a step of its own. */
+  const replace = (next: any, from?: From) => {
+    add(next, '', { from });
     put(next);
+    setFormKey((k) => k + 1); // the page's text editor starts from what it is given, so it is drawn again
   };
 
   const ref = () => ({ id: entry.id, kind, title: titleOf(kind, dataNow.current, entry.title) });
@@ -345,7 +305,7 @@ export default function DocEditor({
       if (!next) return null;
       setRev(next.rev);
       setState(next);
-      if (fromRev.current === rev) fromRev.current = next.rev; // this was done here: changes made here still start from the newest version
+      goesOn(steps, rev, next.rev);
       setNotice(done);
       onSaved(next);
       return next;
@@ -384,7 +344,7 @@ export default function DocEditor({
     );
     if (!m) return false;
     onSite.current = JSON.stringify(sent);
-    fromRev.current = m.rev;
+    steps.from = { rev: m.rev };
     // anything still changed while it was on its way is not published: it is kept, like any other change
     const same = JSON.stringify(dataNow.current) === onSite.current;
     dirtyNow.current = !same;
@@ -393,11 +353,13 @@ export default function DocEditor({
     else keepNow();
     return true;
   };
+  /** The page is as the website has it again */
   const discard = async () => {
-    if (!(await ask({ title: 'Throw away your changes?', why: 'The website stays as it is. This cannot be undone.', yes: 'Throw away' }))) return;
+    const stored = JSON.parse(onSite.current);
+    await resolveMedia(backend, site, stored);
+    replace(stored, { rev });
     setShowVersions(false);
-    forget();
-    return reload(state);
+    setNotice({ words: 'Thrown away.', why: 'Undo brings it back.' });
   };
   /** Shows the draft left in the database, as a change made here: Undo brings back what was on screen. */
   const openDraft = async () => {
@@ -409,10 +371,7 @@ export default function DocEditor({
       const why = cannotShow(d);
       if (why) throw new Problem(why);
       await resolveMedia(backend, site, d);
-      fromRev.current = rev;
-      ofDraft.current.add(d);
-      change(d, 'draft');
-      setFormKey((k) => k + 1);
+      replace(d, { rev, isDraft: true });
     } catch (e: any) {
       const { words, why } = saying(e);
       setTrouble({ list: [{ words: 'This draft cannot be opened', why: [`${words}.`, why, 'The website keeps what it has.'].filter(Boolean).join(' ') }] });
@@ -442,18 +401,16 @@ export default function DocEditor({
     if (await run('restore', () => toWebsite('restore', null), { words: 'Back on the website in a few minutes.' })) keepNow();
   };
   /** Goes one step back (or forward again): the page is drawn afresh from that version. */
-  const travel = (from: React.MutableRefObject<any[]>, to: React.MutableRefObject<any[]>) => {
-    if (!from.current.length || busy) return;
-    const version = from.current[from.current.length - 1];
-    from.current = from.current.slice(0, -1);
-    to.current = [...to.current, dataNow.current];
-    step.current = null;
-    setSteps({ back: past.current.length, forward: future.current.length });
-    put(version);
-    setFormKey((k) => k + 1); // the page's text editor starts from what it is given, so it is drawn again
+  const travel = (to: 'past' | 'future') => {
+    const next = busy ? null : go(to);
+    if (!next) return;
+    put(next.doc);
+    // (steps from another day may bring back a picture that has not been shown today)
+    resolveMedia(backend, site, next.doc).then(() => setFormKey((k) => k + 1));
+    if (/Phone([.]|$)/.test(next.where)) setPhone(true); // seen only as on a phone
   };
-  const undo = () => travel(past, future);
-  const redo = () => travel(future, past);
+  const undo = () => travel('past');
+  const redo = () => travel('future');
 
   /** There is no such step, but many press Ctrl+S all the same */
   const save = () => {
@@ -464,9 +421,9 @@ export default function DocEditor({
   const removed = !!(state && state.deleted);
   const isOnSite = !isNew || !!(state && state.publishedRev > 0);
   // these changes were begun on an older version than the one they would replace
-  const isOlder = dirty && fromRev.current !== rev;
+  const isOlder = dirty && steps.from.rev !== rev;
   // (its file was changed in the repository: nobody published that from here, and Earlier versions does not have it)
-  const isOldFile = isOlder && fromRev.current === OLD_FILE;
+  const isOldFile = isOlder && steps.from.rev === OLD_FILE;
   const changer = (state && (state.publishedBy || state.by)) || 'someone else';
 
   /* ---- the page's own window */
@@ -483,7 +440,9 @@ export default function DocEditor({
       ack.current = m.seq;
       if (!dataNow.current || changeProblem(kind, dataNow.current, m)) return setRefusals((n) => n + 1); // the document is sent back as it is, so the page shows it again
       // (an action on the page, such as moving a section, has a name of its own in `step`, and is a step of its own for undo)
-      change(applyChange(kind, dataNow.current, m), [...(Array.isArray(m.path) ? m.path : ['page']), ...(typeof m.step === 'string' ? [m.step.slice(0, 60)] : [])].map(String).join('.'));
+      const next = applyChange(kind, dataNow.current, m);
+      add(next, [...(Array.isArray(m.path) ? m.path : ['page']), ...(typeof m.step === 'string' ? [m.step.slice(0, 60)] : [])].map(String).join('.'), { isTyped: true });
+      put(next);
     } else if (m.type === 'undo') undo();
     else if (m.type === 'redo') redo();
     else if (m.type === 'pick' && Number.isInteger(m.id)) setPicking({ id: m.id, many: m.many === true });
@@ -492,7 +451,7 @@ export default function DocEditor({
     else if (m.type === 'save') save();
     else if (m.type === 'broken') {
       const why = String(m.why).slice(0, 160);
-      if (!past.current.length) {
+      if (!steps.past.length || steps.now === asOpened.current) {
         keepNow(); // what becomes of it is decided there
         setDirty(false);
         return setLoadError({ words: 'It cannot be drawn', why });
@@ -514,8 +473,8 @@ export default function DocEditor({
   const stand = removed ? 'off' : isOnSite ? 'on' : 'new';
   useEffect(() => {
     if (!data || !started) return;
-    send({ type: 'doc', turn, kind, docId: entry.id, data, formKey, locked, stand, dirty, view, menus, focus, under, ack: ack.current, site: shared.site, home: shared.home, index, media, uploaded, pending: pendingMedia() });
-  }, [started, send, turn, kind, entry.id, data, formKey, locked, stand, dirty, view, menus, focus, under, shared, index, media, uploaded, refusals]);
+    send({ type: 'doc', turn, kind, docId: entry.id, data, formKey, locked, stand, dirty, view, menus, focus, under, again, phone, ack: ack.current, site: shared.site, home: shared.home, index, media, uploaded, pending: pendingMedia() });
+  }, [started, send, turn, kind, entry.id, data, formKey, locked, stand, dirty, view, menus, focus, under, again, phone, shared, index, media, uploaded, refusals]);
   const picked = (paths: string[]) => {
     send({ type: 'picked', id: picking!.id, paths, pending: pendingMedia() });
     setPicking(null);
@@ -544,8 +503,8 @@ export default function DocEditor({
         state={stateOf({ meta: state, dirty, saved, busy, isNew })}
         undo={undo}
         redo={redo}
-        canUndo={!busy && !removed && steps.back > 0}
-        canRedo={!busy && !removed && steps.forward > 0}
+        canUndo={!busy && !removed && steps.past.length > 0}
+        canRedo={!busy && !removed && steps.future.length > 0}
         phone={phone}
         onPhone={setPhone}
         onVersions={() => setShowVersions(true)}
@@ -575,21 +534,19 @@ export default function DocEditor({
         <Versions
           id={entry.id}
           kind={kind}
-          before={built}
+          before={() => loadByHand(site, entry)}
+          changed={entry.changed}
           onClose={() => setShowVersions(false)}
-          onThrowAway={dirty && !busy ? discard : undefined}
+          onThrowAway={dirty && !busy && onSite.current ? discard : undefined}
           onRestore={async (old) => {
             if (!dirty && JSON.stringify(old) === onSite.current) {
               setShowVersions(false);
-              return setNotice({ words: 'This is what is on the website.' });
+              return setNotice({ words: 'This is what was published last.' });
             }
             // the older version takes the place of what is on screen: not over unpublished work without asking
             if (dirty && !(await ask({ title: 'Replace your changes with this version?', why: 'Undo brings them back.', yes: 'Replace' }))) return;
             await resolveMedia(backend, site, old);
-            mark();
-            step.current = null;
-            put(old);
-            setFormKey((k) => k + 1);
+            replace(old, { rev: steps.from.rev });
             setShowVersions(false);
             setNotice({ words: 'Brought back. Publish it to put it on the website.' });
           }}

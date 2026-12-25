@@ -14,7 +14,7 @@ import { ChevronDownIcon, ChevronUpIcon, CopyIcon, ForwardIcon, JoinIcon, TrashI
 import { chosen, fromFile, type Dress } from './arrange';
 import * as blocks from './blocks';
 import type { PageInfo } from './drawing';
-import Drawer, { groupsOf, type Action, type Change, type Face, type Field, type Group } from './Drawer';
+import Drawer, { groupsOf, type Action, type Aim, type Change, type Face, type Field, type Group } from './Drawer';
 import type { PageEditing } from './editing';
 import { blockOf } from './nodes';
 import { blockPicture, herePicture, linksPicture, pagePicture, readyBlock, readySection, sectionPicture } from './pictures';
@@ -26,10 +26,10 @@ export type Stand = 'on' | 'off' | 'new';
 type FaceOf = Omit<Face, 'up' | 'looks'>;
 
 /** A photo in the text, the pictures of a gallery and the buttons of a row: lib/blocks.mjs has them as part of the text */
+const CAPTION: Field = { type: 'text', name: 'caption', label: 'Caption' };
 const PHOTO: Field[] = [
-  { type: 'image', name: 'src', label: 'Picture' },
+  { type: 'image', name: 'src', label: '', required: true },
   { type: 'text', name: 'alt', label: 'Description (for screen readers)' },
-  { type: 'text', name: 'title', label: 'Caption (optional)' },
 ];
 const LISTS: Record<string, Field> = {
   images: {
@@ -38,7 +38,7 @@ const LISTS: Record<string, Field> = {
     label: 'Pictures',
     itemLabel: 'alt',
     fields: [
-      { type: 'image', name: 'url', label: 'Picture' },
+      { type: 'image', name: 'url', label: 'Picture', required: true },
       { type: 'text', name: 'alt', label: 'Description (for screen readers; the caption in a sliding gallery)' },
     ],
   },
@@ -140,37 +140,57 @@ function sectionFace(text: PageEditing, info: PageInfo, wordsBefore: Map<string,
   };
 }
 
+/** Is a photo the one that links to its page show (photoOf in lib/photo.mjs)? */
+function isOnLinks(info: PageInfo, doc: PMNode, at: number): boolean {
+  let isFirst = !info.doc.heroImage;
+  doc.nodesBetween(0, at, (node, pos) => void (isFirst = isFirst && (pos >= at || !(node.type.name === 'image' || node.attrs.image))));
+  return isFirst;
+}
+
 function blockFace(text: PageEditing, info: PageInfo): FaceOf | null {
   const state = text.plain();
   const block = blocks.blockIn(state);
   if (!block) return null;
   const { node } = block;
   const def = blockOf(node);
-  const fields: Field[] = def ? [...['images', 'buttons'].filter((list) => def[list]).map((list) => LISTS[list]), ...def.fields] : PHOTO;
+  const stretch = blocks.stretchOf(state.doc, block);
+  // (one bin is enough: it takes out the block with its photo)
+  const own: Field[] = def?.fields.filter((f: Field) => f.name !== 'cardFocus' || isOnLinks(info, state.doc, block.at)).map((f: Field) => (f.type === 'image' && f.name === 'image' ? { ...f, required: true } : f));
+  const [picture, ...others] = PHOTO;
+  const fields: Field[] = def ? [...['images', 'buttons'].filter((list) => def[list]).map((list) => LISTS[list]), ...own] : [picture, ...(stretch?.caption === undefined ? [] : [CAPTION]), ...others];
   const page = text.editor.state.doc;
-  const part = page.nodeAt(sections.sectionAt(sections.sectionsOf(page), block.at).page)!;
-  const ground = GROUNDS.find(({ value }) => classOf(part).split(' ').includes(`part--${value}`))?.value || '';
+  const all = sections.sectionsOf(page);
+  const section = sections.sectionAt(all, block.at);
+  const ground = GROUNDS.find(({ value }) => classOf(page.nodeAt(section.page)!).split(' ').includes(`part--${value}`))?.value || '';
   const act = (action: Parameters<PageEditing['act']>[0], step?: string) => void text.act(action, { stay: true, step });
-  const go = (by: 1 | -1) => () => act((e) => blocks.move(e, block, by));
+  // what is alone in its section takes that along
+  const isAlone = !!stretch && stretch.to === section.to && stretch.from === sections.insideOf(state.doc, section);
+  const canGo = (by: 1 | -1) => (isAlone ? sections.canMove(all, section, by) : blocks.canMove(state, block, by));
+  /** Where it is now */
+  const place = () => {
+    const now = blocks.blockIn(text.plain());
+    return now ? text.elementOf(now.at)?.getBoundingClientRect() : undefined;
+  };
+  const go = (by: 1 | -1) => () => (act((e) => (isAlone ? sections.move(e, all, section, by) : blocks.move(e, block, by))), place());
   return {
     id: `block ${block.at}`,
     title: def?.label || 'Picture',
     at: () => text.elementOf(block.at)?.getBoundingClientRect(),
     groups: groupsOf(fields, {
-      value: node.attrs,
-      set: (changes, step) => act((e) => blocks.setBlock(e, block, changes), step),
+      value: def ? node.attrs : { ...node.attrs, caption: stretch?.caption?.textContent },
+      set: (changes, step) => act((e) => (!def && 'caption' in changes ? blocks.setCaption(e, block, changes.caption) : blocks.setBlock(e, block, changes)), step),
       picture: (field, value) => blockPicture(info, block, ground, field.name, field.look || field.name, value),
       of: ({ name }) => `${ground} ${JSON.stringify([{ ...node.attrs, [name]: '' }, node.content])}`,
     }),
     actions: [
-      ...(def
+      ...(stretch
         ? ([
-            ['Move up', <ChevronUpIcon />, go(-1), !blocks.canMove(state, block, -1)],
-            ['Move down', <ChevronDownIcon />, go(1), !blocks.canMove(state, block, 1)],
-            ['Duplicate', <CopyIcon />, () => act((e) => blocks.duplicate(e, block))],
+            ['Move up', <ChevronUpIcon />, go(-1), !canGo(-1)],
+            ['Move down', <ChevronDownIcon />, go(1), !canGo(1)],
+            ['Duplicate', <CopyIcon />, () => (act((e) => blocks.duplicate(e, block)), place())],
           ] as Action[])
         : []),
-      ['Delete', <TrashIcon />, () => act((e) => blocks.remove(e, block))],
+      ['Delete', <TrashIcon />, () => act((e) => (isAlone && !section.headed ? sections.remove(e, section) : blocks.remove(e, block)))],
     ],
   };
 }
@@ -234,7 +254,7 @@ function pageFace(info: PageInfo, onPage: Change, { stand, dirty, onStand }: Pic
       form('image', (f) => /^hero(Image|Focus)/.test(f.name)),
       // a photo hides the pattern, and has looks of its own
       ...choices.filter(({ name }) => name === (has ? 'photo' : 'header')).map((group) => ({ ...group, label: has ? '' : group.label })),
-      form('words', (f) => ['string', 'text', 'tags'].includes(f.type) && !f.required),
+      form('words', (f) => ['string', 'text', 'tags'].includes(f.type)),
       ...choices.filter(({ name }) => name !== 'photo' && name !== 'header'),
       ...(info.kind === 'page' ? linksOf(info, onPage) : []),
     ],
@@ -291,8 +311,7 @@ type Props = {
   text: PageEditing;
   info: PageInfo;
   subject: Subject;
-  /** The part of it that is seen at first */
-  first: string;
+  aim: Aim;
   onOpen: (subject: Subject) => void;
   onPage: Change;
   onClose: () => void;
@@ -300,13 +319,13 @@ type Props = {
   dirty: boolean;
   onStand: (message: { type: 'take-off' | 'put-back' }) => void;
 };
-export default function PageDrawer({ text, info, subject, first, onOpen, onPage, onClose, ...about }: Props) {
+export default function PageDrawer({ text, info, subject, aim, onOpen, onPage, onClose, ...about }: Props) {
   const wordsBefore = useRef(new Map<string, string>());
   const faces: Record<Subject, () => FaceOf | null> = {
     page: () => pageFace(info, onPage, about),
     section: () => sectionFace(text, info, wordsBefore.current),
     block: () => blockFace(text, info),
-    add: () => addFace(text, info, first === 'words', (empty) => (empty ? onOpen('block') : onClose())),
+    add: () => addFace(text, info, aim.first === 'words', (empty) => (empty ? onOpen('block') : onClose())),
   };
   const face = faces[subject]();
   // the cursor has left the block, or the block is deleted
@@ -316,5 +335,5 @@ export default function PageDrawer({ text, info, subject, first, onOpen, onPage,
   }, [isGone, onClose]);
   if (!face) return null;
   const up: Partial<Record<Subject, Face['up']>> = { section: [KINDS[info.kind].label, () => onOpen('page')], block: [titleOf(text), () => onOpen('section')] };
-  return <Drawer face={{ ...face, up: up[subject], looks: siteClasses(info.site.look) }} first={first} onClose={onClose} />;
+  return <Drawer face={{ ...face, up: up[subject], looks: siteClasses(info.site.look) }} aim={aim} onClose={onClose} />;
 }

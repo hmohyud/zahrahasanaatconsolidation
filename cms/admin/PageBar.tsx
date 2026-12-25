@@ -25,8 +25,10 @@ export function stateOf({ meta, dirty, saved, busy, isNew, later }: { meta: DocM
   if (meta?.deleted) return { words: 'Off the website' };
   if (dirty) return saved ? { words: 'Saved here', more: 'On this computer only, until it is published', isChanged: true } : { words: 'Saving…', isChanged: true };
   if (isNew && !published) return { words: 'New page' };
-  if (later && published) return { words: 'Published', more: `${last}. The website shows it with its next update` };
-  return published && Date.now() - (meta.publishedAt || 0) < ON_ITS_WAY ? { words: 'Online soon', more: `${last}. The website shows it in a few minutes` } : { words: 'On the website', more: last };
+  if (!published) return { words: 'On the website' };
+  if (later) return { words: 'Published', more: `${last}. The website shows it with its next update` };
+  // (whether the website got it is not known here, so it never says "On the website" of what was published)
+  return Date.now() - (meta.publishedAt || 0) < ON_ITS_WAY ? { words: 'Online soon', more: `${last}. The website shows it in a few minutes` } : { words: 'Published', more: last };
 }
 
 /** Something that can be done, or is `off` just now and can still say what it is */
@@ -65,13 +67,13 @@ export default function PageBar({ name, state, undo, redo, canUndo, canRedo, pho
   const { slots, closeMenus, others } = useCms();
   const more = others.list.length;
   const isOff = isBusy || !(canPublish || more);
-  // an iPad held upright shows neither what a computer does nor what a phone does
-  const isWide = window.innerWidth >= 960;
+  // an iPad held upright shows neither what a computer does nor what a phone does. (A phone shows the first made smaller)
+  const isTablet = window.innerWidth >= 720 && window.innerWidth < 960;
   const tools: Record<string, Tool> = {
     undo: { name: 'Undo', icon: <UndoIcon />, on: undo, off: !canUndo },
     redo: { name: 'Redo', icon: <RedoIcon />, on: redo, off: !canRedo },
     versions: { name: 'Earlier versions', more: 'Bring one back, or see what changed', icon: <ClockIcon />, on: onVersions },
-    desktop: { name: isWide ? 'As on a computer' : 'As on this screen', icon: isWide ? <DesktopIcon /> : <TabletIcon />, on: () => onPhone(false), pressed: !phone },
+    desktop: { name: isTablet ? 'As on this screen' : 'As on a computer', icon: isTablet ? <TabletIcon /> : <DesktopIcon />, on: () => onPhone(false), pressed: !phone },
     phone: { name: 'As on a phone', icon: <PhoneIcon />, on: () => onPhone(true), pressed: phone },
     settings: { name: 'This page', more: 'Its look, photo and settings', icon: <GearIcon />, on: onSettings || (() => undefined) },
   };
@@ -107,7 +109,7 @@ export default function PageBar({ name, state, undo, redo, canUndo, canRedo, pho
       </span>
     </>
   );
-  const inMenu = [tools.redo, tools.versions, ...(onSettings ? [tools.settings] : [])];
+  const inMenu = [tools.redo, tools.versions, phone ? tools.desktop : tools.phone, ...(onSettings ? [tools.settings] : [])];
   return (
     <>
       {slots.state && createPortal(status, slots.state)}

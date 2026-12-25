@@ -11,7 +11,7 @@ import { whyOf } from '../shared/why.mjs';
 import { Wrong } from './Dialog';
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, DesktopIcon, ForwardIcon, LinkIcon, PhoneIcon, PictureIcon, PlusIcon, TrashIcon } from './icons';
 import { tip, Why } from './Tip';
-import { BaselineEntry, imageSrc, LISTINGS, nameOf, slugOf } from './util';
+import { BaselineEntry, imageSrc, letters, LISTINGS, nameOf, slugOf } from './util';
 
 export type FormContext = {
   /** Every page and story, for what a link leads to */
@@ -22,10 +22,19 @@ export type FormContext = {
   photoAt: (href?: string) => Photo | null;
   /** The way to the page that a link leads to, if it can be opened here */
   way?: (href: string) => (() => void) | undefined;
+  /** What someone tapped on the page: words, or the address of a photo. The item that has it is open at first */
+  tapped?: string;
 };
 export const Forms = createContext<FormContext>({ index: [], pick: async () => [], photoAt: () => null });
 
 export type FieldDef = { type: string; name: string; label: string; [k: string]: any };
+
+/** Is it from this value that something on the page was drawn? */
+export function isFrom(value: unknown, tapped = ''): boolean {
+  if (value && typeof value === 'object') return Object.values(value).some((one) => isFrom(one, tapped));
+  const [has, wanted] = [letters(typeof value === 'string' ? value : ''), letters(tapped)];
+  return !!wanted && (has.includes(wanted) || (has.length > 2 && wanted.includes(has)));
+}
 
 /** The name in a label, and what stands in brackets after it: an example, or an explanation */
 export function parted(label: string): { name: string; example?: string; why?: string } {
@@ -59,15 +68,17 @@ function pointOf(focus?: string | null): [number, number] {
   return point;
 }
 
-/** The point on a photo that stays in sight wherever it is cropped, set with a finger, the mouse or the arrow keys. `usual` is where it is unless it is set */
+/** The point on a photo that stays in sight wherever it is cropped: set with a click, by dragging the ring, or with the arrow keys. `usual` is where it is unless it is set */
 function Point({ picture, value, usual, onChange }: { picture: string; value?: string | null; usual?: string | null; onChange: (v?: string) => void }) {
   const [x, y] = pointOf(value || usual);
   const set = (...point: number[]) => onChange(point.map((n) => `${Math.max(0, Math.min(100, Math.round(n)))}%`).join(' '));
-  const onPointer = (e: React.PointerEvent) => {
-    if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId);
-    else if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    set(((e.clientX - box.left) / box.width) * 100, ((e.clientY - box.top) / box.height) * 100);
+  const setTo = ({ currentTarget, clientX, clientY }: React.MouseEvent) => {
+    const box = currentTarget.getBoundingClientRect();
+    set(((clientX - box.left) / box.width) * 100, ((clientY - box.top) / box.height) * 100);
+  };
+  const onDown = (e: React.PointerEvent) => {
+    // (a finger beside the ring may be about to scroll)
+    if (e.pointerType === 'mouse' || (e.target as Element).matches('span')) e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const [dx, dy] = ({ ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, -5], ArrowDown: [0, 5] } as Record<string, number[]>)[e.key] || [0, 0];
@@ -76,7 +87,7 @@ function Point({ picture, value, usual, onChange }: { picture: string; value?: s
     set(x + dx, y + dy);
   };
   return (
-    <button type="button" className="cms-point" {...tip('What must be seen', 'Drag the ring onto it: it stays in sight where the photo is cropped')} onPointerDown={onPointer} onPointerMove={onPointer} onKeyDown={onKeyDown}>
+    <button type="button" className="cms-point" {...tip('What must be seen', 'Drag the ring onto it: it stays in sight where the photo is cropped')} onPointerDown={onDown} onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && setTo(e)} onClick={(e) => e.detail && setTo(e)} onKeyDown={onKeyDown}>
       <img src={imageSrc(picture)} alt="" draggable={false} />
       <span className={value ? undefined : 'is-usual'} style={{ left: `${x}%`, top: `${y}%` }} />
     </button>
@@ -84,9 +95,11 @@ function Point({ picture, value, usual, onChange }: { picture: string; value?: s
 }
 
 /** A photo with everything that is said about it: which one, and what must be seen of it on a computer and on a phone, or here and on links */
-function PhotoField({ label, src, points, value, usual, onChange, onPoint }: {
+function PhotoField({ label, src, isNeeded, points, value, usual, onChange, onPoint }: {
   label: string;
   src?: string;
+  /** Without it there would be nothing: it can be replaced, and not removed */
+  isNeeded?: boolean;
   /** Its focal points: for everywhere, and for phones or for links to this page where that can be another one */
   points: FieldDef[];
   value: Record<string, any>;
@@ -107,24 +120,26 @@ function PhotoField({ label, src, points, value, usual, onChange, onPoint }: {
   );
   return (
     <div className="cms-field cms-photo" data-field={points[0]?.name || label}>
-      <Label label={label}>
-        <span className="cms-label-tools">
-          {src && points.length > 1 && (
-            <>
-              {button(isForLinks ? 'On this page' : 'On a computer', isForLinks ? <PictureIcon /> : <DesktopIcon />, () => setAt(0), at === 0)}
-              {button(isForLinks ? 'On links to this page' : 'On a phone', isForLinks ? <LinkIcon /> : <PhoneIcon />, () => setAt(1), at === 1)}
-            </>
-          )}
-          {src && point && value[point.name] && button('Back to automatic', <CloseIcon />, () => onPoint(point.name, undefined))}
-        </span>
-      </Label>
+      {label && (
+        <Label label={label}>
+          <span className="cms-label-tools">
+            {src && points.length > 1 && (
+              <>
+                {button(isForLinks ? 'On this page' : 'On a computer', isForLinks ? <PictureIcon /> : <DesktopIcon />, () => setAt(0), at === 0)}
+                {button(isForLinks ? 'On links to this page' : 'On a phone', isForLinks ? <LinkIcon /> : <PhoneIcon />, () => setAt(1), at === 1)}
+              </>
+            )}
+            {src && point && value[point.name] && button('Back to automatic', <CloseIcon />, () => onPoint(point.name, undefined))}
+          </span>
+        </Label>
+      )}
       {src && point ? <Point picture={src} value={value[point.name]} usual={at ? value[points[0].name] || usual : usual} onChange={(v) => onPoint(point.name, v)} /> : src && <img src={imageSrc(src)} alt="" />}
       {onChange && (
         <div className="cms-row">
           <button type="button" className="cms-btn" onClick={change}>
             <PictureIcon /> {src ? 'Replace' : 'Choose'}
           </button>
-          {src && button('Remove', <TrashIcon />, () => onChange(undefined))}
+          {src && !isNeeded && button('Remove', <TrashIcon />, () => onChange(undefined))}
         </div>
       )}
     </div>
@@ -136,7 +151,7 @@ function PhotoField({ label, src, points, value, usual, onChange, onPoint }: {
 /** A page, by what it is written down as */
 type Target = { value: string; title: string };
 /** Every page that a link can lead to */
-export const targetsOf = (index: BaselineEntry[]): Target[] =>
+const targetsOf = (index: BaselineEntry[]): Target[] =>
   index.flatMap((d) =>
     d.kind === 'site'
       ? Object.keys(LISTINGS).flatMap((view) => (view === 'notfound' ? [] : { value: `${view}.html`, title: nameOf(d, view) }))
@@ -180,7 +195,8 @@ function PageInput({ id, value, among, placeholder, isWrong, onType, onPage, onL
     setOpen(false);
   };
   const onBlur = () => {
-    const named = shown.find((d) => d.title.toLowerCase() === words);
+    // words that can only mean one page are that page
+    const named = shown.find((d) => d.title.toLowerCase() === words) || (words.length > 2 && shown.length === 1 && shown[0]);
     if (named) take(named);
     setOpen(false);
     onLeave?.();
@@ -189,7 +205,7 @@ function PageInput({ id, value, among, placeholder, isWrong, onType, onPage, onL
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (by && shown.length) setAt((at + by + shown.length) % shown.length);
     else if (e.key === 'Enter' && shown[Math.max(at, 0)]) take(shown[Math.max(at, 0)]);
-    else if (e.key === 'Escape' && shown.length) setOpen(false);
+    else if (e.key === 'Escape' && shown.length && words) setOpen(false);
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -228,7 +244,8 @@ function PageInput({ id, value, among, placeholder, isWrong, onType, onPage, onL
 }
 
 const NOTHING = { words: '', value: '' };
-function LinkInput({ id, value = '', onChange }: { id: string; value?: string; onChange: (v?: string) => void }) {
+/** `onPage`: a page was chosen from the list, with its name. */
+export function LinkInput({ id, value = '', onChange, onPage = onChange }: { id: string; value?: string; onChange: (v?: string) => void; onPage?: (page: string, name: string) => void }) {
   const { index, way } = useContext(Forms);
   const pages = targetsOf(index);
   // what is typed stays as it is until the cursor leaves the box; only then is it worth a complaint
@@ -250,7 +267,7 @@ function LinkInput({ id, value = '', onChange }: { id: string; value?: string; o
           placeholder="A page's name, or https://…"
           isWrong={!!problem}
           onType={onType}
-          onPage={onChange}
+          onPage={(page) => onPage(page, pages.find((d) => d.value === page)!.title)}
           onLeave={() => setTyped(NOTHING)}
         />
         {go && (
@@ -307,10 +324,10 @@ function Stories({ id, value = [], onChange }: { id: string; value?: string[]; o
 }
 
 function ItemList({ field, value, onChange }: { field: FieldDef; value?: any[]; onChange: (v?: any[]) => void }) {
-  const { pick } = useContext(Forms);
+  const { pick, tapped } = useContext(Forms);
   const items = value || [];
   const photo = field.fields.find((f: FieldDef) => f.type === 'image')?.name;
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(() => items.findIndex((item) => isFrom(item, tapped)));
   const keep = (next: any[], at: number | null = null) => {
     onChange(next.length ? next : undefined);
     setOpen(at);
@@ -380,10 +397,13 @@ function Field({ field, value, onChange }: { field: FieldDef; value: any; onChan
   const id = useId();
   const { name, example } = parted(field.label);
   const typed = (v: string) => onChange(v === '' ? undefined : v);
+  // what is needed, as a title is, gets its words back if it is left empty
+  const before = useRef(value);
+  const needed = field.required && { onFocus: () => void (before.current = value), onBlur: () => value || !before.current || onChange(before.current) };
   let control: React.ReactNode;
   switch (field.type) {
     case 'string':
-      control = <input id={id} className="cms-input" value={value ?? ''} placeholder={example} onChange={(e) => typed(e.target.value)} />;
+      control = <input id={id} className="cms-input" value={value ?? ''} placeholder={example} {...needed} onChange={(e) => typed(e.target.value)} />;
       break;
     case 'text':
       control = <Text id={id} value={value ?? ''} placeholder={example} onChange={typed} />;
@@ -464,7 +484,7 @@ export function FieldForm({ fields: all, value, onChange }: { fields: FieldDef[]
         const points = rest.slice(0, rest.findIndex((f) => f.type !== 'focus') < 0 ? undefined : rest.findIndex((f) => f.type !== 'focus'));
         const photo = isOwn ? { src: value?.[field.name], focus: null } : photoAt(value?.href);
         if (!isOwn && !photo) return null;
-        return <PhotoField key={field.name} label={isOwn ? field.label : 'Photo'} src={photo!.src} points={points} value={value || {}} usual={photo!.focus} onChange={isOwn ? (v) => set(field.name, v) : undefined} onPoint={set} />;
+        return <PhotoField key={field.name} label={isOwn ? field.label : 'Photo'} src={photo!.src} isNeeded={field.required} points={points} value={value || {}} usual={photo!.focus} onChange={isOwn ? (v) => set(field.name, v) : undefined} onPoint={set} />;
       })}
     </>
   );

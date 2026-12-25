@@ -58,6 +58,26 @@ const t = (text: string) => ({ type: 'text', text });
 const img = (url: string) => p({ type: 'img', url, alt: 'A test picture', caption: null, children: [t('')] });
 const page = (title: string, ...children: any[]) => ({ title, body: { type: 'root', children } });
 const square = (r: number, g: number, b: number) => sharp({ create: { width: 40, height: 30, channels: 3, background: { r, g, b } } }).webp().toBuffer();
+/**
+ * A real JPEG, 2400 dots square, in as many layers as fit into so many bytes.
+ * Each layer is 19 bytes, and for each one the whole picture is gone over
+ * again: a second or more for every 50,000 bytes.
+ */
+function layered(bytes: number): Buffer {
+  const part = (marker: number, ...inside: number[]) => Buffer.from([0xff, marker, 0, inside.length + 2, ...inside]);
+  const [high, low] = [2400 >> 8, 2400 & 255];
+  const start = Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    part(0xdb, 0, ...Array(64).fill(1)),
+    part(0xc2, 8, high, low, high, low, 1, 1, 0x11, 0),
+    part(0xc4, 0x00, 1, ...Array(15).fill(0), 0x00),
+    part(0xc4, 0x10, 1, 1, ...Array(14).fill(0), 0x00, 0xe0),
+    part(0xda, 1, 1, 0, 0, 0, 0),
+    Buffer.alloc((2400 / 8) ** 2 / 8), // the first layer: one bit for each block of the picture
+  ]);
+  const layer = Buffer.concat([part(0xda, 1, 1, 0, 1, 63, 0), Buffer.from([0xbf, 0xff, 0, 0xbf, 0xff, 0, 0xbf, 0xff, 0])]);
+  return Buffer.concat([start, ...Array(Math.floor((bytes - start.length - 2) / layer.length)).fill(layer), Buffer.from([0xff, 0xd9])]);
+}
 
 const tsx = path.join(repo, 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx');
 /** The publish step, run in a site folder on a file as cms/pipeline/fetch.mjs writes it. */
@@ -199,7 +219,7 @@ async function publishStep() {
   for (const id of ['page.no-publish-time', 'page.untimed-picture']) check(/a time is missing/.test(refusal(id)), `"${id}" is refused because a time is not known (${refusal(id)})`);
   check(has('content/pages/known-picture.mdx'), 'a page published after its picture was added is written, also when the website has the picture already');
   check(has('content/pages/old-picture.mdx'), 'a page showing a picture that only the website has (the database knows nothing of it) is written, whatever the times');
-  check(/does not match its fingerprint/.test(refusal('page.wrong-fingerprint')) && /not a WebP or JPEG|could not be read as a picture/.test(refusal('page.fake-picture')), 'pictures added in time are still checked for what they are');
+  check(/does not match its fingerprint/.test(refusal('page.wrong-fingerprint')) && /could not be read as a WebP or JPEG picture/.test(refusal('page.fake-picture')), 'pictures added in time are still checked for what they are');
 
   // one web address, one thing
   check(/taken-address[.]html is one of the site's own files/.test(refusal('page.taken-address')), `a page may not take the address of a hand-written file (${refusal('page.taken-address')})`);
@@ -282,6 +302,41 @@ async function publishStep() {
   ], {}, '--seconds', '0.05');
   check(slow.status === 2 && /Refused page[.]slow: reading and drawing it took longer than 0[.]05 seconds/.test(slow.said) && record().refused['page.slow'] === 1, `a document that takes too long is refused, and not tried again (${slow.said})`);
   check(!has('content/pages/slow.mdx') && !has('content/pages/raw-html.mdx') && record().docs['page.raw-html'] === 3, 'and what came after it is done');
+
+  // no more can a picture: one that is slow to read has its time, and anything but a photo is not opened at all
+  const drawing = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><style>${'q g,'.repeat(8000)}z{}</style>${'<g>'.repeat(150)}${'<g/>'.repeat(8000)}${'</g>'.repeat(150)}</svg>`); // (minutes)
+  const layers = Array.from({ length: 5 }, (_, i) => layered(900_000 - 1000 * i));
+  const album = Array.from({ length: 60 }, (_, i) => layered(100_000 - 1000 * i));
+  const [frame, other] = await Promise.all([square(1, 2, 3), square(200, 2, 3)]);
+  const moving = await sharp([frame, other], { join: { animated: true } }).webp({ loop: 0, delay: [100, 100] }).toBuffer();
+  const photo = await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 9, g: 9, b: 9 } } }).jpeg().withMetadata({ orientation: 6 }).toBuffer(); // to be shown turned
+  const stored = Object.fromEntries([drawing, ...layers, ...album, moving, photo].map((bytes) => [fingerprint(bytes), { type: 'image/webp', at: added, base64: bytes.toString('base64') }]));
+  const as = (ending: string) => (bytes: Buffer) => img(`/assets/uploads/cms/${fingerprint(bytes)}.${ending}`);
+  const bad = next(
+    [
+      { id: 'page.drawing', kind: 'page', publishedRev: 1, publishedAt: publishTime, data: page('x', as('webp')(drawing)) },
+      { id: 'page.layers', kind: 'page', publishedRev: 1, publishedAt: publishTime, data: page('x', ...layers.map(as('jpg'))) },
+      { id: 'page.album', kind: 'page', publishedRev: 1, publishedAt: publishTime, data: page('x', ...album.map(as('jpg'))) },
+      { id: 'page.moving', kind: 'page', publishedRev: 1, publishedAt: publishTime, data: page('x', as('webp')(moving)) },
+      { id: 'page.misnamed', kind: 'page', publishedRev: 1, publishedAt: publishTime, data: page('x', as('webp')(photo)) },
+      { id: 'page.photo', kind: 'page', publishedRev: 1, publishedAt: publishTime, data: page('A photo', as('jpg')(photo)) },
+    ],
+    stored,
+    '--seconds',
+    '8',
+  );
+  check(/Refused page[.]drawing: picture [a-f0-9]{40}[.]webp: it could not be read as a WebP or JPEG picture/.test(bad.said), `a drawing under a photo's name is not opened (${bad.said})`);
+  check(new RegExp(`Refused page[.]layers: picture ${fingerprint(layers[0])}[.]jpg: reading it took too long`).test(bad.said), `a photo that takes for ever to read is refused, by name (${bad.said})`);
+  check(/Refused page[.]album: picture [a-f0-9]{40}[.]jpg: reading it took too long/.test(bad.said), `all the pictures of a page have that time together (${bad.said})`);
+  check(/Refused page[.]moving: .*it is a moving picture/.test(bad.said) && /Refused page[.]misnamed: .*its name does not match what it is/.test(bad.said), `and so are a moving picture and one that is not what its name says (${bad.said})`);
+  check(['drawing', 'layers', 'album', 'moving', 'misnamed'].every((name) => record().refused[`page.${name}`] === 1 && !has(`content/pages/${name}.mdx`)) && bad.status === 2, 'none of them is tried again');
+  const turned = path.join(cmsDir, `${fingerprint(photo)}.jpg`);
+  check(has('content/pages/photo.mdx') && fs.existsSync(turned), `and the page with an ordinary photo is published (${bad.said})`);
+  if (fs.existsSync(turned)) {
+    const { width, height, orientation } = await sharp(turned).metadata();
+    check(width === 30 && height === 40 && !orientation, `with the photo upright (${width} x ${height}, ${orientation})`);
+  }
+  check(!fs.readdirSync(cmsDir).some((name) => name.endsWith('.clean')) && ['page.drawing', 'page.photo'].every((id) => bad.said.split(NL).some((l) => l.trim() === `Reading ${id}`)), 'and the log names each page before it is begun');
 
   // nor may a page be without end once it is drawn, however few its words are: GitHub would not take the website any more
   const facts = { type: 'ul', children: ['300 people came', 'Open 5 days a week', '3,000 meals'].map((words) => ({ type: 'li', children: [{ type: 'lic', children: [t(words)] }] })) };

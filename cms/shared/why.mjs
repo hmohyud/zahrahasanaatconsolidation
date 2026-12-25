@@ -43,8 +43,6 @@ export const WHY = [
   ['damaged', NOT_FROM_HERE],
   ['does not understand', NOT_FROM_HERE],
   ['is not allowed (', NOT_FROM_HERE],
-  ['is used by the site itself', 'Choose another name.'],
-  ["A page's file name cannot start with", 'That is how the files of stories are named, so a page could take the place of one.'],
 
   // what would not come back from the page's file as it is now (format.ts)
   ['once published', FORMATTING],

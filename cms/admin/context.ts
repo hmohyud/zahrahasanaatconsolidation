@@ -2,6 +2,7 @@
 import { createContext, useContext } from 'react';
 import type { Backend, SiteId } from '../backend/types';
 import type { Ask } from './Dialog';
+import type { Steps } from './steps';
 import type { Other } from './Unpublished';
 import type { BaselineEntry, MediaEntry } from './util';
 
@@ -27,6 +28,8 @@ export type CmsContextValue = {
   confirm: () => Promise<boolean>;
   ask: Ask;
   index: BaselineEntry[]; // every page and story
+  /** What can be undone on a page of this site: it stays for as long as the editor is open */
+  stepsOf: (id: string) => Steps;
   media: MediaEntry[]; // pictures already on the website
   uploaded: string[]; // pictures uploaded during this session
   addUploaded: (path: string) => void;

@@ -6,16 +6,17 @@
  * editor saved to the database, see LeftBehind.tsx.)
  */
 import type { SiteId } from '../backend/types';
+import type { Step } from './steps';
 
 const PREFIX = 'zh-cms-unsent|';
 
 /**
  * What was changed, and what it was changed from: which version of the
  * document's record, and which of its file in the repository (`changed` in
- * the list of pages; changes kept by an earlier editor do not say). And
- * whether it began as a draft left in the database.
+ * the list of pages; changes kept by an earlier editor do not say). Whether
+ * it began as a draft left in the database. And the steps that led to it, for Undo.
  */
-export type Unsent = { data: any; from: number; file?: number; at: number; draft?: boolean };
+export type Unsent = { data: any; from: number; file?: number; at: number; draft?: boolean; steps?: Step[] };
 /** In place of that version, when the file in the repository is no longer the one they were made from. */
 export const OLD_FILE = -1;
 
@@ -42,16 +43,27 @@ export function readUnsent(who: string, site: SiteId, id: string): Unsent | null
   }
 }
 
+/** The last steps, as many as go into a few pages of writing: the browser gives the editor only so much room */
+function lastOf(steps: Step[]): Step[] {
+  let room = 40_000;
+  const first = steps.findLastIndex(({ put }) => (room -= put.length + 60) < 0);
+  return steps.slice(first + 1);
+}
+
 /** False when the changes could not be kept (storage full or switched off), so the person can be told. */
-export function keepUnsent(who: string, site: SiteId, id: string, data: any, from: number, draft = false, file?: number): boolean {
+export function keepUnsent(who: string, site: SiteId, id: string, changes: Omit<Unsent, 'at'>): boolean {
   const s = store();
   if (!s || !who) return false;
-  try {
-    s.setItem(keyOf(who, site, id), JSON.stringify({ data, from, file, at: Date.now(), ...(draft ? { draft } : {}) }));
-    return true;
-  } catch {
-    return false;
+  // without the way back rather than not at all
+  for (const steps of [lastOf(changes.steps || []), []]) {
+    try {
+      s.setItem(keyOf(who, site, id), JSON.stringify({ ...changes, at: Date.now(), steps }));
+      return true;
+    } catch {
+      /* no room */
+    }
   }
+  return false;
 }
 
 export function dropUnsent(who: string, site: SiteId, id: string): void {

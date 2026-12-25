@@ -23,7 +23,7 @@ import { validateDoc } from '../shared/validate.mjs';
 import { whyOf } from '../shared/why.mjs';
 import { useCms } from './context';
 import { Dialog, Line, Notice, NOT_KEPT, saying, Troubles, type Said, type Trouble } from './Dialog';
-import { OpenHow, STEP_PAUSE_MS, sentenceEnds } from './DocEditor';
+import { OpenHow } from './DocEditor';
 import { FieldForm, Forms, type FormContext } from './FieldForm';
 import { CloseIcon, PictureIcon, UndoIcon } from './icons';
 import LeftBehind from './LeftBehind';
@@ -31,6 +31,7 @@ import { dropUnsent, keepUnsent, readUnsent } from './local';
 import PageBar, { stateOf } from './PageBar';
 import Pictures from './Pictures';
 import Recovery from './Recovery';
+import { goesOn, useSteps, type From } from './steps';
 import { tip, Why } from './Tip';
 import { BaselineEntry, checkUploads, destination, historyKey, loadBaseline, previewOrigin, tooDeep } from './util';
 import Versions from './Versions';
@@ -198,7 +199,7 @@ export default function HekEditor({
   /** Opens this page afresh, from its newest record. */
   onReopen: () => void;
 }) {
-  const { backend, site, me, confirm, ask, index, media: onWebsite, phone, setPhone } = useCms();
+  const { backend, site, me, confirm, ask, index, media: onWebsite, stepsOf, phone, setPhone } = useCms();
   const origin = useMemo(() => previewOrigin(), []);
   const frame = useRef<HTMLIFrameElement>(null);
   const [page, setPage] = useState<Page | null>(null);
@@ -227,23 +228,16 @@ export default function HekEditor({
   const [showHidden, setShowHidden] = useState(false);
   const [picking, setPicking] = useState(false);
   const [frameKey, setFrameKey] = useState(0);
-  // the version of the record that the changes kept on this computer were made from
-  const fromRev = useRef(meta ? meta.rev : 0);
   // the changes as stored, without this computer's: getting back to them means there are no changes
   const onSite = useRef('');
   // every change on screen is kept on this computer (false for the moment between a change and keeping it)
   const [saved, setSaved] = useState(false);
-  // Undo and redo, in steps (see STEP_PAUSE_MS): each step is the set of changes as it was before it
-  const past = useRef<Changes[]>([]);
-  const future = useRef<Changes[]>([]);
-  const step = useRef<{ where: string; at: number; ends: number; done: boolean } | null>(null);
-  const [steps, setSteps] = useState({ back: 0, forward: 0 });
+  const { steps, begin, add, go } = useSteps(stepsOf(entry.id));
   const historyNow = useRef<{ undo: () => void; redo: () => void }>({ undo: () => undefined, redo: () => undefined });
   const file = FILES[entry.id];
-  // A change that was left in the database, never published (see LeftBehind), and every version on screen that was made from it.
+  // A change that was left in the database, never published (see LeftBehind), and whether it is what is on the screen
   const leftover = storedChange(state, me);
-  const ofDraft = useRef(new WeakSet<object>());
-  const onDraft = dirty && !!changes && ofDraft.current.has(changes);
+  const onDraft = dirty && !!steps.from.isDraft;
   // while something is on its way the page takes no changes
   const lockedRef = useRef(false);
   lockedRef.current = !!busy;
@@ -318,22 +312,14 @@ export default function HekEditor({
         // not opened as "no changes": publishing from there would quietly drop everything that is published
         if (!d && !u) throw new Problem('What the website has could not be loaded', 'It is not opened, because starting from nothing here could replace it all.');
       }
-      fromRev.current = m ? m.rev : 0;
       const storedVersion = d;
-      past.current = [];
-      future.current = [];
-      step.current = null;
-      setSteps({ back: 0, forward: 0 });
-      if (u) {
-        d = u.data;
-        fromRev.current = u.from;
-      }
+      if (u) d = u.data;
       // changes not published yet may be unfinished: they only have to be of a sane shape (the full check is made before publishing)
       if (!d || typeof d !== 'object' || Array.isArray(d) || tooDeep(d)) throw new Problem('What is stored for this page is damaged');
       // written out only once known to be sound: changes nested without end cannot even be written out
       onSite.current = storedVersion && typeof storedVersion === 'object' && !tooDeep(storedVersion) ? JSON.stringify(onlyChanges(storedVersion)) : '';
       await load(d);
-      if (u && u.draft) ofDraft.current.add(changesRef.current);
+      begin(changesRef.current, u ? { rev: u.from, isDraft: u.draft } : { rev: m ? m.rev : 0 }, u?.steps);
       setLoadError(null);
       // made on an earlier copy of the page: shown on the page as it is now, and to be published again
       setDirty(!!u || (count(d) > 0 && d.base !== built.base));
@@ -387,11 +373,11 @@ export default function HekEditor({
     }
     const built = pageRef.current;
     if (!dirtyNow.current || !built) return true;
-    const ok = keepUnsent(me, site, entry.id, toStore(changesRef.current, built), fromRev.current, ofDraft.current.has(changesRef.current));
+    const ok = keepUnsent(me, site, entry.id, { data: toStore(changesRef.current, built), from: steps.from.rev, draft: steps.from.isDraft, steps: steps.past });
     if (ok) setSaved(true);
     else setTrouble({ list: [NOT_KEPT] });
     return ok;
-  }, [me, site, entry.id]);
+  }, [me, site, entry.id, steps]);
   const keepSoon = useCallback(() => {
     if (keepTimer.current) clearTimeout(keepTimer.current);
     keepTimer.current = setTimeout(keepNow, 400);
@@ -430,11 +416,11 @@ export default function HekEditor({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  /** Puts a set of changes in place, and keeps it on this computer unless it is just what is stored. */
+  /** Puts the set of changes that the steps are at in place, and keeps it on this computer unless it is just what is stored. */
   const put = useCallback(
     (next: Changes) => {
       changesRef.current = next;
-      const same = JSON.stringify(next) === onSite.current;
+      const same = steps.now === onSite.current;
       dirtyNow.current = !same;
       setChanges(next);
       setDirty(!same);
@@ -443,30 +429,17 @@ export default function HekEditor({
       if (same) forget();
       else keepSoon();
     },
-    [keepSoon, forget],
+    [keepSoon, forget, steps],
   );
 
-  const update = useCallback(
-    (next: Changes, where = 'panel') => {
-      if (lockedRef.current) return; // nothing is edited while something is on its way
-      const now = Date.now();
-      const s = step.current;
-      const ends = sentenceEnds(next);
-      if (!s || s.done || s.where !== where || now - s.at > STEP_PAUSE_MS) {
-        past.current = [...past.current.slice(-99), changesRef.current];
-        step.current = { where, at: now, ends, done: false };
-      } else {
-        s.at = now;
-        if (ends > s.ends) s.done = true; // a sentence has just been finished: what comes next is a new step
-        s.ends = ends;
-      }
-      future.current = [];
-      setSteps({ back: past.current.length, forward: 0 });
-      if (ofDraft.current.has(changesRef.current)) ofDraft.current.add(next);
-      put(next);
-    },
-    [put],
-  );
+  const update = (changed: Changes, where = 'panel') => {
+    if (lockedRef.current) return; // nothing is edited while something is on its way
+    const next = onlyChanges(changed);
+    add(next, where, { isTyped: true });
+    put(next);
+  };
+  const updateNow = useRef(update);
+  updateNow.current = update;
 
   /** Notes whether the page now shows the stored value of one change. */
   const noteShown = useCallback((key: string, how: 'ok' | 'missing' | 'refused') => {
@@ -504,7 +477,7 @@ export default function HekEditor({
         noteShown(says.key, says.how);
       } else if (says.type === 'text') {
         const c = changesRef.current;
-        update({ ...c, text: withEntry(c.text, says.key, says.nodes) }, `text:${says.key}`);
+        updateNow.current({ ...c, text: withEntry(c.text, says.key, says.nodes) }, `text:${says.key}`);
         noteShown(says.key, 'ok'); // it was read from the page, so the page shows it
       } else if (says.type === 'undo' || says.type === 'redo') {
         historyNow.current[says.type]();
@@ -516,7 +489,7 @@ export default function HekEditor({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [origin, post, update, noteShown]);
+  }, [origin, post, noteShown]);
 
   // The page itself is told too when it is locked and when it is open again: what is typed while a version
   // is on its way would be on the screen and in no version.
@@ -542,7 +515,7 @@ export default function HekEditor({
       if (!next) return null;
       setRev(next.rev);
       setState(next);
-      if (fromRev.current === rev) fromRev.current = next.rev; // this was done here: changes made here still start from the newest version
+      goesOn(steps, rev, next.rev);
       setNotice(done);
       onSaved(next);
       return next;
@@ -562,7 +535,7 @@ export default function HekEditor({
   if (!changes || !page) return <div className="cms-wait" role="status" aria-label="Opening" />;
 
   // these changes were begun on an older version than the one they would replace
-  const isOlder = dirty && fromRev.current !== rev;
+  const isOlder = dirty && steps.from.rev !== rev;
   const changer = (state && (state.publishedBy || state.by)) || 'someone else';
   /** Answers whether it was published */
   const publish = async (isWithOthers = false): Promise<boolean> => {
@@ -598,13 +571,9 @@ export default function HekEditor({
     return reload(state);
   };
   /** Starts the page again from another set of changes, as a change made here: Undo brings back what was on screen. */
-  const swapFor = async (data: any, draft: boolean) => {
-    past.current = [...past.current.slice(-99), changesRef.current];
-    future.current = [];
-    step.current = null;
-    setSteps({ back: past.current.length, forward: 0 });
+  const swapFor = async (data: any, from?: From) => {
     await load(data);
-    if (draft) ofDraft.current.add(changesRef.current);
+    add(changesRef.current, '', { from });
     dirtyNow.current = true;
     setDirty(true);
     setNotice(null);
@@ -614,7 +583,7 @@ export default function HekEditor({
   const takeOut = async () => {
     setShowHidden(false);
     if (lockedRef.current) return;
-    await swapFor({ ...without(changesRef.current, notShown(shownRef.current)), base: storedBase }, onDraft);
+    await swapFor({ ...without(changesRef.current, notShown(shownRef.current)), base: storedBase });
   };
   /** Shows the draft left in the database. */
   const openDraft = async () => {
@@ -624,8 +593,7 @@ export default function HekEditor({
     try {
       const d = await read(leftover!);
       if (!d || typeof d !== 'object' || Array.isArray(d) || tooDeep(d)) throw new Problem('What is stored for it is damaged');
-      fromRev.current = rev;
-      await swapFor(d, true);
+      await swapFor(d, { rev, isDraft: true });
     } catch (e: any) {
       const { words, why } = saying(e);
       setTrouble({ list: [{ words: 'This draft cannot be opened', why: [`${words}.`, why, 'The website keeps what it has.'].filter(Boolean).join(' ') }] });
@@ -643,22 +611,18 @@ export default function HekEditor({
   };
 
   /** Goes one step back (or forward again): the page is drawn afresh with exactly that set of changes. */
-  const travel = (from: React.MutableRefObject<Changes[]>, to: React.MutableRefObject<Changes[]>) => {
-    if (!from.current.length || lockedRef.current || busy) return;
-    const version = from.current[from.current.length - 1];
-    from.current = from.current.slice(0, -1);
-    to.current = [...to.current, changesRef.current];
-    step.current = null;
-    setSteps({ back: past.current.length, forward: future.current.length });
-    put(version);
+  const travel = (to: 'past' | 'future') => {
+    const next = lockedRef.current || busy ? null : go(to);
+    if (!next) return;
+    put(next.doc);
     setSelected(null);
     setTyped(null);
     setShown(null);
     setReady(false);
     setFrameKey((k) => k + 1);
   };
-  const undo = () => travel(past, future);
-  const redo = () => travel(future, past);
+  const undo = () => travel('past');
+  const redo = () => travel('future');
   historyNow.current = { undo, redo };
 
   /* ---- the link or the picture that was clicked */
@@ -721,8 +685,8 @@ export default function HekEditor({
         state={stateOf({ meta: state, dirty, saved, busy, later: true })}
         undo={undo}
         redo={redo}
-        canUndo={!busy && steps.back > 0}
-        canRedo={!busy && steps.forward > 0}
+        canUndo={!busy && steps.past.length > 0}
+        canRedo={!busy && steps.future.length > 0}
         phone={phone}
         onPhone={setPhone}
         onVersions={() => setShowVersions(true)}
@@ -826,7 +790,7 @@ export default function HekEditor({
             if (lockedRef.current || !old || typeof old !== 'object' || Array.isArray(old) || tooDeep(old)) return;
             if (dirty && !(await ask({ title: 'Replace your changes with this version?', why: 'Undo brings them back.', yes: 'Replace' }))) return;
             setShowVersions(false);
-            await swapFor(old, false);
+            await swapFor(old, { rev: steps.from.rev });
             setNotice({ words: 'Brought back. Publish it to put it on the website.' });
           }}
         />

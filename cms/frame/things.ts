@@ -5,7 +5,7 @@
  */
 import { asset } from '../../lib/url';
 import { hasMarker, markersIn } from '../shared/tagging.mjs';
-import { letters } from './typing';
+import { letters } from '../admin/util';
 
 export type Path = (string | number)[];
 /** One field of a document (markDocument in cms/shared/tagging.mjs) */

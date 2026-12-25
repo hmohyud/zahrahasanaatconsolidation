@@ -10,7 +10,7 @@ import { useCms } from './context';
 import { NOT_KEPT, saying, Wrong, type Said } from './Dialog';
 import { Unsent, dropUnsent, keepUnsent, readUnsent } from './local';
 import { Why } from './Tip';
-import { BaselineEntry, loadBaselineIfAny } from './util';
+import { BaselineEntry, loadByHand } from './util';
 import Versions from './Versions';
 
 type Props = {
@@ -93,13 +93,14 @@ export default function Recovery({ entry, meta, trouble, onSaved, onStale, onReo
           id={entry.id}
           kind={entry.kind}
           // (a Humrahe Khair page's first version is compared with "no changes", as in its own editor)
-          before={() => (entry.kind === 'hek' ? Promise.resolve({}) : loadBaselineIfAny(site, entry.id))}
+          before={() => (entry.kind === 'hek' ? Promise.resolve({}) : loadByHand(site, entry))}
+          changed={entry.changed}
           onClose={() => setShowVersions(false)}
           // there is no open document to bring it back into: it opens as changes kept on this computer
           onRestore={async (old) => {
             if (kept && !(await ask({ title: 'Replace your changes with this version?', why: 'This cannot be undone.', yes: 'Replace' }))) return;
             setShowVersions(false);
-            if (keepUnsent(me, site, entry.id, old, rev, false, entry.changed)) onReopen();
+            if (keepUnsent(me, site, entry.id, { data: old, from: rev, file: entry.changed })) onReopen();
             else setError(NOT_KEPT);
           }}
         />

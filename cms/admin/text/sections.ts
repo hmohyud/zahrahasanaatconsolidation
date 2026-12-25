@@ -128,12 +128,17 @@ export function addAfter({ state, view, schema }: Editor, sections: Section[], {
   return true;
 }
 
+/** Where the first thing of a section stands, after its title */
+export function insideOf(doc: PMNode, { from, headed }: Section): number {
+  const first = doc.nodeAt(from)!;
+  return headed || first.type.name === 'section' ? from + first.nodeSize : from;
+}
+
 /** Where a new section can begin at the cursor: not at the first words of one */
-function placeHere(state: Editor['state'], { from, headed }: Section): number | null {
+function placeHere(state: Editor['state'], section: Section): number | null {
   const { $from } = state.selection;
   const at = $from.depth ? $from.before(1) : $from.pos;
-  const first = from + (headed || state.doc.nodeAt(from)!.type.name === 'section' ? state.doc.nodeAt(from)!.nodeSize : 0);
-  return at > first ? at : null;
+  return at > insideOf(state.doc, section) ? at : null;
 }
 export const canBegin = (state: Editor['state'], section: Section): boolean => placeHere(state, section) !== null;
 

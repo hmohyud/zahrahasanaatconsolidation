@@ -21,7 +21,7 @@ import { createPortal } from 'react-dom';
 import type { StoryCard } from '../../components/StoriesView';
 import type { Tile } from '../../lib/content';
 import { siteClasses } from '../../lib/looks.mjs';
-import { Forms, type FormContext } from '../admin/FieldForm';
+import { Forms, parted, type FormContext } from '../admin/FieldForm';
 import { frameCss } from '../admin/styles';
 import { is, WIDE } from '../admin/text/beside';
 import { newStep, type Change } from '../admin/text/Drawer';
@@ -132,7 +132,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
 
   // Words that are typed where they stand. Until that ends the page stays as it is drawn, for the site must not
   // touch them (`drawing` below); after an undo the typing goes on.
-  const typing = useRef<{ at: string; end: () => void } | null>(null);
+  const typing = useRef<{ at: string; end: (isReplaced?: boolean) => void } | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const drawing = useRef<React.ReactNode>(null);
   const again = useRef('');
@@ -148,9 +148,12 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
       if (!words) return false;
       typing.current?.end();
       holdMenu(words);
+      const { field } = fieldsAt(kind, path);
       const end = typeIn(words, value, {
         at: start,
-        lines: fieldsAt(kind, path).field.type === 'text' && value.includes('\n'),
+        lines: field.type === 'text' && value.includes('\n'),
+        name: parted(field.label).name,
+        isNeeded: !!field.required,
         onType: (now) => send({ type: 'patch', path, ...(now ? { value: now } : { remove: true }) }),
         onEnd() {
           typing.current = null;
@@ -178,7 +181,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
         else if (m.ack < localSeq.current) return;
         if (typing.current && !(isSame && before!.formKey === m.formKey && !m.locked)) {
           again.current = isSame && !m.locked ? typing.current.at : '';
-          typing.current.end();
+          typing.current.end(true);
         }
         if (before && before.kind !== 'site') beneath.current = { kind: before.kind, docId: before.docId, data: before.data };
         takeMedia(m.pending);
@@ -321,6 +324,8 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
     if (!root || typing.current) return;
     const header = document.querySelector<HTMLElement>('.site-header');
     document.documentElement.style.setProperty('--cms-top', `${header ? header.offsetHeight : 0}px`);
+    // What moves on the homepage, and on a page beneath the menus, is public/site.js. (A text that is edited stands still)
+    if (below || doc?.kind === 'home' || (doc?.kind === 'site' && !doc.view)) document.dispatchEvent(new Event('drawn'));
     const fields: Field[] = doc && marked ? marked.fields : [];
     // (a programme of the homepage shows the photo of its page, and has a focal point of its own for it)
     places.current = locate(root, fields, ({ type, path, owner }) => (type === 'image' || type === 'video' ? valueAt(doc!.data, path) : type === 'focus' ? photoAt(valueAt(doc!.data, [...owner, 'href']))?.src : null));
@@ -419,7 +424,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
           <SiteDrawer
             page={{ kind: doc.kind, docId: doc.docId, view: doc.view, doc: safe, stories, tiles, site: siteNow.current, home: doc.kind === 'home' ? safe : home }}
             at={open.at}
-            first={open.first}
+            aim={open}
             elementOf={(at) => elementOf(places.current, at)}
             onOpen={show}
             onChange={(path, value, step) => patch(path, value, step || newStep())}

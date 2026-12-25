@@ -319,6 +319,75 @@ async function main() {
   }
   console.log(`${settings} choices of the blocks set and cleared`);
 
+  // a photo on a line of its own, with the words that the site sets under it; and links
+  let alone = 0;
+  for (const page of pages) {
+    const text = open(page);
+    const before = text.file();
+    const { editor } = text;
+    const here = () => blocks.blockIn(editor.state)!;
+    const under = () => blocks.stretchOf(editor.state.doc, here())!.caption;
+    const lines: number[] = [];
+    editor.state.doc.forEach((node: PMNode, pos: number) => {
+      if (node.type.name === 'paragraph' && node.childCount === 1 && node.firstChild!.type.name === 'image') lines.push(pos);
+    });
+    for (const at of lines) {
+      const pick = () => editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at + 1)));
+      pick();
+      const caption = under();
+      if (caption === null || (caption?.childCount === 1 && caption.firstChild!.marks.length === 1)) {
+        blocks.setCaption(editor, here(), 'What it ');
+        blocks.setCaption(editor, here(), 'What it shows');
+        if (under()?.textContent !== 'What it shows') fail(`${page.name}: a photo does not get its caption`);
+        if (!text.file().includes('*What it shows*')) fail(`${page.name}: a caption is not written`);
+        text.sound('a caption');
+        blocks.setCaption(editor, here(), caption?.textContent);
+        text.check('a caption put back', before);
+      }
+      for (const by of [1, -1] as const) {
+        if (!blocks.canMove(editor.state, here(), by)) continue;
+        blocks.move(editor, here(), by);
+        if (under()?.textContent !== caption?.textContent) fail(`${page.name}: a photo was moved without its caption`);
+        text.sections();
+        blocks.move(editor, here(), -by as 1 | -1);
+        text.check('a photo moved and moved back', before);
+      }
+      blocks.duplicate(editor, here());
+      if (under()?.textContent !== caption?.textContent) fail(`${page.name}: a photo was copied without its caption`);
+      blocks.remove(editor, here());
+      text.check('a photo copied and taken out', before);
+      alone++;
+    }
+
+    // one that is put in cuts no word, and a word becomes a link and is none again
+    let word: { from: number; to: number } | null = null;
+    editor.state.doc.forEach((node: PMNode, pos: number) => {
+      const plain = node.type.name === 'paragraph' && node.childCount === 1 && !node.firstChild!.marks.length && /[a-z]{4,}/.exec(node.textContent);
+      if (plain && !word) word = { from: pos + 1 + plain.index, to: pos + 1 + plain.index + plain[0].length };
+    });
+    if (!word) continue;
+    const { from, to } = word;
+    const cursor = (a: number, b = a) => editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, a, b)));
+    const said = editor.state.doc.textBetween(from, to);
+    cursor(from + 2);
+    blocks.add(editor, schema.nodes.paragraph.create(null, schema.nodes.image.create({ src: 'assets/uploads/photo.jpg' })));
+    if (here()?.node.attrs.src !== 'assets/uploads/photo.jpg') fail(`${page.name}: a photo that was put in is not the one that is selected`);
+    if (text.file().replace(`![](assets/uploads/photo.jpg)`, '').replace(/\n{3,}/g, LF + LF).trim() !== before.trim()) fail(`${page.name}: a photo that was put in changes the text around it`);
+    blocks.remove(editor, here());
+    text.check('a photo put in and taken out', before);
+    cursor(from, to);
+    blocks.setLink(editor, 'education.html', 'Education');
+    if (!text.file().includes(`[${said}](education.html)`)) fail(`${page.name}: a word does not become a link`);
+    if (editor.state.selection.from !== to || editor.state.selection.$from.marksAcross(editor.state.selection.$from)?.length) fail(`${page.name}: what is typed after a link is a part of it`);
+    cursor(from, to);
+    blocks.setLink(editor, '', '');
+    text.check('a link made and taken away', before);
+    cursor(from);
+    blocks.setLink(editor, 'mailto:name@example.org', 'name@example.org');
+    if (count(text.file(), 'name@example.org') - count(before, 'name@example.org') !== 2) fail(`${page.name}: a link does not bring its own words where none are selected`);
+  }
+  console.log(`${alone} photos moved and copied with their captions`);
+
   // the looks of a page or a story as a whole are settings beside its text
   const looksOf = (kind: 'page' | 'story'): any[] => (KINDS[kind].fields as any[]).find((f) => f.name === 'look').fields;
   for (const kind of ['page', 'story'] as const) {

@@ -228,9 +228,11 @@ few words says more about them.
 - **Undo and Redo** (also Ctrl+Z and Ctrl+Y, on the page too) go back and
   forth in steps: typing in one place is one step until a pause of a second
   and a half, the end of a sentence, or work somewhere else.
-- **The words beside the page's name** say how it stands: "On the website",
-  "Saved here" (changed on this computer, and not published), "Online soon"
-  (published a moment ago), "New page" or "Off the website".
+- **The words beside the page's name** say how it stands: "On the website"
+  (never changed from here), "Saved here" (changed on this computer, and not
+  published), "Online soon" (published a moment ago), "Published", "New page"
+  or "Off the website". "Published" says what was done here, not what the
+  website shows. When it matters, look at the page on the website itself.
 - **Changes.** What you change is kept in this browser, on this computer,
   until you publish it: moving to another page, closing the tab or being
   signed out loses nothing, and nothing is asked first. To forget it, open
@@ -243,7 +245,8 @@ few words says more about them.
   can publish 30 times within an hour.
 - **Earlier versions** lists everything that was published of a page: who and
   when, and "What changed". "Bring back" puts one on the screen, and Publish
-  puts it on the website.
+  puts it on the website. "As it was before" is the page as it stood before
+  anyone changed it from here.
 - **Other people's work shows up by itself**, normally as it happens. If
   someone publishes the page you have open and you have no changes on it, it
   is opened again with a note. If you have changes they are left alone: a
@@ -360,10 +363,11 @@ was broken in a few words, and explains it behind a "?" (the explanations are in
   like that could hold up publishing for everyone. (The numbers are `LIMITS`
   in `cms/shared/schema.mjs`. The longest page today has under 20,000
   characters.)
-- **A web address that is already in use.** A page's name cannot start with
-  `story-`, a story's must, and neither can use a name the site keeps for
-  itself or one that another page or story has. A name cannot be changed
-  later.
+- **A web address that is already in use.** The editor takes it from the title
+  of a new page, with a number where it is taken, so this only stops what did
+  not come from the editor. A page's name cannot start with `story-`, a
+  story's must, and neither can use a name the site keeps for itself or one
+  that another page or story has. A name cannot be changed later.
 - **A homepage or menu with a main part missing.** The homepage keeps its
   hero, feature band and bottom call-to-action; the menus keep the site title,
   the main menu and the footer.
@@ -541,8 +545,11 @@ others, so look for what failed: GitHub → Actions.
   nobody here changed it, somebody else did. At "Sign in to Google": see
   "Renaming or moving the repository". Anywhere else the database did not
   answer, and the next run tries again.
-- *The "apply" job failed, and its log names no refused page.* The code itself
-  is broken: undo the last change to it.
+- *The "apply" job failed, and its log names no refused page.* If GitHub ended
+  it after its 45 minutes, the last line that begins with "Reading" names the
+  page it was at. Open that page in the editor, bring back the last good
+  version ("Earlier versions") and publish it. If it broke off sooner, the
+  code itself is broken: undo the last change to it.
 - *The "commit" job failed with "Refused: …".* It was handed something that is
   not what was read from the database, and wrote nothing. If it happens
   again, one of the installed packages may have been tampered with: stop
@@ -1096,7 +1103,9 @@ project does it in the Firebase console:
    page, and hold the links for giving and the contact details. For a page
    that should not say what it says: open it, "Earlier versions", "Bring
    back" beside the last good one, and Publish. "Put back on the website"
-   returns a page that was taken off ("Working in the editor").
+   returns a page that was taken off ("Working in the editor"). If
+   publishing was stopped, use "Enable workflow" and Run workflow now. Then
+   look at each page on the website itself.
 7. Tell the other owners what was done and when. The console writes nothing
    in the editor's activity log (Google's audit log does record it, if it
    was turned on as described under "Where a change came from").

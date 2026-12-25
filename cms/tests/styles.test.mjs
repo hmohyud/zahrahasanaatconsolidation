@@ -6,7 +6,7 @@ import pageStyles from '../../scripts/page-styles.mjs';
 
 let failures = 0;
 const PAGE = '<html lang="en" class="colours--wine"><body><main id="main"><h2 class="medal medal--keel">Food</h2><ul class="cards"><li style="color:var(--given)">One</li></ul><svg viewBox="0 0 1 1"><path d="M0 0"/></svg></main></body></html>';
-const SCRIPT = "html.classList.add('js'); html.classList.toggle('nav-open', open); el.className = 'lightbox';";
+const SCRIPT = "/* absent, for it isn't 'missing' */ html.classList.add('js'); html.classList.toggle('nav-open', open); // what's absent\nvar absent = 'https://site.example'; el.className = 'lightbox';";
 const is = (what, css, expected) => {
   const got = pageStyles(css, SCRIPT)(PAGE).replace(/\s+/g, ' ');
   if (got === expected) return;
@@ -30,7 +30,7 @@ stays('a list of which one is there', '.absent,.cards{color:red}');
 stays('what stands in :not and :nth-child', 'li:not(.absent):nth-child(2n+1){color:red}');
 stays('an escaped name', '.a\\:b{color:red}');
 stays('capitals in a drawing', 'svg Path{fill:red}');
-goes('a class that is nowhere', '.absent{color:red}');
+goes('a class that is nowhere, though the script has a part of that name', '.absent{color:red}');
 goes('a class that is nowhere, inside one that is', '.cards .absent li{color:red}');
 goes('none of several', ':is(.absent,.missing) li{color:red}');
 goes(':has of what is nowhere', '.cards:has(.absent){color:red}');

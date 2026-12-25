@@ -3,13 +3,14 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, us
 import { clearDemoData } from '../backend/demo';
 import { Access, Backend, CmsUser, DocMeta, Problem, SITES, SiteId } from '../backend/types';
 import Activity from './Activity';
+import { startOf, useClosesWithBack, useTrail } from './address';
 import { CmsContext, type CmsContextValue } from './context';
 import { Asking, Line, Notice, type Ask, type Question, type Said } from './Dialog';
 import DocEditor, { OpenHow, titleOf } from './DocEditor';
 import HekEditor from './HekEditor';
 import { BackIcon, ChevronDownIcon, ChevronUpIcon, DotsIcon, HomeIcon } from './icons';
 import { dropUnsent, keepUnsent, readUnsent, unsentIds } from './local';
-import NewDoc, { blank } from './NewDoc';
+import NewDoc, { blank, freeName } from './NewDoc';
 import NoEmail from './NoEmail';
 import { IconButton } from './PageBar';
 import Pages, { HOME, type Place, type Row } from './Pages';
@@ -17,10 +18,11 @@ import People from './People';
 import Recovery from './Recovery';
 import { ConfirmSignIn, signInProblem, type Confirming } from './SignIn';
 import StageFrame, { useStage } from './Stage';
+import { goesOn, noSteps, type Steps } from './steps';
 import { useMedia } from './text/beside';
 import { tip } from './Tip';
 import { whyLook, type Other } from './Unpublished';
-import { BaselineEntry, checkUploads, MediaEntry, loadBaselineIndex, loadMediaList, mergeMetas, nameOf, slugOf } from './util';
+import { BaselineEntry, checkUploads, docIdFor, MediaEntry, loadBaselineIndex, loadMediaList, mergeMetas, nameOf, slugOf } from './util';
 
 // set while the bar at the top is folded away, so a new tab opens the same way
 const BAR_HIDDEN = 'zh-cms-bar-hidden';
@@ -44,9 +46,19 @@ class Fence extends React.Component<{ children: React.ReactNode; fallback: (mess
   }
 }
 
+/** Behind an open menu */
+function Backdrop({ onClose }: { onClose: () => void }) {
+  useClosesWithBack(onClose);
+  return <div className="cms-backdrop" onClick={onClose} />;
+}
+
 export default function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser; access: Access }) {
   const allowed = SITES.filter((s) => access.sites.includes(s.id));
-  const [site, setSite] = useState<SiteId>(allowed[0].id);
+  const [start] = useState(() => {
+    const place = startOf(user.email);
+    return place && access.sites.includes(place.site) ? place : null;
+  });
+  const [site, setSite] = useState<SiteId>(start ? start.site : allowed[0].id);
   const [baseline, setBaseline] = useState<BaselineEntry[]>([]);
   const [metas, setMetas] = useState<Record<string, DocMeta>>({});
   const [created, setCreated] = useState<BaselineEntry[]>([]);
@@ -62,13 +74,18 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   // what is open; `count` goes up every time a document is opened, so that opening one again loads it afresh instead of reusing what was on screen
   const [open, setOpen] = useState<{ place: Place | null; count: number }>({ place: null, count: 0 });
   const [wanted, setWanted] = useState(''); // clicked, and waiting for the list to be read again
-  const [trail, setTrail] = useState<Place[]>([]); // where the editor has been, for Back
-  const pendingOpen = useRef<Place | null>(null); // where to go once the other site has loaded
+  const pendingOpen = useRef<Place | null>(start); // where to go once the site has loaded
   const [note, setNote] = useState<Said | null>(null); // why the open document was opened again
+  // what can be undone on every page that was open
+  const steps = useRef(new Map<string, Steps>());
+  const stepsOf = (id: string): Steps => {
+    const key = `${site}|${id}`;
+    if (!steps.current.has(key)) steps.current.set(key, noSteps());
+    return steps.current.get(key)!;
+  };
   const stage = useStage();
   const { listen, send, enter } = stage;
   const [drawn, setDrawn] = useState(0);
-  const [phone, setPhone] = useState(false);
 
   const [menu, setMenu] = useState<'pages' | 'account' | 'publish' | null>(null);
   const [screen, setScreen] = useState<'people' | 'activity' | 'page' | 'story' | null>(null);
@@ -80,6 +97,10 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const isSmall = useMedia('(max-width: 719px)');
+  // the page as on a phone, or as on a computer: a screen shows it its own way unless somebody wants the other
+  const [isOther, setOther] = useState(false);
+  const phone = isSmall !== isOther;
+  const setPhone = useCallback((on: boolean) => setOther(on !== isSmall), [isSmall]);
 
   // the bar can be folded away to see more of the page; a small tab at the top brings it back
   const [barHidden, setBarHidden] = useState(() => {
@@ -242,7 +263,6 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
             }),
         );
         setLoading(false);
-        // the editor opens on the homepage, or on the page it was on its way to from the other site
         const want = pendingOpen.current;
         pendingOpen.current = null;
         show(want && want.site === site && (known.has(want.id) || unsent.includes(want.id)) ? want : { site, id: HOME[site], view: '', menus: false, focus: '', under: '' });
@@ -302,12 +322,22 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   rowsNow.current = rows;
 
   const { place, count } = open;
+  const trail = useTrail(user.email, (to) => {
+    const isThere = access.sites.includes(to.site) && (to.site !== site || rows.some((r) => r.id === to.id));
+    if (isThere) go({ ...to, again: true });
+    else if (place) trail.arrive(place, name);
+  });
   // what is to be edited at once can only be so if the keyboard is in the page's window
   useEffect(() => {
     if (place?.focus) enter();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count]);
   const current = rows.find((r) => r.id === place?.id) || null;
+  const name = current && place ? nameOf(current, place.menus ? '' : place.view) : 'Opening…';
+  useEffect(() => {
+    if (current && place) trail.arrive(place, name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count]);
   const liveRev = current?.meta ? current.meta.rev : 0;
   // The version of its record the open editor is working from: the one it was
   // opened with, then each one its own changes produced. Noted as the editor
@@ -358,20 +388,19 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
     },
     [refresh, show, send],
   );
-  /** Goes to a document on either site, remembering where the editor was, so that Back returns there. */
+  /** Goes to a document on either site. */
   const go = useCallback(
-    (to: Partial<Place> & { id: string }, remember = true) => {
+    (to: Partial<Place> & { id: string }) => {
       const target: Place = { site: siteNow.current, view: '', menus: false, focus: '', under: '', ...to };
       if (!access.sites.includes(target.site)) return;
-      const here = openNow.current.place;
-      if (remember && here) setTrail((t) => [...t.slice(-40), { ...here, focus: '' }]);
+      if (!target.again) trail.leave(target);
       setMenu(null);
       if (target.site === siteNow.current) return fetchAndShow(target);
       // the other site's list is loaded first; then this is opened (see where each site is loaded)
       pendingOpen.current = target;
       setSite(target.site);
     },
-    [access.sites, fetchAndShow],
+    [access.sites, fetchAndShow, trail],
   );
   /** A link or button on the page itself, or a cog. */
   const openLinked = useCallback(
@@ -385,12 +414,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
     },
     [go],
   );
-  const back = () => {
-    const last = trail[trail.length - 1];
-    if (!last) return;
-    setTrail(trail.slice(0, -1));
-    go(last, false);
-  };
+  const back = () => window.history.back();
   const reopen = useCallback(() => {
     if (openNow.current.place) fetchAndShow({ ...openNow.current.place, focus: '' });
   }, [fetchAndShow]);
@@ -501,6 +525,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
         if (!(await confirmFor('publish'))) return setMenu(null);
         const meta = await backend.publish(site, { id, kind: row.kind, title: titleOf(row.kind, kept.data, row.title) }, 'publish', kept.data, kept.from);
         if (readUnsent(user.email, site, id)?.at === kept.at) dropUnsent(user.email, site, id);
+        goesOn(stepsOf(id), kept.from, meta.rev);
         take([meta]);
       } catch (e: any) {
         refresh().catch(() => undefined);
@@ -520,6 +545,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
       confirm: () => confirmFor('publish'),
       ask,
       index: rows,
+      stepsOf,
       media,
       uploaded,
       addUploaded: (path) => setUploaded((all) => (all.includes(path) ? all : [path, ...all])),
@@ -537,7 +563,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [backend, site, user.email, confirmFor, ask, rows, media, uploaded, stage, phone, stateSlot, barSlot, menuSlot, others, menu, go],
+    [backend, site, user.email, confirmFor, ask, rows, media, uploaded, stage, phone, setPhone, stateSlot, barSlot, menuSlot, others, menu, go],
   );
 
   const isOwner = access.role === 'owner';
@@ -559,12 +585,12 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
         onClick={(e) => menu && !(e.target as Element).closest('.cms-drop, [aria-expanded]') && setMenu(null)}
       >
         <div className="cms-btn-group cms-roomy" role="group" aria-label="Where to go">
-          <IconButton name="Back" more="To where you were" icon={<BackIcon />} on={back} off={!trail.length} />
+          <IconButton name="Back" more="To where you were" icon={<BackIcon />} on={back} off={trail.isAtStart} />
           <IconButton name="Homepage" icon={<HomeIcon />} on={() => go({ site: allowed[0].id, id: HOME[allowed[0].id] })} />
         </div>
         <div className="cms-here">
           <button type="button" className="cms-btn cms-loc" {...tip('All pages', 'Go to any page, or add one')} aria-expanded={menu === 'pages'} onClick={() => toggle('pages')}>
-            <b className="cms-where">{current && place ? nameOf(current, place.menus ? '' : place.view) : 'Opening…'}</b>
+            <b className="cms-where">{name}</b>
             <ChevronDownIcon />
           </button>
           <span className="cms-state" ref={setStateSlot} />
@@ -576,14 +602,14 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
         <button ref={hideButton} type="button" className="cms-btn cms-btn--icon cms-btn--ghost cms-roomy" {...tip('Hide the bar')} onClick={() => foldBar(true)}>
           <ChevronUpIcon />
         </button>
-        {menu && <div className="cms-backdrop" onClick={() => setMenu(null)} />}
+        {menu && <Backdrop onClose={() => setMenu(null)} />}
         {menu === 'account' && (
           <div className="cms-drop cms-menu" role="menu" aria-label={isSmall ? 'More' : 'Your account'}>
             {isSmall && (
               <>
                 <div className="cms-menu-part" ref={setMenuSlot} />
                 <div className="cms-menu-part">
-                  {item('Back', back, !trail.length)}
+                  {item('Back', back, trail.isAtStart)}
                   {item('Hide the bar', () => foldBar(true))}
                 </div>
               </>
@@ -667,15 +693,15 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
       {(screen === 'page' || screen === 'story') && (
         <NewDoc
           kind={screen}
-          taken={rows.map((r) => r.id)}
           onClose={() => setScreen(null)}
-          onCreate={async (entry, photos) => {
-            setCreated((c) => [...c, entry]);
+          onCreate={async (title, photos) => {
             setScreen(null);
-            // (someone else may have made it a moment ago: then it opens as they left it)
+            // (someone else may have made one of that name a moment ago)
             await refresh().catch(() => undefined);
-            if (!metasNow.current[entry.id]) keepUnsent(user.email, site, entry.id, blank(entry.kind, entry.title, photos), 0);
-            go({ id: entry.id, focus: 'body' });
+            const id = docIdFor(screen, freeName(screen, title, [...rowsNow.current.map((r) => r.id), ...Object.keys(metasNow.current)]));
+            setCreated((c) => [...c, { id, kind: screen, title }]);
+            keepUnsent(user.email, site, id, { data: blank(screen, title, photos), from: 0 });
+            go({ id, focus: 'body' });
           }}
         />
       )}

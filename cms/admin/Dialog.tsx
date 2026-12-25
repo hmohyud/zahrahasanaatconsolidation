@@ -1,5 +1,6 @@
 /** A window over the page, a question in one, and a line above the page. What explains any of them is behind its (?) */
 import React, { useEffect, useRef, useState } from 'react';
+import { useClosesWithBack } from './address';
 import { CloseIcon } from './icons';
 import { tip, Why } from './Tip';
 
@@ -19,6 +20,7 @@ export const Face = ({ children }: { children: React.ReactNode }) => (
 /** `kind`: a wide one, or one that takes the whole window and has the website's face */
 export function Dialog({ title, why, onClose, children, kind }: { title: string; why?: string; onClose: () => void; children: React.ReactNode; kind?: 'wide' | 'face' }) {
   const box = useRef<HTMLDivElement>(null);
+  useClosesWithBack(onClose);
   // the keyboard comes in here, stays in here, and goes back to where it was
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;

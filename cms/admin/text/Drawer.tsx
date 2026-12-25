@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { WORDS_BESIDE } from '../../../lib/looks.mjs';
-import { FieldForm, Forms, parted } from '../FieldForm';
+import { FieldForm, Forms, isFrom, parted } from '../FieldForm';
 import { BackIcon, ChevronDownIcon, CloseIcon, PictureIcon, PlusIcon } from '../icons';
 import { tip, Why } from '../Tip';
 import { FINGER, is, isCalm, useBeside } from './beside';
@@ -61,6 +61,8 @@ export type Face = {
   /** Its first words are what it was opened for */
   words?: boolean;
 };
+/** What the drawer was opened for: the part of the face that is seen at first, and the words or the photo that were tapped on the page (every tap has its number) */
+export type Aim = { first: string; tapped?: Element | null; n?: number };
 /** Something about the page, or about the site, is to change (undefined: it is taken out). `step` tells an action of its own
  *  from the next one, for undo */
 export type Change = (path: (string | number)[], value: any, step?: string) => void;
@@ -128,11 +130,15 @@ function Whole({ group, ...tiles }: { group: Group } & Omit<React.ComponentProps
   );
 }
 
-export default function Drawer({ face, first = '', onClose }: { face: Face; first?: string; onClose: () => void }) {
+export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; onClose: () => void }) {
+  const { first } = aim;
+  const tapped = aim.tapped ? aim.tapped.getAttribute('src') || aim.tapped.textContent! : '';
+  const at = () => (aim.tapped?.isConnected ? aim.tapped.getBoundingClientRect() : face.at());
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const { pick } = React.useContext(Forms);
-  const isBeside = useBeside(box, face.at);
+  const forms = React.useContext(Forms);
+  const { pick } = forms;
+  const isBeside = useBeside(box, at);
   const show = (seen: Seen) => reveal(seen, box.current!, isBeside);
   const [open, setOpen] = useState('');
   const whole = face.groups.find(({ name }) => `${face.id} ${name}` === open);
@@ -143,14 +149,26 @@ export default function Drawer({ face, first = '', onClose }: { face: Face; firs
     const words = !is(FINGER) && face.words && body.current!.querySelector<HTMLInputElement>('.cms-field input, textarea');
     if (!now?.closest('.cms-typing') && (is(FINGER) || !now?.closest('.cms-text'))) (words || box.current!).focus({ preventScroll: true });
     if (words && words === document.activeElement) words.select();
-    show(face.at());
+    show(at());
     // (not when the cursor goes to another section: that one is in sight)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [face.id.split(' ')[0]]);
+  // the cursor goes into the words that were tapped, on a phone too
+  useLayoutEffect(() => {
+    if (!tapped) return;
+    const boxes = body.current!.querySelectorAll<HTMLInputElement>('.cms-field :is(input:not([type="number"]), textarea)');
+    const meant = Array.from(boxes).find((one) => isFrom(one.value, tapped));
+    meant?.focus({ preventScroll: true });
+    const place = meant?.closest('.cms-field') || body.current!.querySelector<HTMLElement>('.cms-list-body');
+    if (place) body.current!.scrollTop += place.getBoundingClientRect().top - body.current!.getBoundingClientRect().top - 12;
+    show(at());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aim]);
   // the group that is seen at first: the one asked for, or the one whose whole list was open
   const start = useRef('');
   useEffect(() => void (start.current = first), [face.id, first]);
   useEffect(() => {
+    if (tapped) return;
     const group = body.current!.querySelector<HTMLElement>(`[data-group="${start.current}"]`);
     if (group) body.current!.scrollTop = group.offsetTop - 12;
   }, [face.id, first, open]);
@@ -243,7 +261,8 @@ export default function Drawer({ face, first = '', onClose }: { face: Face; firs
         <div className="cms-drawer-actions">
           {!whole &&
             face.actions.map(([name, icon, on, off]) => (
-              <button key={name} type="button" className="cms-tool" {...tip(name)} disabled={off} onClick={() => show(on())}>
+              // (a button that is switched off while it has the focus would lose it)
+              <button key={name} type="button" className="cms-tool" {...tip(name)} aria-disabled={off || undefined} onClick={() => off || show(on())}>
                 {icon}
               </button>
             ))}
@@ -252,8 +271,8 @@ export default function Drawer({ face, first = '', onClose }: { face: Face; firs
           <CloseIcon />
         </button>
       </div>
-      <div ref={body} className="cms-drawer-body" key={open ? 'all' : face.id}>
-        {whole ? <Whole {...choiceOf(whole)} /> : face.groups.map(part)}
+      <div ref={body} className="cms-drawer-body" key={open ? 'all' : `${face.id} ${tapped && aim.n}`}>
+        <Forms.Provider value={{ ...forms, tapped }}>{whole ? <Whole {...choiceOf(whole)} /> : face.groups.map(part)}</Forms.Provider>
         {!whole && last && (
           <button type="button" className="cms-btn cms-btn--quiet" data-tip={last.off} aria-disabled={!!last.off || undefined} onClick={last.off ? undefined : last.on}>
             {last.icon} {last.name}

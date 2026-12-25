@@ -1,7 +1,7 @@
 import React from 'react';
 import Head from 'next/head';
 import { asset, cssUrl } from '../lib/url';
-import { said } from '../lib/words';
+import { longestOf, said } from '../lib/words';
 import { copyOf, type Picture } from '../lib/picture';
 import type { Ornament } from '../lib/ornament';
 
@@ -44,9 +44,9 @@ export default function PageHero({
         ...(phone !== wide ? { ['--hero-img-phone' as any]: cssUrl(phone) } : {}),
         ...(heroFocus ? { ['--hero-pos' as any]: heroFocus } : {}),
         ...(heroFocusPhone ? { ['--hero-pos-phone' as any]: heroFocusPhone } : {}),
-        // its shape, and the letters of the title's longest word, which has to fit beside it (without the site editor's invisible signs)
+        // its shape, and the letters of the title's longest word, or of two that stay together, which have to fit beside it
         ...(photo === 'whole' && heroPicture ? { ['--shape' as any]: +(heroPicture.w / heroPicture.h).toFixed(4) } : {}),
-        ...(photo === 'whole' ? { ['--longest' as any]: Math.max(...(title || '').split(/[\s\u2061-\u2064]+/).map((word) => word.length)) } : {}),
+        ...(photo === 'whole' ? { ['--longest' as any]: longestOf(title) } : {}),
       } as React.CSSProperties)
     : undefined;
   return (

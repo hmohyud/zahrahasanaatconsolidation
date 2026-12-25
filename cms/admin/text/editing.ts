@@ -11,7 +11,7 @@ import { keydownHandler } from '@tiptap/pm/keymap';
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { dropPoint, ReplaceStep, Transform } from '@tiptap/pm/transform';
-import type { EditorView } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { isInk } from '../../../lib/photo.mjs';
 import { arrange, flatten, fromFile, isPiece, moved, settle, toPage, toPlain, undress, type Dress, type Page } from './arrange';
 import { photoSizes, type PageInfo } from './drawing';
@@ -74,6 +74,15 @@ const isBlock = (selection: Selection) => selection instanceof NodeSelection && 
 const isStill = (el: Element) => placeOf(el, () => true) === placeOf(el, (node) => node.type.name === 'still');
 const acrossLines = ({ $from, $to, empty }: Selection) => !empty && !($from.parent.isTextblock && $from.sameParent($to));
 
+/** The word with the cursor in it */
+function wordAt({ parent, parentOffset, pos }: Selection['$from']): { from: number; to: number } | null {
+  if (!parent.isTextblock) return null;
+  const text = parent.textBetween(0, parent.content.size, '', ' ');
+  const [before] = /[\p{L}\p{N}'’-]*$/u.exec(text.slice(0, parentOffset))!;
+  const [after] = /^[\p{L}\p{N}'’-]*/u.exec(text.slice(parentOffset))!;
+  return before || after ? { from: pos - before.length, to: pos + after.length } : null;
+}
+
 /** A page with nothing but photos on it gets a line to write on, over them. (The file has no empty lines) */
 export function withLine(doc: PMNode): PMNode {
   let isWritten = false;
@@ -86,10 +95,13 @@ export function withLine(doc: PMNode): PMNode {
 
 export class PageEditing {
   readonly editor: Editor;
-  /** A photo or a block without words was clicked, or the drawing beside the opening words */
-  onThing: (thing: 'block' | 'drawing') => void = () => undefined;
+  /** A photo or a block without words was clicked, or the drawing beside the opening words. `tapped`: the words or the photo under the pointer */
+  onThing: (thing: 'block' | 'drawing', tapped?: Element | null) => void = () => undefined;
   /** Someone at the keyboard leaves the text for its tools */
   onTools: (key: string) => void = () => undefined;
+  /** A link is asked for with Ctrl+K */
+  onLink: () => void = () => undefined;
+  private isMarked = false;
   private timer = 0;
 
   constructor(el: HTMLElement, extensions: any[], private info: PageInfo) {
@@ -214,6 +226,16 @@ export class PageEditing {
     return done;
   }
 
+  /** The words that a link is for are seen to be marked while the cursor is in the box for it: those selected, or else the link or the word around the cursor */
+  mark(on: boolean) {
+    const { state, commands, view } = this.editor;
+    this.isMarked = on;
+    const word = on && state.selection.empty && wordAt(state.selection.$from);
+    if (word) commands.setTextSelection(word);
+    if (on) commands.extendMarkRange('link');
+    view.dispatch(view.state.tr);
+  }
+
   /** The part of the page with the cursor in it */
   elementHere(): Element {
     const { view, state } = this.editor;
@@ -250,6 +272,7 @@ export class PageEditing {
     const { selection } = this.editor.state;
     if (event.key.length === 1 && !(event.ctrlKey || event.metaKey || event.altKey)) return isBlock(selection); // a letter never takes the place of a block
     if (event.key === 'Escape') return this.onTools(event.key), true;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') return this.onLink(), true;
     // an input method is about to replace what is selected
     if (event.keyCode === 229) return acrossLines(selection) && this.run((e) => e.commands.deleteSelection()) && false;
     const back = event.key === 'Backspace';
@@ -283,7 +306,7 @@ export class PageEditing {
     // in a photo row or a card, a click in the words is for the cursor
     if (!node || (node.childCount && !isStill(el))) return false;
     this.pick(at!);
-    this.onThing('block');
+    this.onThing('block', el.closest('img, a, figcaption, p, li, h2, h3, h4'));
     return true;
   }
 
@@ -329,6 +352,7 @@ export class PageEditing {
           },
           props: {
             attributes: (state) => ({ class: `${arrangement.getState(state)!.article.attrs.class} cms-text` }),
+            decorations: ({ doc, selection: { from, to } }) => (text.isMarked && from < to ? DecorationSet.create(doc, [Decoration.inline(from, to, { class: 'cms-marked' })]) : null),
             handleKeyDown: (_, event) => text.onKey(event),
             // (its own handler of clicks takes no notice of fingers)
             handleDOMEvents: { click: (_view, event) => text.onClick(event as MouseEvent) },

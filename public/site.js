@@ -2,9 +2,11 @@
 (function () {
   'use strict';
 
-  var root = new URL('.', document.currentScript.src).href; // where the site is
+  var own = new URL(document.currentScript.src); // the page asks for it with a mark of its version (scripts/finish-build.mjs)
+  var root = new URL('.', own).href; // where the site is
   var html = document.documentElement;
   html.classList.add('js');
+  var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   /* The page brought the styles it needs; the whole sheet takes over once it is there (scripts/page-styles.mjs) */
   document.querySelectorAll('link[rel="stylesheet"][media="print"]').forEach(function (link) {
@@ -12,10 +14,11 @@
     if (link.sheet) use(); else link.addEventListener('load', use);
   });
 
-  /* What changes the page as it was drawn. On the website that is at once; in `npm run dev` React first has to take the
-     page over, for it wants to find it as it was, and then says so (pages/_app.tsx) */
+  /* What changes the page as it was drawn. On the website that is at once. In `npm run dev` and in the site editor's preview
+     React draws the page, which it wants to find as it was: there it is every time that it has done so ("drawn" comes from
+     pages/_app.tsx and cms/frame/SiteFrame.tsx) */
   function whenDrawn(change) {
-    if (document.getElementById('__NEXT_DATA__')) document.addEventListener('drawn', change, { once: true });
+    if (document.getElementById('__NEXT_DATA__')) document.addEventListener('drawn', change);
     else change();
   }
 
@@ -151,7 +154,7 @@
   var tries = 0;
   function fetchSearch() {
     // Firefox remembers a file that it could not get, so the next try asks for it under another address
-    search = search || import(root + 'search.js' + (tries ? '?' + tries : '')).catch(function () { search = null; tries++; });
+    search = search || import(root + 'search.js' + own.search + (tries ? '#' + tries : '')).catch(function () { search = null; tries++; });
   }
   document.querySelectorAll('.search').forEach(function (form) { form.addEventListener('input', fetchSearch); });
   whenDrawn(function () { if (document.querySelector('main .search, [data-closest]')) fetchSearch(); });
@@ -185,6 +188,158 @@
     document.body.appendChild(embed);
   }
 
+  /* ---------- what moves in the pages themselves ----------
+     The components only draw it. An element that is to move says how in data-moves, and here is what that means. */
+  function start(film) { film.play().catch(function () { /* where a film may not start on its own, its button does it */ }); }
+  var moves = {
+    /* The cover of a film, a link to it. Nothing is asked of the place where the film is until the cover is pressed;
+       then the player takes its place */
+    film: function (cover) {
+      function play(e) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey) return; // to a new tab
+        e.preventDefault();
+        var youtube = /^https:[/][/]www[.]youtube[.]com[/]watch[?]v=([\w-]+)$/.exec(cover.href);
+        var player = document.createElement(youtube ? 'iframe' : 'video');
+        if (youtube) {
+          player.src = 'https://www.youtube-nocookie.com/embed/' + youtube[1] + '?autoplay=1&playsinline=1&rel=0';
+          player.title = cover.getAttribute('aria-label').replace(/^Play video(: )?/, '') || 'Video';
+          player.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+          player.referrerPolicy = 'strict-origin-when-cross-origin';
+        } else {
+          var photo = cover.querySelector('img');
+          if (photo) player.poster = photo.currentSrc || photo.src;
+          player.src = cover.href;
+          player.controls = true;
+          player.setAttribute('playsinline', '');
+        }
+        var place = document.createElement('div');
+        place.className = 'video-player';
+        place.append(player);
+        cover.replaceWith(place);
+        player.focus();
+        if (!youtube) start(player);
+      }
+      cover.setAttribute('role', 'button');
+      cover.addEventListener('click', play);
+      cover.addEventListener('keydown', function (e) { if (e.key === ' ') play(e); });
+    },
+
+    /* Photos to page through. The bar under them goes on by as many as are in view and says which ones they are; there is
+       none where all of them fit */
+    carousel: function (carousel) {
+      var track = carousel.firstElementChild;
+      var bar = track.nextElementSibling;
+      var slides = [].slice.call(track.children);
+      var numbers = bar.querySelector('p').firstChild;
+      var slider = bar.querySelector('input');
+      var back = bar.querySelector('button');
+      var on = back.nextElementSibling;
+      var first, last, end; // the first and the last one in view, and the last that can stand first
+      var said; // about them
+
+      function startOf(slide) { return slide.offsetLeft - slides[0].offsetLeft; }
+      function look() {
+        var before = parseFloat(getComputedStyle(track).paddingLeft);
+        var room = track.scrollWidth - track.clientWidth;
+        var firstAt = function (scrolled) {
+          var i = slides.findIndex(function (slide) { return startOf(slide) >= scrolled - before - 2; });
+          return i < 0 ? slides.length - 1 : i;
+        };
+        var until = track.scrollLeft - before + track.clientWidth + 2;
+        first = firstAt(track.scrollLeft);
+        last = Math.max(first, slides.filter(function (slide) { return startOf(slide) + slide.offsetWidth <= until; }).length - 1);
+        end = firstAt(room);
+
+        var inView = (last > first ? first + 1 + '\u2013' : '') + (last + 1);
+        var now = [inView, end, room > 2].join();
+        if (now === said) return;
+        said = now;
+        bar.hidden = room <= 2;
+        numbers.data = inView + ' ';
+        slider.max = end;
+        slider.value = Math.min(first, end);
+        slider.setAttribute('aria-valuetext', inView + ' / ' + slides.length);
+        back.setAttribute('aria-disabled', first === 0);
+        on.setAttribute('aria-disabled', last === slides.length - 1);
+      }
+      function goTo(i, behavior) {
+        track.scrollTo({ left: startOf(slides[Math.max(0, Math.min(i, end))]), behavior: calm.matches ? 'auto' : behavior });
+      }
+      function goBack() { goTo(first - (last - first + 1), 'smooth'); }
+      function goOn() { goTo(last + 1, 'smooth'); }
+      function enlarge() { slides[first].querySelector('img').click(); } // the photo viewer below opens it
+
+      back.addEventListener('click', goBack);
+      on.addEventListener('click', goOn);
+      slider.addEventListener('input', function () { goTo(+slider.value, 'auto'); });
+      track.addEventListener('keydown', function (e) {
+        var does = { ArrowLeft: goBack, ArrowRight: goOn, Enter: enlarge }[e.key];
+        if (!does || e.defaultPrevented) return;
+        e.preventDefault();
+        does();
+      });
+      track.addEventListener('scroll', look, { passive: true });
+      if (window.ResizeObserver) {
+        var resized = new ResizeObserver(look); // also when a photo has loaded and shows its shape
+        [track].concat(slides).forEach(function (el) { resized.observe(el); });
+      } else look();
+    },
+
+    /* The form of another site, in its iframe. All that can be known of it here is that it has opened, and that somebody goes
+       into it: then it gets more room, unless its height was chosen */
+    form: function (form) {
+      function opened() { form.previousElementSibling.hidden = true; }
+      function look() {
+        setTimeout(function () {
+          if (document.activeElement === form && !form.style.height) form.closest('section').classList.add('portal--used');
+        });
+      }
+      form.addEventListener('load', opened);
+      if (form.contentDocument === null) opened(); // it was here before this script, and its page cannot be looked into
+      window.addEventListener('blur', look); // this window loses the focus to it
+      look();
+    },
+
+    /* The silent film behind the title, and the button that stops it. Some phones never start a film on their own (low
+       battery, data saver) and say nothing about it */
+    backdrop: function (film) {
+      var button = film.parentElement.querySelector('button');
+      function show() {
+        button.setAttribute('aria-label', (film.paused ? 'Play' : 'Pause') + ' the background film');
+        button.querySelector('path').setAttribute('d', film.paused ? 'M3 1.2v9.6L10.6 6z' : 'M2.6 1.5h2.2v9H2.6zM7.2 1.5h2.2v9H7.2z');
+      }
+      film.addEventListener('play', show);
+      film.addEventListener('pause', show);
+      afterLoad(function () { setTimeout(show, 2500); });
+      button.addEventListener('click', function () { if (film.paused) start(film); else film.pause(); });
+    }
+  };
+  var awake = new WeakSet();
+  whenDrawn(function () {
+    document.querySelectorAll('[data-moves]').forEach(function (el) {
+      if (awake.has(el)) return;
+      awake.add(el);
+      moves[el.dataset.moves](el);
+    });
+  });
+
+  /* The films on the homepage and the picture of the large one wait for the rest of the page, which they would only slow
+     down: until then their addresses stand in data-src and data-poster */
+  function afterLoad(then) {
+    if (document.readyState === 'complete') then(); else window.addEventListener('load', then);
+  }
+  function fetchFilms() {
+    document.querySelectorAll('[data-src]').forEach(function (source) {
+      if (source.getAttribute('src') === source.dataset.src) return;
+      source.src = source.dataset.src;
+      source.parentElement.load();
+    });
+    document.querySelectorAll('[data-poster]').forEach(function (film) {
+      if (film.getAttribute('poster') !== film.dataset.poster) film.poster = film.dataset.poster;
+    });
+  }
+  whenDrawn(function () { afterLoad(fetchFilms); });
+
   /* ---------- scroll reveal ---------- */
   var reveals = document.querySelectorAll('.reveal');
   if ('IntersectionObserver' in window && reveals.length) {
@@ -204,11 +359,9 @@
     reveals.forEach(function (el) { el.classList.add('visible'); });
   }
 
-  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
   /* ---------- impact counters ---------- */
   var counters = document.querySelectorAll('[data-count]');
-  if (counters.length && 'IntersectionObserver' in window && !reduceMotion) {
+  if (counters.length && 'IntersectionObserver' in window && !calm.matches) {
     var counted = false;
     var section = counters[0].closest('section') || document.body;
     var co = new IntersectionObserver(function (entries) {
@@ -291,9 +444,9 @@
 
   /* ---------- photo viewer ----------
      Opens a photo large. The arrows, the arrow keys or a swipe go through the page's other photos;
-     Escape, the Back button, a swipe down or a tap anywhere else closes it. */
+     Escape, the Back button, a swipe down or a tap anywhere else closes it. (Cards with quotations are no photos.) */
   var photos = [].slice.call(document.querySelectorAll('.page-content img, .feature-media img'))
-    .filter(function (img) { return !img.closest('a, .carousel'); });
+    .filter(function (img) { return !img.closest('a, .carousel--quotes'); });
   if (photos.length && window.HTMLDialogElement) {
     var icon = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="' + d + '"/></svg>'; };
     var viewer = document.createElement('dialog');
@@ -350,7 +503,7 @@
 
     photos.forEach(function (img, i) {
       img.classList.add('zoomable');
-      img.tabIndex = 0;
+      img.tabIndex = img.closest('[data-moves=carousel]') ? -1 : 0; // the row they stand in has the focus for all of them
       img.setAttribute('role', 'button');
       if (!img.alt) img.setAttribute('aria-label', 'Enlarge photo');
       img.addEventListener('click', function () { openPhoto(i); });
@@ -400,7 +553,7 @@
 
   /* ---------- subtle hero parallax ---------- */
   var heroBg = document.querySelector('.hero--photo .hero-bg');
-  if (heroBg && !reduceMotion) {
+  if (heroBg && !calm.matches) {
     var ticking = false;
     window.addEventListener('scroll', function () {
       if (!ticking) {

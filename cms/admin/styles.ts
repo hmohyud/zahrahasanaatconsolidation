@@ -52,7 +52,7 @@ select.cms-input { padding-right:4px; }
 .cms-check input { width:17px; height:17px; margin:0; accent-color:var(--c-accent); }
 
 /* (a phone would enlarge the whole page for smaller letters) */
-@media (pointer: coarse) { .cms-input, .cms-select, .cms-address { font-size:16px; } }
+@media (pointer: coarse) { .cms-input, .cms-select { font-size:16px; } }
 
 /* pages by their names, below the box where one is typed */
 .cms-link-field { display:flex; align-items:center; gap:4px; }
@@ -82,9 +82,9 @@ select.cms-input { padding-right:4px; }
 
 /* a photo, and the ring on it at what must be seen */
 .cms-photo > img { width:min(100%, 340px); max-height:200px; border-radius:7px; object-fit:cover; }
-.cms-point { position:relative; align-self:flex-start; display:block; padding:0; border:0; border-radius:7px; background:none; line-height:0; overflow:hidden; touch-action:none; }
+.cms-point { position:relative; align-self:flex-start; display:block; padding:0; border:0; border-radius:7px; background:none; line-height:0; overflow:hidden; }
 .cms-point img { display:block; max-width:100%; max-height:220px; -webkit-user-drag:none; }
-.cms-point span { position:absolute; width:40px; height:40px; margin:-20px 0 0 -20px; border:3px solid #fff; border-radius:50%; background:rgba(28,36,32,.2); box-shadow:0 0 0 1.5px rgba(28,36,32,.7), inset 0 0 0 1.5px rgba(28,36,32,.35); cursor:grab; }
+.cms-point span { position:absolute; width:40px; height:40px; margin:-20px 0 0 -20px; border:3px solid #fff; border-radius:50%; background:rgba(28,36,32,.2); box-shadow:0 0 0 1.5px rgba(28,36,32,.7), inset 0 0 0 1.5px rgba(28,36,32,.35); cursor:grab; touch-action:none; }
 .cms-point .is-usual { opacity:.6; }
 ${tipCss}`;
 
@@ -175,6 +175,13 @@ ${shared}
 .cms-stage iframe { flex:1; width:100%; height:100%; border:0; background:#fff; }
 .cms-stage--phone { padding:12px; }
 .cms-stage--phone iframe { flex:none; width:390px; max-width:100%; border:1px solid var(--c-line); border-radius:10px; }
+@media (max-width: 719px) {
+  .cms-stage--phone { padding:0; }
+  .cms-stage--phone iframe { width:100%; border:0; border-radius:0; }
+  /* as on a computer: as wide as one, made as small as this screen */
+  .cms-stage:not(.cms-stage--phone) { --part:tan(atan2(100vw, 1280px)); justify-content:flex-start; overflow:hidden; }
+  .cms-stage:not(.cms-stage--phone) iframe { flex:none; width:1280px; height:calc(100% / var(--part)); transform:scale(var(--part)); transform-origin:0 0; }
+}
 /* seen only when it takes longer than a moment */
 .cms-wait { position:absolute; inset:0; z-index:2; display:grid; place-items:center; animation:cms-come .25s .4s backwards; background:rgba(244,245,241,.6); }
 .cms-wait::after { content:""; width:28px; height:28px; border:3px solid var(--c-line); border-top-color:var(--c-accent); border-radius:50%; animation:cms-turn .9s linear infinite; }
@@ -231,11 +238,7 @@ ${shared}
 .cms-add-person > .cms-check { margin:0; }
 .cms-add-person > .cms-btn { margin-left:auto; }
 .cms-input--title { height:44px; font-size:18px; font-weight:600; }
-.cms-address { display:flex; align-items:center; gap:2px; width:100%; color:var(--c-soft); font-size:13px; }
-.cms-address .cms-why { margin-left:8px; }
 /* a box only for whoever wants another one */
-.cms-address .cms-input { field-sizing:content; width:auto; min-width:0; padding-right:2px; color:var(--c-soft); }
-.cms-address .cms-input:not(:hover, :focus) { border-color:transparent; }
 .cms-new-photos { display:grid; grid-template-columns:repeat(auto-fill, minmax(76px, 1fr)); gap:6px; width:100%; }
 .cms-new-photos button { position:relative; height:58px; padding:0; border:0; border-radius:7px; overflow:hidden; background:var(--c-hover); }
 .cms-new-photos button:first-child { grid-column:1 / -1; height:130px; }

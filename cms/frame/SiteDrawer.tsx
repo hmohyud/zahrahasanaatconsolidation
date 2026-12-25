@@ -8,7 +8,7 @@ import { siteClasses } from '../../lib/looks.mjs';
 import { parted } from '../admin/FieldForm';
 import { ChevronDownIcon, ChevronUpIcon, PlusIcon, TrashIcon } from '../admin/icons';
 import { chosen } from '../admin/text/arrange';
-import Drawer, { groupsOf, type Action, type Change, type Field, type Group } from '../admin/text/Drawer';
+import Drawer, { groupsOf, type Action, type Aim, type Change, type Field, type Group } from '../admin/text/Drawer';
 import { sitePicture, type Picture } from '../admin/text/pictures';
 import { fieldsAt, valueAt } from '../shared/tagging.mjs';
 import type { PageProps } from './Page';
@@ -75,8 +75,7 @@ type Props = {
   page: PageProps;
   /** The place of the thing in the document, or '' for the whole of it */
   at: string;
-  /** The part of its face that is seen at first */
-  first: string;
+  aim: Aim;
   /** Its element on the page */
   elementOf: (at: string) => Element | null;
   onOpen: (at: string) => void;
@@ -84,7 +83,7 @@ type Props = {
   onList: (change: ListChange) => void;
   onClose: () => void;
 };
-export default function SiteDrawer({ page, at, first, elementOf, onOpen, onChange, onList, onClose }: Props) {
+export default function SiteDrawer({ page, at, aim, elementOf, onOpen, onChange, onList, onClose }: Props) {
   const { kind, doc, site, tiles } = page;
   const valueOf = (place: string) => valueAt(doc, pathOf(place));
   // a card has the photo of the page it leads to, or a drawing in its place
@@ -150,5 +149,5 @@ export default function SiteDrawer({ page, at, first, elementOf, onOpen, onChang
     looks: siteClasses(site.look),
     words: isWords,
   };
-  return <Drawer face={face} first={first} onClose={onClose} />;
+  return <Drawer face={face} aim={aim} onClose={onClose} />;
 }

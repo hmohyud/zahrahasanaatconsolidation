@@ -7,16 +7,18 @@
  * website", so it trusts nothing:
  *
  *   - every document is checked again with the same validator the editor uses,
- *     and then, in a process of its own that is given a minute, for all that
- *     the check of the whole site asks of it (cms/pipeline/judge.ts). One that
- *     fails, whatever is wrong with it, is left out and reported, and the site
- *     keeps what it had. The record says so, and that version is not tried
- *     again: publishing the page once more in the editor makes a new one;
+ *     and then for all that the check of the whole site asks of it
+ *     (cms/pipeline/judge.ts). One that fails, whatever is wrong with it, is
+ *     left out and reported, and the site keeps what it had. The record says
+ *     so, and that version is not tried again: publishing the page once more
+ *     in the editor makes a new one;
  *   - a document can only ever be written to its own file under content/, and
  *     never at a web address something else on the site already has;
  *   - every uploaded picture is matched against its fingerprint, decoded, and
- *     re-encoded from its pixels before it is saved, so only real pictures get
- *     through and nothing rides along inside them;
+ *     re-encoded from its pixels before it is saved (cms/pipeline/clean.mjs),
+ *     so only real pictures get through and nothing rides along inside them;
+ *   - both of these happen in processes of their own, which are ended when the
+ *     document has had its minute: none can hold up the others;
  *   - a document may only show an uploaded picture that was in the database
  *     before the document was published, so that whoever published it saw it,
  *     and nothing can appear on the website later without a publish of its own
@@ -36,9 +38,8 @@
 import { spawnSync } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
-import sharp from 'sharp';
-import { LIMITS } from '../shared/schema.mjs';
 import { slugProblem, validateDoc } from '../shared/validate.mjs';
 import { changedByHand } from './by-hand';
 
@@ -75,13 +76,17 @@ if (!fromFile) {
   console.error('--from <file> is required: run cms/pipeline/fetch.mjs first to read what was published');
   process.exit(1);
 }
-// A document as awkward as the validator allows takes some fifteen seconds. fetch.mjs hands on so many at a time
-// that all of them together stay within what the workflow gives this step, whatever they are.
+// For its words and its pictures together: a document as awkward as the validator allows takes some fifteen seconds,
+// a hundred ordinary photos about as long. fetch.mjs hands on so many documents at a time that all of them together
+// stay within what the workflow gives this step, whatever they are.
 const seconds = Number(args.includes('--seconds') ? args[args.indexOf('--seconds') + 1] : '60');
 if (!(seconds > 0)) {
   console.error('--seconds must be a number of seconds');
   process.exit(1);
 }
+/** What a process may still take until then, in milliseconds. (Never nothing: that would mean without limit.) */
+const until = (end: number) => Math.max(1, Math.round(end - Date.now()));
+const tookTooLong = (error?: Error) => (error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
 const MANIFEST = path.join(CONTENT, '.cms-manifest.json');
 const UPLOAD_DIR = siteId === 'zh' ? path.join(root, 'public', 'assets', 'uploads', 'cms') : path.join(root, 'images', 'cms');
 // GitHub serves a website of up to 1 GB. Past this, pages with new pictures are refused, before the whole website is.
@@ -205,28 +210,32 @@ function tooLate(addedAt: string, publishedAt: string): string {
   return added < published ? '' : 'a picture was added after this change was published; publish the change again';
 }
 
-/** A clean copy of an uploaded picture, or a reason it was refused. */
-async function cleanPicture(source: Source, name: string): Promise<{ bytes: Buffer } | { refused: string }> {
-  const [hash, ext] = name.split('.');
-  const stored = source.media(hash);
-  if (!stored) return { refused: 'the picture is not in the database' };
-  if (stored.bytes.length > 1_000_000) return { refused: 'the picture is too large' };
-  if (crypto.createHash('sha256').update(stored.bytes).digest('hex').slice(0, 40) !== hash) return { refused: 'the picture does not match its fingerprint' };
+type Picture = { name: string; bytes: Buffer };
+/** Clean copies of uploaded pictures, made in a process of its own, or why one of them is refused. */
+function cleanPictures(source: Source, names: string[], end: number): Picture[] | { refused: string } {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cms-pictures-'));
+  const file = (name: string) => path.join(folder, name);
+  const refused = (name: string, why: string) => ({ refused: `picture ${name}: ${why}` });
   try {
-    const image = sharp(stored.bytes, { limitInputPixels: LIMITS.pictureEdge ** 2, failOn: 'error' });
-    const meta = await image.metadata();
-    if (!meta.format || !['webp', 'jpeg'].includes(meta.format)) return { refused: `it is not a WebP or JPEG picture (${meta.format})` };
-    if (!meta.width || !meta.height || meta.width > LIMITS.pictureEdge || meta.height > LIMITS.pictureEdge) return { refused: 'its size is not acceptable' };
-    // A moving picture is refused: the editor's screen shows it playing (and it may stop on its
-    // last frame), but only its first frame would be published. The editor never makes one: it
-    // redraws every upload as a still picture, so only a modified editor could store one.
-    if ((meta.pages || 1) > 1) return { refused: 'it is a moving picture (more than one frame); only still pictures can be published' };
-    if ((ext === 'webp') !== (meta.format === 'webp')) return { refused: 'its name does not match what it is' };
-    // rebuilt from the pixels alone: no metadata, comments or trailing data survive
-    const rebuilt = ext === 'webp' ? await image.rotate().webp({ quality: 88 }).toBuffer() : await image.rotate().jpeg({ quality: 88, mozjpeg: true }).toBuffer();
-    return { bytes: rebuilt };
-  } catch {
-    return { refused: 'it could not be read as a picture' };
+    for (const name of names) {
+      const hash = name.split('.')[0];
+      const stored = source.media(hash);
+      if (!stored) return refused(name, 'the picture is not in the database');
+      if (stored.bytes.length > 1_000_000) return refused(name, 'the picture is too large');
+      if (crypto.createHash('sha256').update(stored.bytes).digest('hex').slice(0, 40) !== hash) return refused(name, 'the picture does not match its fingerprint');
+      fs.writeFileSync(file(name), stored.bytes);
+    }
+    // (an ordinary picture takes well under a second, so one that never ends need not have the whole minute)
+    const timeout = Math.min(until(end), (15 + 2 * names.length) * 1000);
+    const { status, error, stdout } = spawnSync(process.execPath, [path.join(__dirname, 'clean.mjs'), folder], { encoding: 'utf8', timeout, killSignal: 'SIGKILL' });
+    if (status !== 0) {
+      const at = names.find((name) => !fs.existsSync(file(`${name}.clean`))) || names[0];
+      return refused(at, tookTooLong(error) ? 'reading it took too long' : 'the code that reads it broke off');
+    }
+    const [bad, why] = JSON.parse(stdout);
+    return bad ? refused(bad, why) : names.map((name) => ({ name, bytes: fs.readFileSync(file(`${name}.clean`)) }));
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
   }
 }
 
@@ -234,7 +243,7 @@ async function cleanPicture(source: Source, name: string): Promise<{ bytes: Buff
 const uploaded = (): number => (fs.existsSync(UPLOAD_DIR) ? fs.readdirSync(UPLOAD_DIR).reduce((sum, name) => sum + fs.statSync(path.join(UPLOAD_DIR, name)).size, 0) : 0);
 
 /** The pictures a document shows that the website does not have yet, ready to be saved; or why it cannot show one of them. */
-async function newPictures(source: Source, doc: Published): Promise<{ name: string; bytes: Buffer }[] | { refused: string }> {
+function newPictures(source: Source, doc: Published, end: number): Picture[] | { refused: string } {
   const names = [...pictureRefs(doc.data)];
   for (const name of names) {
     // Every picture the database has is held to the time THIS document was published, for each document
@@ -246,15 +255,8 @@ async function newPictures(source: Source, doc: Published): Promise<{ name: stri
     if (late) return { refused: `picture ${name}: ${late}` };
   }
   const missing = names.filter((name) => !fs.existsSync(path.join(UPLOAD_DIR, name)));
-  const pictures: { name: string; bytes: Buffer }[] = [];
-  for (let i = 0; i < missing.length; i += 4) {
-    const some = missing.slice(i, i + 4);
-    const results = await Promise.all(some.map((name) => cleanPicture(source, name)));
-    for (const [j, result] of results.entries()) {
-      if ('refused' in result) return { refused: `picture ${some[j]}: ${result.refused}` };
-      pictures.push({ name: some[j], bytes: result.bytes });
-    }
-  }
+  const pictures = missing.length ? cleanPictures(source, missing, end) : [];
+  if ('refused' in pictures) return pictures;
   if (pictures.length && pictures.reduce((sum, p) => sum + p.bytes.length, uploaded()) > MAX_UPLOADS) {
     return { refused: `the website has no room for more pictures (they may take up ${MAX_UPLOADS / 1_000_000} MB together); see "The website is full" in CMS-SETUP.md` };
   }
@@ -264,23 +266,23 @@ async function newPictures(source: Source, doc: Published): Promise<{ name: stri
 /* ------------------------------------------------------------ one document */
 
 /** The file a document makes, or the file that was kept of it, and why it may not go on the website: cms/pipeline/judge.ts says. */
-function judge(kind: string, name: string, from: { data: any } | { text: string }): { text: string; problems: string[] } {
+function judge(kind: string, name: string, from: { data: any } | { text: string }, end: number): { text: string; problems: string[] } {
   const { status, error, stdout } = spawnSync(process.execPath, [...process.execArgv, path.join(__dirname, 'judge.ts')], {
     input: JSON.stringify({ kind, name, ...from }),
     encoding: 'utf8',
-    timeout: seconds * 1000,
+    timeout: until(end),
     killSignal: 'SIGKILL',
     maxBuffer: 50_000_000,
   });
   if (status === 0) return JSON.parse(stdout);
-  const slow = error && (error as NodeJS.ErrnoException).code === 'ETIMEDOUT';
-  return { text: '', problems: [slow ? `reading and drawing it took longer than ${seconds} seconds` : 'the code that reads and draws it broke off'] };
+  return { text: '', problems: [tookTooLong(error) ? `reading and drawing it took longer than ${seconds} seconds` : 'the code that reads and draws it broke off'] };
 }
 
 /** What became of a document: which file was written, taken off the website or left as it was; or why the document was refused. */
 type Outcome = { written: string } | { removed: string } | { kept: string } | { refused: string };
 
-async function publishOne(source: Source, doc: Published): Promise<Outcome> {
+function publishOne(source: Source, doc: Published): Outcome {
+  const end = Date.now() + seconds * 1000;
   const file = target(doc.id, doc.kind);
   if (!file) return { refused: 'not a document this site has a place for' };
   const shown = path.relative(root, file).split(path.sep).join('/');
@@ -313,7 +315,7 @@ async function publishOne(source: Source, doc: Published): Promise<Outcome> {
       // Put back: the page returns exactly as it was before it was removed. But only if the kept copy still
       // passes every check. It has sat in the repository since, and nothing that goes onto the website is
       // taken on trust.
-      const { problems } = judge(doc.kind, name, { text: fs.readFileSync(keptCopy(file), 'utf8') });
+      const { problems } = judge(doc.kind, name, { text: fs.readFileSync(keptCopy(file), 'utf8') }, end);
       if (problems.length) return { refused: `the copy kept when this page was removed can no longer be put back: ${problems.slice(0, 3).join('; ')}` };
       if (!dryRun) {
         // the folder may be gone when every page of this kind was taken off the site (git keeps no empty folders)
@@ -329,9 +331,9 @@ async function publishOne(source: Source, doc: Published): Promise<Outcome> {
   if (!doc.data) return { refused: 'the published copy is missing' };
   const invalid = validateDoc(doc.kind, doc.data);
   if (invalid.length) return { refused: invalid.slice(0, 5).join('; ') };
-  const pictures = await newPictures(source, doc);
+  const pictures = newPictures(source, doc, end);
   if ('refused' in pictures) return pictures;
-  const { text, problems } = judge(doc.kind, name, { data: doc.data });
+  const { text, problems } = judge(doc.kind, name, { data: doc.data }, end);
   if (problems.length) return { refused: problems.slice(0, 4).join('; ') };
 
   if (!dryRun) {
@@ -347,7 +349,7 @@ async function publishOne(source: Source, doc: Published): Promise<Outcome> {
 
 /* -------------------------------------------------------------------- main */
 
-async function main() {
+function main() {
   const source: Source = readSource(String(fromFile));
   const project = source.project;
   let manifest: Manifest = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : { seq: 0, docs: {} };
@@ -373,9 +375,10 @@ async function main() {
   const kept: string[] = [];
   const reasons: string[] = [];
   for (const doc of docs) {
+    console.log('Reading', doc.id.replace(/\s+/g, ' ')); // so that the log names the one it broke off at, if it ever does
     let outcome: Outcome;
     try {
-      outcome = await publishOne(source, doc);
+      outcome = publishOne(source, doc);
     } catch (e: any) {
       outcome = { refused: `this step could not deal with it (${String(e?.message || e).slice(0, 200)})` };
     }
@@ -413,7 +416,4 @@ function setOutput(changed: boolean) {
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main();

@@ -139,11 +139,14 @@ function searcher(docs) {
     return fits;
   }
 
-  /** "humrahekhair" is made of two words of the site: those words, or nothing if a word is not made of any */
-  function apart(word) {
+  /** "humrahekhair" is made of two words of the site: those words, or nothing if a word is not made of any. An end that
+      is not made of any is tried only once, or a long word would take forever */
+  function apart(word, tried = new Set()) {
     if (known.has(bare(word))) return [word];
+    if (tried.has(word.length)) return;
+    tried.add(word.length);
     for (let i = 3; i <= word.length - 3; i++) {
-      const rest = known.has(bare(word.slice(0, i))) && apart(word.slice(i));
+      const rest = known.has(bare(word.slice(0, i))) && apart(word.slice(i), tried);
       if (rest) return [word.slice(0, i), ...rest];
     }
   }
@@ -173,7 +176,7 @@ function searcher(docs) {
   return (query, limit = Infinity) => {
     // "well-being" and "wellbeing" are one word if the site has it, two if not
     const or = (other) => (word) => (fitsOf(bare(word)).size ? [word] : other(word) || [word]);
-    const asked = (query.match(WHOLE) || []).flatMap(or((word) => word.match(PART))).flatMap(or(apart));
+    const asked = (query.slice(0, 100).match(WHOLE) || []).flatMap(or((word) => word.match(PART))).flatMap(or((word) => apart(word)));
     const telling = asked.filter((word) => !LITTLE.has(bare(word)));
     const terms = Array.from(new Set(telling.length ? telling : asked)).map((word) => {
       const own = fitsOf(bare(word));

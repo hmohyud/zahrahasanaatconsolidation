@@ -9,21 +9,25 @@ import { dayOf, timeOf } from './util';
 type Props = {
   id: string;
   kind: Kind;
-  /** What the website had before anything was published from the editor */
+  /** What the website had before anything was published from the editor, or what somebody made of it there since (`changed`: when). Null for a page that was made here */
   before: () => Promise<any>;
+  changed?: number;
   /** There are changes that are not published: this throws them away */
   onThrowAway?: () => void;
   onRestore: (data: any) => void;
   onClose: () => void;
 };
-export default function Versions({ id, kind, before, onThrowAway, onRestore, onClose }: Props) {
+export default function Versions({ id, kind, before, changed = 0, onThrowAway, onRestore, onClose }: Props) {
   const { backend, site } = useCms();
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [original, setOriginal] = useState<any>(null);
   const [busy, setBusy] = useState(0);
   // lines: null means the two versions could not both be loaded, which is not the same as "nothing changed"
   const [shown, setShown] = useState<{ rev: number; lines: { op: string; text: string }[] | null } | null>(null);
   useEffect(() => {
     backend.history(site, id).then(setEntries, () => setEntries([]));
+    before().then(setOriginal, () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, site, id]);
 
   async function compare(h: HistoryEntry) {
@@ -45,6 +49,23 @@ export default function Versions({ id, kind, before, onThrowAway, onRestore, onC
     setBusy(0);
     if (data) onRestore(data);
   }
+  // it stands where its time puts it: below everything that was published here, unless somebody changed the page there later
+  const later = entries?.filter((h) => h.at > changed).length || 0;
+  const first = !!entries?.length && original && (
+    <div className="cms-item cms-version" key="first">
+      <div>
+        <strong>{later === entries.length ? 'As it was before' : 'Changed outside the editor'}</strong>
+        {changed > 0 && (
+          <span className="cms-hint">
+            {dayOf(changed)}, {timeOf(changed)}
+          </span>
+        )}
+      </div>
+      <button type="button" className="cms-btn" onClick={() => onRestore(original)}>
+        Bring back
+      </button>
+    </div>
+  );
 
   return (
     <Dialog title="Earlier versions" onClose={onClose} kind="wide">
@@ -58,10 +79,11 @@ export default function Versions({ id, kind, before, onThrowAway, onRestore, onC
         </div>
       )}
       {entries && !entries.length && !onThrowAway && <p className="cms-hint">Nothing published from here yet</p>}
-      {entries?.map((h) => {
+      {entries?.map((h, i) => {
         const isOpen = shown?.rev === h.rev;
         return (
           <div key={h.rev}>
+            {i === later && first}
             <div className="cms-item cms-version">
               <div>
                 <strong>
@@ -97,6 +119,7 @@ export default function Versions({ id, kind, before, onThrowAway, onRestore, onC
           </div>
         );
       })}
+      {later === entries?.length && first}
     </Dialog>
   );
 }

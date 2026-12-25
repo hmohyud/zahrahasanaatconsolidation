@@ -48,13 +48,16 @@ function asked(selector) {
   return (has) => each.some((ask) => ask(has));
 }
 
-/** What a page has: its classes, ids and elements, and everything the site's own script could add to it */
+/** Whatever the site's own script could add to a page is named in quotes there; its comments and the names of its parts say nothing */
+const quoted = (script) => (script.replace(/\/\*[^]*?\*\/|(^|\s)\/\/.*$/gm, ' ').match(/'(\\.|[^'\\\n])*'|"(\\.|[^"\\\n])*"|`(\\.|[^`\\])*`/g) || []).join(' ');
+
+/** What a page has: its classes, ids and elements, and everything the script could add to it */
 function thingsOn(html, script) {
   const has = new Set();
   for (const [, names] of html.matchAll(/\sclass="([^"]*)"/g)) for (const name of names.split(/\s+/)) has.add(`.${name}`);
   for (const [, id] of html.matchAll(/\sid="([^"]*)"/g)) has.add(`#${id}`);
   for (const [, element] of html.matchAll(/<([a-z][a-z0-9]*)/gi)) has.add(element.toLowerCase());
-  for (const [word] of script.matchAll(/[a-z_][\w-]*/gi)) has.add(`.${word}`).add(`#${word}`).add(word.toLowerCase());
+  for (const [word] of quoted(script).matchAll(/[a-z_][\w-]*/gi)) has.add(`.${word}`).add(`#${word}`).add(word.toLowerCase());
   return has;
 }
 

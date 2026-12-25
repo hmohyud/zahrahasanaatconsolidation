@@ -7,11 +7,13 @@
  *     to the homepage once that page has been taken off the website;
  *   - the pictures that shared links show, cut from the header photos;
  *   - in each page's head, a request to fetch its two main fonts straight away,
- *     and the part of the stylesheet that the page needs (scripts/page-styles.mjs);
+ *     the part of the stylesheet that the page needs (scripts/page-styles.mjs),
+ *     and the address of the site's script as it is now;
  *   - robots.txt, and sitemap.xml with the pages the site's own search lists.
  *
  * It only ever writes inside out/.
  */
+import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
@@ -170,12 +172,16 @@ for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
   hurried++;
 }
 
-/* ---- the styles ---- */
+/* ---- the styles and the script ---- */
+
+// For ten minutes a browser uses a file again without asking. So that a new page never meets the script from before,
+// the script has another address when it has changed: site.js?1a2b3c4d (and site.js asks for search.js in the same way).
+const [script, search] = ['site.js', 'search.js'].map((name) => fs.readFileSync(path.join(OUT, name), 'utf8'));
+const stamp = createHash('sha256').update(script + search).digest('hex').slice(0, 8);
 
 // The whole sheet no longer holds up the first look at a page: it comes as if it were for paper, which a browser
 // doesn't wait for, and public/site.js puts it to use when it is there. (What a search finds comes later still, so
 // a page's own part has nothing for what public/search.js draws.)
-const script = fs.readFileSync(path.join(OUT, 'site.js'), 'utf8');
 const sheets = new Map();
 let dressed = 0;
 for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
@@ -189,7 +195,10 @@ for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
     sheets.set(address, pageStyles(fs.readFileSync(file, 'utf8'), script));
   }
   const own = sheets.get(address)(html);
-  fs.writeFileSync(path.join(OUT, f), html.replace(all, () => `<style>${own}</style><link rel="stylesheet" href="${address}" ${mark} media="print"/>`));
+  fs.writeFileSync(
+    path.join(OUT, f),
+    html.replace(`src="${BASE}/site.js"`, `src="${BASE}/site.js?${stamp}"`).replace(all, () => `<style>${own}</style><link rel="stylesheet" href="${address}" ${mark} media="print"/>`)
+  );
   dressed++;
 }
 

@@ -17,11 +17,13 @@
  *   - work inside the page frame counts as activity, and the editor remembers
  *     the person (no idle sign-out; a sign-in is asked for again after 30 days);
  *   - unpublished changes are kept on this computer on every way out, without asking;
+ *   - what can be undone on a page stays with it while other pages are looked at, and never undoes somebody else's change;
+ *   - Back and Forward go from page to page, the address says which one is open, and the editor opens where one left off;
  *   - a page that is on the website can always be taken off it, and is never
  *     opened as an empty page;
  *   - pages that were changed one after the other are published together, but never one on which
  *     something has to be decided first;
- *   - a new page cannot take a web address that is already used;
+ *   - a new page finds a web address that is free, whatever its title;
  *   - a change cannot be published while one of its pictures cannot be shown;
  *   - what the publish step would refuse is refused here first;
  *   - the list of people still takes two owners, each with a recent sign-in.
@@ -71,10 +73,45 @@ function storage() {
     },
   };
 }
+/** What a tab was shown one after the other. As in a browser, a page hears a moment later that Back or Forward was pressed */
+function historyOf(w: any) {
+  let all = [{ state: null as any, href: w.location.href }];
+  let at = 0;
+  const history = {
+    get state() {
+      return all[at].state;
+    },
+    get length() {
+      return all.length;
+    },
+    pushState(state: any, _: string, url: string) {
+      w.location.href = url;
+      all = [...all.slice(0, ++at), { state, href: w.location.href }];
+    },
+    replaceState(state: any, _: string, url: string) {
+      w.location.href = url;
+      all[at] = { state, href: w.location.href };
+    },
+    go(by: number) {
+      setTimeout(() => {
+        if (!all[at + by]) return void (history.hasLeft = true);
+        at += by;
+        w.location.href = all[at].href;
+        w.dispatchEvent(Object.assign(new w.Event('popstate'), { state: all[at].state }));
+      }, 0);
+    },
+    back: () => history.go(-1),
+    forward: () => history.go(1),
+    /** Back was pressed where nothing of the editor comes before */
+    hasLeft: false,
+  };
+  return history;
+}
 function makeWindow(address: string): any {
   const w: any = domino.createWindow('<!doctype html><html><head></head><body><div id="root"></div></body></html>', address);
   w.localStorage = storage();
   w.sessionStorage = storage();
+  Object.defineProperty(w, 'history', { value: historyOf(w), configurable: true });
   // what it lacks, and the pages of the website use
   w.scrollTo = () => undefined;
   w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -145,9 +182,10 @@ const SITE: Record<string, { kind: string; title: string; data: any }> = {
 };
 let files: Record<string, any> = {};
 const NOT_ANSWERING = { status: 503 };
+const LONG_AGO = Date.UTC(2026, 5, 1); // when somebody last changed any of these pages in the repository
 function siteFiles() {
   const out: Record<string, any> = {
-    '/cms-data/zh/index.json': Object.entries(SITE).map(([id, d]) => ({ id, kind: d.kind, title: d.title })),
+    '/cms-data/zh/index.json': Object.entries(SITE).map(([id, d]) => ({ id, kind: d.kind, title: d.title, changed: LONG_AGO })),
     '/cms-data/zh/media.json': [],
   };
   for (const [id, d] of Object.entries(SITE)) out[`/cms-data/zh/${id}.json`] = d.data;
@@ -178,7 +216,6 @@ async function main() {
   const { getBackend } = await import('../backend');
   const { createDemoBackend } = await import('../backend/demo');
   const admin: any = await import('../admin/AdminApp');
-  const { newDocProblem } = await import('../admin/NewDoc');
   const editor: any = await import('../admin/DocEditor');
   const { whatIsWrong } = await import('../admin/NoEmail');
   const util: any = await import('../admin/util');
@@ -270,6 +307,15 @@ async function main() {
     if (isOff(b)) throw new Error(`the "${label}" button is switched off`);
     await click(b);
   }
+  /** The rows of "Earlier versions", and what each is called */
+  const rows = () => $$('.cms-version').map((row) => ({ says: text(row.querySelector('strong')), row }));
+  /** "Bring back" in the row that says this */
+  async function bringBack(says: string) {
+    await press('Earlier versions');
+    const found = rows().find((one) => one.says === says);
+    if (!found) throw new Error(`there is no version "${says}" (${rows().map((one) => one.says).join(' | ')})`);
+    await click(Array.from(found.row.querySelectorAll('button') as any[]).find((b) => text(b) === 'Bring back'));
+  }
   /** Changes one of the editor's own boxes. (React only notices a value set the way a browser sets it.) */
   async function setBox(input: any, name: 'value' | 'checked', value: any, event: string) {
     let proto = Object.getPrototypeOf(input);
@@ -296,7 +342,6 @@ async function main() {
     await listed('Homepage');
     return $$('.cms-pages-head button')[which];
   }
-  const address = () => $('.cms-dialog [aria-label="Web address"]');
   /** Shows the pages taken off the website too, in "All pages". */
   async function showRemoved() {
     await listed('Homepage');
@@ -411,7 +456,7 @@ async function main() {
   async function start(before: () => void = () => undefined) {
     await stop();
     win.localStorage.clear();
-    win.sessionStorage.clear();
+    newTab();
     delete win.__cmsMedia;
     delete win.document.visibilityState;
     files = siteFiles();
@@ -431,9 +476,16 @@ async function main() {
     await press(backend.mode === 'demo' ? 'Open the demo' : 'Sign in with Google');
     await frameReady();
   }
-  /** Closes the tab and opens the editor again, keeping what this computer stores. */
-  async function reopenTab() {
+  function newTab(address = '') {
+    win.sessionStorage.clear();
+    win.location.href = `${EDITOR}/cms.html${address}`;
+    Object.defineProperty(win, 'history', { value: historyOf(win), configurable: true });
+  }
+  /** Closes the tab and opens the editor again, keeping what this computer stores. Or loads the same tab again */
+  async function reopenTab({ address = '', isReload = false } = {}) {
     await stop();
+    if (!isReload) newTab(address);
+    else win.history.replaceState({ url: '/cms', __N: true }, '', win.location.hash || 'cms.html'); // (Next.js does this on every load)
     root = createRoot(win.document.getElementById('root'));
     await act(async () => {
       root.render(React.createElement(AdminApp));
@@ -528,20 +580,6 @@ async function main() {
     await typeOnPage('Text the other owner published.', 'And a line of mine.');
     await press('Publish');
     check(stored('page.about').meta.publishedRev === 2 && stored('page.about').meta.publishedBy === ME && !asked.length && !problems(), `and a change to it can be published straight away (${problems() || asked.join() || 'no error'})`);
-
-    // the same when a "new" page turns out to have been created by someone else a moment earlier
-    await click(await newButton(0));
-    await typeInto($('.cms-dialog input'), 'Camp 2027');
-    await other(() => elsewhere.publish('zh', { id: 'page.camp-2027', kind: 'page', title: 'Camp 2027' }, 'publish', page('Camp 2027', 'What the other owner wrote.'), 0));
-    await press('Create');
-    check(shownText().includes('What the other owner wrote.') && detail().includes(`by ${OTHER}`), `it opens as the other person published it, not as an empty page that could never be published ("${detail()}")`);
-    await typeOnPage('What the other owner wrote.', 'And a line of mine.');
-    await happen('pagehide');
-    check(!problems() && kept('page.camp-2027').body.children.length === 2 && changed(), `and can be worked on (${problems() || status()})`);
-    await openDoc('Contact us');
-    await openDoc('Camp 2027');
-    await press('Publish');
-    check(JSON.stringify(stored('page.camp-2027').published).includes('And a line of mine.') && !asked.length, `and published ("${status()}" ${problems()})`);
   });
 
   await section('reading the list again never throws away unpublished work', async () => {
@@ -1115,6 +1153,20 @@ async function main() {
     await press('Throw away', '.cms-line');
     await pageReady();
     check(hekStored().draft === null && onPage().includes('On the website.') && asPublished() && !line('draft'), `thrown away while it is shown, the page is as the website has it again (${onPage()})`);
+
+    // the way back to the page as it was before anything was published from here
+    await start(setUp({}));
+    await open();
+    await type('Never to be published.');
+    await press('Publish');
+    await pageReady();
+    check(JSON.stringify(hekStored().published).includes('Never to be published.'), `(it was published all the same: ${problems() || status()})`);
+    await bringBack('As it was before');
+    await pageReady();
+    check(!onPage().includes('Never to be published.') && !off('Publish'), `it comes back as it was before anyone changed it (${onPage()}, ${problems() || status()})`);
+    await press('Publish');
+    await pageReady();
+    check(!JSON.stringify(hekStored().published).includes('Never to be published.') && hekStored().meta.publishedBy === ME && !problems(), `and can be published like that (${JSON.stringify(hekStored().published)} ${problems()})`);
   });
 
   /* ---- a document that cannot be opened is never a trap (#28) */
@@ -1303,6 +1355,16 @@ async function main() {
     });
   });
 
+  await section('the page frame can send no form, so nothing in it is one', async () => {
+    const read = (file: string) => fs.readFileSync(file, 'utf8');
+    check(read('cms/admin/Stage.tsx').includes('sandbox="allow-scripts allow-same-origin"'), 'the frame may run its scripts, and nothing more');
+    const drawn = ['cms/frame', 'cms/admin/text'].flatMap((dir) => fs.readdirSync(dir).map((name) => `${dir}/${name}`)).concat('cms/admin/FieldForm.tsx');
+    const forms = drawn.filter((file) => /<form|type="submit"/.test(read(file)));
+    check(!forms.length, `a button in it does its work itself (${forms.join(', ')})`);
+    // (prosemirror-view leaves a click out that a finger made)
+    check(/handleDOMEvents: [{] click/.test(read('cms/admin/text/editing.ts')) && !/handleClick/.test(read('cms/admin/text/editing.ts')), 'and a tap on a photo is heard as a click is');
+  });
+
   await section('words are typed where they stand on the page', async () => {
     const [site, home] = ['settings.site', 'settings.home'].map((id) => SITE[id].data);
     const { around, BANDS } = await import('../frame/things');
@@ -1348,6 +1410,13 @@ async function main() {
       check(box()?.textContent === email && !!box().closest('.site-footer'), 'the settings of the site open at the words that were clicked on another page');
       await type('');
       check(patches().pop().remove === true, 'words that are taken out leave nothing behind');
+
+      await tell({ type: 'doc', turn: 3, formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'siteTitle' });
+      const sent = patches().length;
+      await type('');
+      check(patches().length === sent && box().className.includes('is-empty') && box().getAttribute('data-name') === 'Site title', 'a name that is needed is never missing: its place says what belongs there');
+      await send(box(), 'keydown', { key: 'Enter' });
+      check(patches().pop().value === site.siteTitle, 'and left empty it is as it was');
     });
   });
 
@@ -1488,11 +1557,10 @@ async function main() {
     await press('Close');
     editDb((db) => delete db.docs['zh/page.about']);
 
-    // throwing them away forgets them, after asking
+    // throwing them away forgets them
     answer = true;
-    asked = [];
     await discard();
-    check(asked.length === 1 && kept('page.about') === null && shownText().includes('Original about text.') && asPublished(), `they can be thrown away, which asks, and then forgets them ("${status()}")`);
+    check(kept('page.about') === null && shownText().includes('Original about text.') && asPublished(), `they can be thrown away ("${status()}")`);
 
     // a new page opens straight away; nothing is stored until it is published
     asked = [];
@@ -1539,6 +1607,196 @@ async function main() {
     check(off('Redo') && !off('Undo'), 'a new change ends what could be redone');
   });
 
+  await section('what can be undone on a page stays with it, whatever else is looked at in between', async () => {
+    await start();
+    await openDoc('About us');
+    await typeOnPage('One.');
+    ahead += 2000;
+    await typeOnPage('One. Two.');
+    await openDoc('Contact us');
+    check(off('Undo') && off('Redo'), 'another page has nothing to undo');
+    await typeOnPage('Call us.');
+    await openDoc('About us');
+    check(shownText().includes('One. Two.') && !off('Undo') && off('Redo'), 'back on the first, its steps are still there');
+    await press('Undo');
+    check(shownText().includes('One.') && !shownText().includes('Two.'), 'and Undo takes back the last of them');
+    await openDoc('Contact us');
+    check(shownText().includes('Call us.') && !off('Undo'), 'the other page has its own');
+    await openDoc('About us');
+    await press('Redo');
+    check(shownText().includes('One. Two.') && off('Redo'), 'Redo stays, too');
+
+    await press('Undo');
+    await press('Undo');
+    check(asPublished() && kept('page.about') === null, 'all of it can be undone');
+    await openDoc('Contact us');
+    await openDoc('About us');
+    check(asPublished() && !off('Redo'), 'and done again after a visit elsewhere');
+    await press('Redo');
+    await press('Redo');
+
+    // in a new tab the way back is still there, for changes that are not published
+    await happen('pagehide');
+    await reopenTab();
+    await openDoc('About us');
+    check(shownText().includes('One. Two.') && !off('Undo') && off('Redo'), 'the steps are kept on this computer with the changes');
+    await press('Undo');
+    await press('Undo');
+    check(shownText().includes('Original about text.') && asPublished() && off('Undo'), `and lead back to what is on the website ("${status()}")`);
+    await press('Redo');
+    await press('Redo');
+
+    // published, it can still be undone, and published again: without a word about "someone else", who was this very person
+    await press('Publish 2');
+    await press('Publish 2', '.cms-unpublished');
+    check(JSON.stringify(stored('page.about').published).includes('Two.') && JSON.stringify(stored('page.contact').published).includes('Call us.'), 'both pages are published together');
+    asked = [];
+    await press('Undo');
+    check(changed() && !line('older') && !shownText().includes('Two.'), `the open page can be undone after that ("${status()}")`);
+    await openDoc('Contact us');
+    await typeOnPage('Call us.', 'Or write.');
+    await press('Undo');
+    check(asPublished() && !line('older'), 'and so can the one that was published from the list');
+    await openDoc('About us');
+    await press('Publish');
+    check(asked.length === 0 && !JSON.stringify(stored('page.about').published).includes('Two.'), 'publishing that asks nothing');
+  });
+
+  await section("undo never takes back what someone else did, and what was begun on an older version stays marked as that", async () => {
+    await start();
+    await openDoc('About us');
+    await typeOnPage('Mine.');
+    await press('Publish');
+    await openDoc('Contact us');
+    await other(() => elsewhere.publish('zh', ref('page.about'), 'publish', page('About us', 'Theirs.'), 1));
+    await openDoc('About us');
+    check(shownText().includes('Theirs.') && off('Undo') && off('Redo'), "a page that someone else published meanwhile opens as theirs, with nothing to undo");
+
+    await typeOnPage('Mine again.');
+    await openDoc('Contact us');
+    await other(() => elsewhere.publish('zh', ref('page.about'), 'publish', page('About us', 'Theirs, newer.'), 2));
+    await openDoc('About us');
+    check(shownText().includes('Mine again.') && !!line('older'), "one's own changes stay, and the page says that they began on an older version");
+    asked = [];
+    await discard();
+    check(asked.length === 0 && shownText().includes('Theirs, newer.') && asPublished() && !line('older') && kept('page.about') === null, `they can be thrown away, without a question ("${status()}")`);
+    check(notice().includes('Thrown away') && !off('Undo'), `because Undo brings them back ("${notice()}")`);
+    await press('Undo');
+    await happen('pagehide');
+    check(shownText().includes('Mine again.') && !!line('older') && JSON.stringify(kept('page.about')).includes('Mine again.'), 'as what they were: begun on an older version, and kept on this computer');
+    asked = [];
+    answer = false;
+    await press('Publish');
+    check(asked.length === 1 && asked[0].includes(OTHER) && JSON.stringify(stored('page.about').published).includes('Theirs, newer.'), `so publishing them asks first ("${asked.join()}")`);
+    answer = true;
+  });
+
+  await section('undoing something that only shows on a phone shows the page as on a phone', async () => {
+    await start();
+    await openDoc('About us');
+    await fromFrame({ type: 'patch', seq: ++seq, path: ['heroFocusPhone'], value: '20% 30%' });
+    check(shown().data.heroFocusPhone === '20% 30%' && shown().phone === false, 'the part of the photo that phones show was set');
+    await press('Undo');
+    check(shown().data.heroFocusPhone === undefined && shown().phone === true, 'undone, it is there to be seen');
+    await press('As on a computer');
+    await typeOnPage('Words.');
+    await press('Undo');
+    check(shown().phone === false, 'other steps leave the view as it is');
+  });
+
+  await section('a phone can show the page as on a computer, too', async () => {
+    const wide = win.matchMedia;
+    try {
+      win.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+      await start();
+      await openDoc('About us');
+      const isAsOnPhone = () => shown().phone === true && String($('.cms-stage').className).includes('cms-stage--phone');
+      check(isAsOnPhone(), 'on a phone the page is as on a phone');
+      const inMenu = async (words: string) => {
+        await press('More');
+        const item = $$('.cms-menu [role="menuitem"]').find((one) => text(one) === words);
+        check(!!item, `"${words}" is in the menu (${$$('.cms-menu [role="menuitem"]').map(text).join(', ')})`);
+        await click(item);
+      };
+      await inMenu('As on a computer');
+      check(!isAsOnPhone() && shown().phone === false && !$('.cms-menu'), 'it can be shown as on a computer');
+      await inMenu('As on a phone');
+      check(isAsOnPhone(), 'and back again');
+    } finally {
+      win.matchMedia = wide;
+    }
+  });
+
+  await section('Back and Forward go from page to page, and the address says which one is open', async () => {
+    const { addressOf, placeAt } = await import('../admin/address');
+    for (const at of ['#index', '#medical', '#story-camp', '#stories', '#sitemap', '#search', '#404', '#hek/index', '#hek/atlas', '#menus/index', '#menus/medical', '#menus/stories']) {
+      const place = placeAt(at);
+      check(place && addressOf(place) === at, `${at} leads to a page, and is its address (${JSON.stringify(place)})`);
+    }
+    for (const at of ['', '#', '#a page', '#Medical', '#about/../x', '#hek/medical', '#menus/', '#javascript:alert(1)', '#about?publish', '#https://example.org/']) check(placeAt(at) === null, `"${at}" leads nowhere`);
+
+    const at = () => `${win.location.hash} ${text($('.cms-where'))}`;
+    const travel = async (way: 'back' | 'forward') => {
+      win.history[way]();
+      await settle();
+    };
+    await start();
+    check(at() === '#index Homepage' && off('Back') && win.document.title.startsWith('Homepage'), `it opens on the homepage, with nothing to go back to (${at()})`);
+    await openDoc('About us');
+    await typeOnPage('My words.');
+    await openDoc('Contact us');
+    await fromFrame({ type: 'open', docId: 'settings.site', view: 'stories' });
+    check(at() === '#stories Stories page', `every page has its address (${at()})`);
+    await travel('back');
+    check(at() === '#contact Contact us' && shown().again === true && win.document.title.startsWith('Contact us'), `the browser's Back goes to the page before (${at()})`);
+    await travel('back');
+    check(at() === '#about About us' && shownText().includes('My words.') && changed(), 'and the one before that, with its changes');
+    await travel('forward');
+    await travel('forward');
+    check(at() === '#stories Stories page' && !win.history.hasLeft, `Forward leads there again (${at()})`);
+    await press('Back');
+    check(at() === '#contact Contact us', "the bar's own arrow does the same");
+    await openDoc('Contact us');
+    await travel('back');
+    check(at() === '#about About us', 'opening the page that is open does not count');
+
+    // what is open over the page goes first
+    await press('All pages');
+    await travel('back');
+    check(!$('.cms-drop') && at() === '#about About us', 'Back closes an open menu, and stays on the page');
+    await click(await newButton(0));
+    check(!!$('.cms-dialog'), '(a window is open)');
+    await travel('back');
+    check(!$('.cms-dialog') && at() === '#about About us', 'and an open window');
+    await travel('forward');
+    check(at() === '#contact Contact us', 'the way on is still there');
+
+    // the same tab, loaded again
+    await travel('back');
+    await happen('pagehide');
+    await reopenTab({ isReload: true });
+    check(at() === '#about About us' && shownText().includes('My words.') && !off('Back'), `loaded again, the same page is open, and Back is not forgotten (${at()})`);
+    await press('Back');
+    check(at() === '#index Homepage' && off('Back') && !win.history.hasLeft, `it leads to the first page and no further (${at()})`);
+
+    // another day, in a new tab
+    await openDoc('Medical camp');
+    await reopenTab();
+    check(at() === '#story-camp Medical camp' && off('Back'), `a new tab opens where the last one was left (${at()})`);
+    await reopenTab({ address: '#menus/about' });
+    check(at() === '#menus/about Menus and footer' && shown().menus === true && shown().under === 'page.about', `or where its address leads (${at()})`);
+    await reopenTab({ address: '#no-such-page' });
+    check(at() === '#index Homepage', `one that leads nowhere opens the homepage (${at()})`);
+    await openDoc('About us');
+    win.location.href = '#no-such-page';
+    await happen('popstate');
+    check(at() === '#about About us', `and typed in the open editor, it changes nothing (${at()})`);
+    await switchPerson();
+    check(at() === '#about About us', 'the page stays open for whoever signs in there');
+    await reopenTab();
+    editDb((db) => (db.who = 1));
+  });
+
   await section('changes are kept on this computer, and are still there when the editor is opened again', async () => {
     await start();
     await openDoc('About us');
@@ -1552,9 +1810,7 @@ async function main() {
     check(JSON.stringify(kept('page.about')).includes('And more.'), 'hiding or closing the tab keeps the latest at once');
     check(stored('page.about') === null, 'none of it reaches the database');
     await reopenTab();
-    check(text($('.cms-where')).includes('Homepage'), 'a fresh tab opens on the homepage');
-    await openDoc('About us');
-    check(shownText().includes('And more.') && changed(), `the changes are still there ("${status()}")`);
+    check(text($('.cms-where')) === 'About us' && shownText().includes('And more.') && changed(), `the changes are still there ("${status()}")`);
     await press('Publish');
     check(JSON.stringify(stored('page.about').published).includes('And more.') && kept('page.about') === null, 'publishing puts them on the website, and this computer forgets them');
   });
@@ -1646,6 +1902,70 @@ async function main() {
     await start(() => (files['/cms-data/zh/index.json'] = NOT_ANSWERING)).catch((e) => (stopped = String(e)));
     check(!stopped && pane().includes('could not be loaded'), `a list that cannot be fetched is reported (${pane().slice(0, 100)})`);
     check(!(await listed('About us')) && !frame(), 'instead of being taken for a website with no pages');
+  });
+
+  await section('a page can be brought back as it was before anything was published from the editor', async () => {
+    // somebody was the first to publish each of these, and it should not have been published
+    const menus = JSON.parse(JSON.stringify(SITE['settings.site'].data).split('humrahekhair.zahrahasanaat.org').join('giving.example.com'));
+    const home = { ...SITE['settings.home'].data, hero: { ...SITE['settings.home'].data.hero, title: 'We have closed' } };
+    check(JSON.stringify(menus).includes('giving.example.com') && validateDoc('site', menus).length === 0 && validateDoc('home', home).length === 0, '(the examples can be published)');
+    for (const [id, bad] of [
+      ['page.about', page('About us', 'We have closed.')],
+      ['settings.site', menus],
+      ['settings.home', home],
+    ] as const) {
+      await start();
+      await other(() => elsewhere.publish('zh', ref(id), 'publish', bad, 0));
+      await openDoc(id === 'settings.site' ? 'Menus and footer' : id === 'settings.home' ? 'Homepage' : 'About us');
+      check(JSON.stringify(shown().data) === JSON.stringify(bad), `${id} opens as it was published`);
+      await bringBack('As it was before');
+      check(JSON.stringify(shown().data) === JSON.stringify(SITE[id].data) && !off('Publish'), `${id} comes back as it was, and can be published (${problems() || status()})`);
+      await press('Publish');
+      check(JSON.stringify(stored(id).published) === JSON.stringify(SITE[id].data) && stored(id).meta.publishedBy === ME, `which puts it on the website again (${problems()})`);
+    }
+    await press('Earlier versions');
+    check(rows().length === 3 && rows()[2].says === 'As it was before', `it is the last in the list (${rows().map((one) => one.says).join(' | ')})`);
+    await press('Close');
+
+    // the editor was built again since: what it calls the page is then what was published
+    await start(() => {
+      files['/cms-data/zh/page.about.json'] = page('About us', 'We have closed.');
+      files['/cms-data/zh/page.about.before.json'] = SITE['page.about'].data;
+    });
+    await other(() => elsewhere.publish('zh', ref('page.about'), 'publish', page('About us', 'We have closed.'), 0));
+    await openDoc('About us');
+    await bringBack('As it was before');
+    check(shownText().includes('Original about text.'), 'the way back is still there after the editor was built again');
+
+    // somebody changed the page in the repository later
+    await start(() => (files['/cms-data/zh/index.json'] = siteFiles()['/cms-data/zh/index.json'].map((e: any) => ({ ...e, changed: realNow() + 60_000 }))));
+    await other(() => elsewhere.publish('zh', ref('page.about'), 'publish', page('About us', 'Published here.'), 0));
+    await openDoc('About us');
+    await press('Earlier versions');
+    check(rows().length === 2 && rows()[0].says === 'Changed outside the editor', `what was changed there after that stands above it (${rows().map((one) => one.says).join(' | ')})`);
+    await press('Close');
+
+    // a page made here was nothing before
+    await start(() => plant('page.new-page', { published: page('New page', 'Made here.'), meta: { publishedRev: 1 } }));
+    editDb((db) => (db.docs['zh/page.new-page'].history = [{ rev: 1, action: 'publish', title: 'New page', by: OTHER, author: OTHER, at: realNow(), data: page('New page', 'Made here.') }]));
+    await openDoc('page.new-page');
+    await press('Earlier versions');
+    check(rows().length === 1, `a page made here has no such row (${rows().map((one) => one.says).join(' | ')})`);
+    await press('Close');
+  });
+
+  await section('"On the website" is said only of what the editor knows to be there', async () => {
+    await start();
+    await openDoc('About us');
+    check(status() === 'On the website' && !detail(), `a page never changed from here is on the website ("${status()}", "${detail()}")`);
+    await typeOnPage('Published, but publishing is stopped on GitHub.');
+    await press('Publish');
+    check(status() === 'Online soon', `one just published is on its way ("${status()}")`);
+    ahead += 24 * 60 * 60_000;
+    await press('Earlier versions'); // (drawn again)
+    check(status() === 'Published' && detail().includes(`by ${ME}`), `and a day later it is still only "Published" ("${status()}", "${detail()}")`);
+    await press('Bring back');
+    check(notice().startsWith('This is what was published last'), `bringing back the same says no more than that either ("${notice()}")`);
   });
 
   await section('"What changed" says when it cannot compare, instead of showing everything as new', async () => {
@@ -1791,6 +2111,9 @@ async function main() {
       const days = Object.fromEntries(index.map((e) => [e.id, e.changed && new Date(e.changed).toISOString().slice(0, 10)]));
       check(days['page.here'] === '2026-11-01' && days['page.gone'] === '2026-11-03' && 'page.new' in days && !days['page.new'], `and with when somebody last changed its file, which publishing does not count as (${JSON.stringify(days)})`);
       check(index.filter((e) => e.id === 'page.here').length === 1 && read('page.here.json').includes('A page that is on the website.'), 'a page that is on the website keeps its live copy');
+      const before = read('page.here.before.json');
+      check(read('page.here.json').includes('Published.') && before.includes('A page that is on the website.') && !before.includes('Published.'), 'and beside it, as it was before anything was published from the editor');
+      check(validateDoc('page', JSON.parse(before || '{}')).length === 0 && !read('page.new.before.json') && !read('page.gone.before.json'), 'which only a page has that was changed from there since');
       // what the website adds to a page to show it must not come along: such a page could not be published again
       const here = JSON.parse(read('page.here.json') || '{}');
       check(Object.keys(here).join() === 'title,heroImage,body' && validateDoc('page', here).length === 0, `with what its file says and nothing more (${Object.keys(here).join()})`);
@@ -1799,39 +2122,56 @@ async function main() {
     }
   });
 
-  /* ---- a new page cannot take an address that is in use (#44) */
+  /* ---- a new page takes no address that is in use (#44), and is never held up for one */
 
-  await section('the New dialog refuses a web address that is already taken', async () => {
-    // a story whose address is simply "fair.html", so far only in the editor's store
+  await section('a new page finds a free web address by itself, whatever its title', async () => {
+    const { freeName } = await import('../admin/NewDoc');
+    const { slugProblem } = await import('../shared/validate.mjs');
+    const taken = ['page.about', 'page.story-old', 'story.story-camp', 'story.fair', 'settings.home', 'page.page-1'];
+    const named = (kind: 'page' | 'story', title: string, name: string) => {
+      const found = freeName(kind, title, taken);
+      check(found === name && slugProblem(found, kind) === null, `the ${kind} "${title.slice(0, 40)}" is called ${name} ("${found}")`);
+    };
+    named('page', 'Summer camp', 'summer-camp');
+    named('story', 'Summer camp', 'story-summer-camp');
+    named('page', 'About', 'about-2');
+    named('story', 'Camp', 'story-camp-2');
+    named('page', 'Fair', 'fair-2'); // a story has it
+    named('story', 'Old', 'story-old-2'); // a page has it
+    named('page', 'Index', 'index-2'); // the site itself has it
+    named('page', 'Story of a well', 'page-story-of-a-well'); // the names of stories begin like that
+    named('page', 'शिविर', 'page-2');
+    named('story', 'مخيم طبي', 'story-1');
+    named('story', 'शिविर 2026', 'story-2026');
+    named('page', "Qur’an for Zaïnab's class", 'quran-for-zainabs-class');
+    named('page', `${'a'.repeat(79)} b`, 'a'.repeat(79));
+    named('page', '!?', 'page-2');
+
     await start(() => plant('story.fair', { draft: page('Village fair', 'Fair.'), meta: { title: 'Village fair' } }));
     await click(await newButton(0));
-    await typeInto($('.cms-dialog input'), 'Summer camp');
-    check(!off('Create') && !text($('.cms-dialog .cms-error')), 'a new page with a free address can be created');
-    await typeInto(address(), 'fair');
-    check(off('Create') && text($('.cms-dialog')).includes('already used'), `typing the address of that story switches Create off (${text($('.cms-dialog .cms-error'))})`);
-    await typeInto(address(), 'story-camp');
-    check(off('Create'), "and so does the address of one of the website's stories");
-    await press('Close');
+    check(off('Create') && !text($('.cms-dialog .cms-error')), 'without a title nothing can be created, and nobody is scolded for it');
+    await typeInto($('.cms-dialog input'), '   ');
+    check(off('Create'), 'spaces are no title');
+    await typeInto($('.cms-dialog input'), 'Fair');
+    await press('Create');
+    check(kept('page.fair-2')?.title === 'Fair' && shown().docId === 'page.fair-2' && shown().data.title === 'Fair', 'a title that another page has is no trouble');
     await click(await newButton(1));
-    await typeInto($('.cms-dialog input'), 'About');
-    await typeInto(address(), 'about');
-    check(off('Create'), 'a new story cannot take the address of a page');
+    await typeInto($('.cms-dialog input'), 'चिकित्सा शिविर');
+    await press('Create');
+    check(kept('story.story-1')?.title === 'चिकित्सा शिविर' && text($('.cms-where')) === 'चिकित्सा शिविर', `nor is one in Hindi ("${text($('.cms-where'))}")`);
 
-    const taken = ['page.about', 'page.story-old', 'story.story-camp', 'story.fair', 'settings.home'];
-    const used = 'That web address is already used';
-
-    check(newDocProblem('page', 'Fair', 'fair', taken) === used, 'a page cannot take the address of a story');
-    check(newDocProblem('story', 'Old', 'story-old', taken) === used, 'a story cannot take the address of a page');
-    check(newDocProblem('page', 'About', 'about', taken) === used && newDocProblem('story', 'Camp', 'story-camp', taken) === used, 'nor can either take one of its own kind');
-    check(newDocProblem('page', 'Summer camp', 'summer-camp', taken) === null && newDocProblem('story', 'Summer camp', 'story-summer-camp', taken) === null, 'a free address is accepted');
-    check(newDocProblem('page', '', 'summer-camp', taken) !== null && newDocProblem('page', 'Index', 'index', taken) !== null, "a title is needed, and the site's own names stay refused");
+    // somebody else makes one of the same name while this one is being written
+    await click(await newButton(0));
+    await typeInto($('.cms-dialog input'), 'Sports day');
+    await other(() => elsewhere.publish('zh', { id: 'page.sports-day', kind: 'page', title: 'Sports day' }, 'publish', page('Sports day', 'Theirs.'), 0));
+    await press('Create');
+    check(shown().docId === 'page.sports-day-2' && !shownText().includes('Theirs.'), `theirs is left alone (${shown().docId})`);
   });
 
   await section('a new story begins with its photos, its month, and the cursor in its text', async () => {
     await start(() => (files['/cms-data/zh/media.json'] = ['one', 'two', 'three'].map((name) => ({ path: `/assets/uploads/${name}.jpg`, bytes: 10 }))));
     await fromFrame({ type: 'new-story' }); // the "+" on the page that lists the stories
     await typeInto($('.cms-dialog input'), 'Trip to the sea');
-    check(address().value === 'story-trip-to-the-sea', `the address comes from the title (${address().value})`);
     await press('Photos of the website');
     for (const i of [2, 0, 1]) await click($$('.cms-media button')[i]);
     await press('Add 3');

@@ -87,7 +87,7 @@ const tree = themeTree({
   long: 31,
   fade: [[-300, 0], [-190, 0.4], [-96, 1]],
   box: [-300, -664, 572, 668],
-  also: fruit([-222, -16.5], 17, { turn: 74, stalk: 0, open: true }).art + `<path d='M-262 -2.4h0M-271.5 -2h0M-280 -1.8h0M-287 -1.6h0' stroke-width='3.4'/>`,
+  also: fruit([-222, -19.5], 17, { turn: 74, stalk: 0, open: true }).art + `<path d='M-262 -2.4h0M-271.5 -2h0M-280 -1.8h0M-287 -1.6h0' stroke-width='3.4'/>`,
 });
 
 /** On a phone: the same with five branches, its trunk in the margin beside the first story */

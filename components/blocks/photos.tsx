@@ -1,5 +1,5 @@
 /** Photos: beside their text, in the text, in a gallery, or to page through (styles/looks/photos.css) */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React from 'react';
 import Arrow from '../Arrow';
 import RichText from '../RichText';
 import { textOf } from '../../lib/compose';
@@ -210,73 +210,15 @@ function slideOf(picture: Picture | undefined, high: number[]): string {
   return sizes([[[719, 90 * phone], [959, 90 * tablet]], { page: wide }]);
 }
 
-/** Where each slide begins, counted from the first, and how much of the track lies before that */
-function measure(track: HTMLElement) {
-  const slides = Array.from(track.children) as HTMLElement[];
-  const lefts = slides.map((s) => s.offsetLeft - slides[0].offsetLeft);
-  const rights = slides.map((s, i) => lefts[i] + s.offsetWidth);
-  return { lefts, rights, before: parseFloat(getComputedStyle(track).paddingLeft), room: track.scrollWidth - track.clientWidth };
-}
-
 /**
  * Photos to page through. The track scrolls by itself, by touch, wheel or key, and without JavaScript. The bar under
- * it goes on by as many slides as are in view and says which ones they are; there is none where all of them fit.
+ * it goes on by as many slides as are in view and says which ones they are (data-moves: public/site.js).
  */
 function CarouselBlock({ slides, variant }: { slides: PhotoNode[]; variant?: string }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  // the slides in view, the last one that can stand first, and whether there is anything to page to
-  const [view, setView] = useState({ first: 0, last: 0, end: slides.length - 1, fits: false });
-  const { first, last, end, fits } = view;
-
-  const sync = useCallback(() => {
-    const track = trackRef.current;
-    if (!track) return;
-    const { lefts, rights, before, room } = measure(track);
-    const firstAt = (scrolled: number) => {
-      const i = lefts.findIndex((left) => left >= scrolled - before - 2);
-      return i < 0 ? lefts.length - 1 : i;
-    };
-    const now = firstAt(track.scrollLeft);
-    const inView = rights.filter((right) => right <= track.scrollLeft - before + track.clientWidth + 2).length - 1;
-    const next = { first: now, last: Math.max(now, inView), end: firstAt(room), fits: room <= 2 };
-    setView((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
-  }, []);
-
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-    const resized = new ResizeObserver(sync); // also when a photo has loaded and shows its shape
-    [track, ...Array.from(track.children)].forEach((el) => resized.observe(el));
-    track.addEventListener('scroll', sync, { passive: true });
-    return () => {
-      resized.disconnect();
-      track.removeEventListener('scroll', sync);
-    };
-  }, [sync, slides.length]);
-
-  const goTo = (i: number, behavior: ScrollBehavior = 'smooth') => {
-    const track = trackRef.current;
-    if (!track) return;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    track.scrollTo({ left: measure(track).lefts[Math.max(0, Math.min(i, end))], behavior: calm ? 'auto' : behavior });
-  };
-  const back = () => goTo(first - (last - first + 1));
-  const on = () => goTo(last + 1);
-  const shown = first === last ? `${first + 1}` : `${first + 1}–${last + 1}`;
-
+  const count = slides.length;
   return (
-    <div className={`carousel${variant === 'quotes' ? ' carousel--quotes' : ''}`} role="group" aria-label="Photos to page through">
-      <div
-        className="carousel-track"
-        ref={trackRef}
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-          e.preventDefault();
-          if (e.key === 'ArrowRight') on();
-          else back();
-        }}
-      >
+    <div className={`carousel${variant === 'quotes' ? ' carousel--quotes' : ''}`} role="group" aria-label="Photos to page through" data-moves="carousel">
+      <div className="carousel-track" tabIndex={0}>
         {slides.map(({ url, alt, picture }, i) => (
           <figure className="carousel-slide" key={i}>
             <img {...pictureProps(url || '', picture, slideOf(picture, variant === 'quotes' ? HIGH.quotes : HIGH.photos))} alt={alt || ''} loading="lazy" decoding="async" />
@@ -285,20 +227,18 @@ function CarouselBlock({ slides, variant }: { slides: PhotoNode[]; variant?: str
           </figure>
         ))}
       </div>
-      {!fits && (
-        <div className="carousel-bar">
-          <p className="carousel-count" aria-live="polite">
-            {`${shown} `}<span>{`/ ${slides.length}`}</span>
-          </p>
-          <input type="range" min={0} max={end} value={Math.min(first, end)} onChange={(e) => goTo(+e.target.value, 'auto')} aria-label="Photo" aria-valuetext={`${shown} / ${slides.length}`} />
-          <button type="button" aria-label="Previous" aria-disabled={first === 0} onClick={back}>
-            <Arrow back />
-          </button>
-          <button type="button" aria-label="Next" aria-disabled={last === slides.length - 1} onClick={on}>
-            <Arrow />
-          </button>
-        </div>
-      )}
+      <div className="carousel-bar">
+        <p className="carousel-count" aria-live="polite">
+          {'1 '}<span>{`/ ${count}`}</span>
+        </p>
+        <input type="range" min={0} max={count - 1} defaultValue={0} aria-label="Photo" aria-valuetext={`1 / ${count}`} />
+        <button type="button" aria-label="Previous" aria-disabled>
+          <Arrow back />
+        </button>
+        <button type="button" aria-label="Next" aria-disabled={count === 1}>
+          <Arrow />
+        </button>
+      </div>
     </div>
   );
 }

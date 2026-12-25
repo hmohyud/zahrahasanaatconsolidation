@@ -15,6 +15,7 @@ import { BESIDE_ON_TABLETS, DARK_GROUNDS, drawsGold, MEDALLIONS } from '../lib/l
 import { ornamentFor } from '../lib/ornament';
 import { copyOf } from '../lib/picture';
 import { anchorOf, cssUrl } from '../lib/url';
+import { endsTogether } from '../lib/words';
 import type { SiteSettings } from './Layout';
 
 /** Slug ids for headings so in-page anchors like #food work. */
@@ -112,6 +113,14 @@ const components: Blocks = {
 
 const classes = (names: any[]) => names.filter(Boolean).join(' ');
 
+/** A paragraph that starts with a large letter doesn't end in a single word: browsers don't see to it themselves there */
+const endTied = ([opening, ...others]: any[]) => {
+  const last = opening?.children?.[opening.children.length - 1];
+  return typeof last?.text === 'string' && opening.type === 'p'
+    ? [{ ...opening, children: [...opening.children.slice(0, -1), { ...last, text: endsTogether(last.text, 24) }] }, ...others]
+    : [opening, ...others];
+};
+
 /** The runs of a part, in its order. The page's opening words start with a large letter */
 const Runs = ({ runs, first }: { runs: Run[]; first?: boolean }) => (
   <>
@@ -127,7 +136,7 @@ const Runs = ({ runs, first }: { runs: Run[]; first?: boolean }) => (
               : `prose prose--${run.look}${first && i === 0 ? ' prose--first' : ''}`
           }
         >
-          <RichText content={run.nodes} />
+          <RichText content={first && i === 0 ? endTied(run.nodes) : run.nodes} />
         </div>
       ),
     )}

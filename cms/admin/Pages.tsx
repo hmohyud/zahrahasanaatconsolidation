@@ -5,8 +5,8 @@ import { PlusIcon } from './icons';
 import { BaselineEntry, LISTINGS, nameOf, slugOf } from './util';
 
 /** Where the editor is: a document of one site; for the menus and footer also which page they are shown on, whether
- *  they are being edited (a cog), the item whose cog it was, and the page they were opened from */
-export type Place = { site: SiteId; id: string; view: string; menus: boolean; focus: string; under: string };
+ *  they are being edited (a cog), the item whose cog it was, and the page they were opened from. `again`: come back to */
+export type Place = { site: SiteId; id: string; view: string; menus: boolean; focus: string; under: string; again?: boolean };
 export type Row = BaselineEntry & { meta?: DocMeta | null; isNew?: boolean };
 
 /** Where each site opens: its homepage. */

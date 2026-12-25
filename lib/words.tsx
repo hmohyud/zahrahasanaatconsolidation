@@ -12,6 +12,9 @@ const WITH_WHAT_IS_AFTER = new RegExp(`\\b((?:Dr|Mr|Mrs|Ms|Prof|Smt|St|No|Rs)\\.
 /** Words that belong together stay on one line. A narrow space between them (U+202F) would hardly be seen in these letters */
 export const together = (text?: string): string => (text || '').replace(/\u202f/g, '\u00a0').replace(WITH_WHAT_IS_BEFORE, '\u00a0').replace(WITH_WHAT_IS_AFTER, '$1\u00a0');
 
+/** How many letters the longest word has, or two that stay together (without the invisible signs of the site editor): a large title has to fit its place with it */
+export const longestOf = (text?: string): number => Math.max(...together(text).split(/[ \n\u2061-\u2064]+/).map((word) => word.length));
+
 /** The last two words stay on one line, where the browser does not see to it itself; not when they are longer than `most` together, or they might not fit a narrow card */
 export const endsTogether = (text: string, most = 22): string =>
   text.replace(/(\S+) (\S+)$/, (pair, before, last) => (pair.length <= most ? `${before}\u00a0${last}` : pair));

@@ -1,13 +1,13 @@
 /** A new page or story: what it begins with, and the window in which it gets its title and its photos */
 import React, { useState } from 'react';
 import type { Kind } from '../backend/types';
+import { STORY_PREFIX } from '../shared/schema.mjs';
 import { slugProblem } from '../shared/validate.mjs';
-import { whyOf } from '../shared/why.mjs';
 import { Dialog, Wrong } from './Dialog';
 import { CloseIcon, PictureIcon, PlusIcon } from './icons';
 import Pictures, { FileButton, useUploads } from './Pictures';
-import { tip, Why } from './Tip';
-import { BaselineEntry, docIdFor, imageSrc, slugify } from './util';
+import { tip } from './Tip';
+import { docIdFor, imageSrc, slugify } from './util';
 
 const NOTHING = [{ type: 'text', text: '' }];
 const photo = (url: string) => ({ type: 'p', children: [{ type: 'img', url, caption: null, children: NOTHING }] });
@@ -25,34 +25,32 @@ export function blank(kind: Kind, title: string, [first, ...others]: string[] = 
 }
 
 /**
- * Why a new page or story cannot be created under this name, or null when it
- * can. Pages and stories share one set of web addresses (name.html), so a name
- * is taken if EITHER kind already has it: two documents at one address would
- * leave only one of them on the website, without any error.
+ * The name a new page or story gets on the website (name.html): from its title, with a number where that is taken or has
+ * no letters for one. Pages and stories share one set of names: two under one name would leave only one of them on the
+ * website, without any error.
  */
-export function newDocProblem(kind: 'page' | 'story', title: string, name: string, taken: string[]): string | null {
-  if (!title.trim()) return 'Give it a title';
-  const refused = slugProblem(name, kind);
-  if (refused) return refused;
-  return taken.includes(docIdFor('page', name)) || taken.includes(docIdFor('story', name)) ? 'That web address is already used' : null;
+export function freeName(kind: 'page' | 'story', title: string, taken: string[]): string {
+  const words = slugify(title);
+  const start = kind === 'story' ? STORY_PREFIX : !words || words.startsWith(STORY_PREFIX) ? 'page-' : '';
+  for (let n = 1; ; n++) {
+    const name = start + [words, words && n === 1 ? '' : n].filter(Boolean).join('-');
+    if (!slugProblem(name, kind) && !taken.includes(docIdFor('page', name)) && !taken.includes(docIdFor('story', name))) return name;
+  }
 }
 
-type Props = { kind: 'page' | 'story'; taken: string[]; onCreate: (entry: BaselineEntry, photos: string[]) => void; onClose: () => void };
-export default function NewDoc({ kind, taken, onCreate, onClose }: Props) {
+type Props = { kind: 'page' | 'story'; onCreate: (title: string, photos: string[]) => void; onClose: () => void };
+export default function NewDoc({ kind, onCreate, onClose }: Props) {
   const [title, setTitle] = useState('');
-  const [slug, setSlug] = useState<string | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [isChoosing, setIsChoosing] = useState(false);
   const add = (paths: string[]) => setPhotos((now) => [...now, ...paths.filter((path) => !now.includes(path))]);
   const { busy, error, upload, dropping } = useUploads(true, (added) => add(added.map(({ path }) => path)));
-  const name = slug ?? (title.trim() ? `${kind === 'story' ? 'story-' : ''}${slugify(title)}` : '');
-  const problem = newDocProblem(kind, title, name, taken);
-  const create = () => problem || busy || onCreate({ id: docIdFor(kind, name), kind, title: title.trim() }, photos);
+  const canCreate = !!title.trim() && !busy;
   return (
     <>
       <Dialog title={`New ${kind}`} onClose={onClose}>
-        <form onSubmit={(e) => (e.preventDefault(), create())} {...dropping}>
-          <input className="cms-input cms-input--title" autoFocus aria-label="Title" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <form onSubmit={(e) => (e.preventDefault(), canCreate && onCreate(title.trim(), photos))} {...dropping}>
+          <input className="cms-input cms-input--title" autoFocus dir="auto" aria-label="Title" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
           {/* as they will stand: the first over everything, the others in a row */}
           {photos.length > 0 && (
             <div className="cms-new-photos">
@@ -73,12 +71,7 @@ export default function NewDoc({ kind, taken, onCreate, onClose }: Props) {
             </button>
           </div>
           <Wrong said={error} />
-          <div className="cms-address" style={{ visibility: name || slug !== null ? undefined : 'hidden' }}>
-            <input className="cms-input" aria-label="Web address" size={Math.max(name.length, 10)} value={name} spellCheck={false} onChange={(e) => setSlug(e.target.value)} />
-            .html <Why>The web address. It cannot be changed later, because other pages link to it.</Why>
-          </div>
-          {title && problem && <Wrong said={{ words: problem, why: whyOf(problem) }} />}
-          <button type="submit" className="cms-btn cms-btn--primary" disabled={!!problem || !!busy}>
+          <button type="submit" className="cms-btn cms-btn--primary" disabled={!canCreate}>
             Create
           </button>
         </form>

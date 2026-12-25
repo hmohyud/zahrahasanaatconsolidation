@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { toFile } from './arrange';
 import { FINGER, is, WIDE } from './beside';
 import Cogs from './Cogs';
-import { newStep, type Change } from './Drawer';
+import { newStep, type Aim, type Change } from './Drawer';
 import type { PageInfo } from './drawing';
 import { PageEditing, STEP } from './editing';
 import { extensions } from './nodes';
@@ -38,7 +38,8 @@ export default function PageText({ info, stamp, readOnly, asked, isNew, stand, d
   const [text, setText] = useState<PageEditing | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [open, setOpen] = useState<Subject | null>(null);
-  const [first, setFirst] = useState('');
+  const [aim, setAim] = useState<Aim>({ first: '' });
+  const taps = useRef(0);
   const bar = useRef<HTMLDivElement>(null);
   const report = useRef(onChange);
   report.current = onChange;
@@ -87,8 +88,8 @@ export default function PageText({ info, stamp, readOnly, asked, isNew, stand, d
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, stamp, around]);
 
-  const show = useCallback((subject: Subject, first = '') => {
-    setFirst(first);
+  const show = useCallback((subject: Subject, first = '', tapped?: Element | null) => {
+    setAim({ first, tapped, n: ++taps.current });
     setOpen(subject);
   }, []);
   const close = useCallback(() => {
@@ -97,7 +98,7 @@ export default function PageText({ info, stamp, readOnly, asked, isNew, stand, d
   }, [text]);
   useEffect(() => {
     if (!text) return;
-    text.onThing = (thing) => (thing === 'drawing' ? show('page', 'drawing') : show('block'));
+    text.onThing = (thing, tapped) => (thing === 'drawing' ? show('page', 'drawing') : show('block', '', tapped));
     text.onTools = (key) => {
       if (key === 'Escape' && open) return close();
       document.querySelector<HTMLElement>(open ? '.cms-drawer' : '.cms-toolbar [data-first]')?.focus();
@@ -114,7 +115,7 @@ export default function PageText({ info, stamp, readOnly, asked, isNew, stand, d
   useEffect(() => {
     if (seen.current === asked.n) return;
     seen.current = asked.n;
-    setFirst(asked.first);
+    setAim({ first: asked.first });
     setOpen((now) => (now === 'page' && !asked.first ? null : 'page'));
   }, [asked]);
 
@@ -127,7 +128,7 @@ export default function PageText({ info, stamp, readOnly, asked, isNew, stand, d
           <>
             <Toolbar text={text} bar={bar} onOpen={show} />
             <Cogs text={text} links={linksOn(info)} onOpen={show} onAdd={() => show('add', 'section')} />
-            {open && <PageDrawer text={text} info={info} subject={open} first={first} onOpen={show} onPage={setPage} onClose={close} stand={stand} dirty={dirty} onStand={onStand} />}
+            {open && <PageDrawer text={text} info={info} subject={open} aim={aim} onOpen={show} onPage={setPage} onClose={close} stand={stand} dirty={dirty} onStand={onStand} />}
           </>,
           document.body,
         )}

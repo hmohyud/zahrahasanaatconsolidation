@@ -151,6 +151,12 @@ async function main() {
   check(page.said() === 'Nothing found.' && page.rows().join() === 'All pages → sitemap.html', `the sheet offers the list of all pages when it finds nothing: ${page.rows()}`);
   check(!page.$('ol').textContent.includes('null'), 'what the settings leave out is not written');
 
+  // a prepared link with one long made-up word does not freeze the page
+  const start = performance.now();
+  await page.type('meals'.repeat(5000) + 'xqz');
+  await page.type('mealmeals'.repeat(9) + 'xqz');
+  check(performance.now() - start < 3000, `a word without end is looked for in ${Math.round(performance.now() - start)} ms`);
+
   // a wrong address
   const lost = renderToStaticMarkup(React.createElement(NotFoundView, { site })).replace(/href="\//g, `href="${HOME}`);
   const names = async (address: string) => {

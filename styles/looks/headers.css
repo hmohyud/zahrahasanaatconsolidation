@@ -133,6 +133,8 @@
   .page-hero--whole > .container { width: 100%; }
   .page-hero--whole .page-hero-inner { align-items: start; width: var(--beside); max-width: none; margin: 0; }
   .page-hero--whole h1 { font-size: min(var(--beside) * 0.15, var(--beside) * 1.95 / var(--longest, 12), 4.5rem); }
+  /* a title as long as a sentence is as large as over any other page: at the size of a short one it would fill the whole height */
+  .page-hero--whole.page-hero--long h1 { font-size: min(var(--beside) * 0.105, var(--beside) * 1.95 / var(--longest, 12), 3.05rem); }
   .page-hero--whole p { margin-inline: 0; }
   .page-hero--whole .hero-divider { margin-inline: 0; }
 }
