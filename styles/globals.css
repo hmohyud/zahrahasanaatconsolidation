@@ -1,7 +1,15 @@
 /* Zahra Hasanaat — Stylesheet */
 /* Mobile-first responsive design */
 
+/* Seen for the moment before the web fonts arrive: fonts most computers have, set to the web fonts'
+   width and height, so that a title does not wrap differently and then jump back */
+@font-face { font-family: 'Title stand-in'; font-weight: 400 500; src: local('Georgia'); size-adjust: 88.8%; ascent-override: 104%; descent-override: 32.3%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Title stand-in'; font-weight: 600 700; src: local('Georgia Bold'), local('Georgia-Bold'); size-adjust: 76.7%; ascent-override: 120.5%; descent-override: 37.4%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Text stand-in'; font-weight: 400 500; src: local('Arial'), local('ArialMT'); size-adjust: 107%; ascent-override: 90.5%; descent-override: 22.6%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Text stand-in'; font-weight: 600 700; src: local('Arial Bold'), local('Arial-BoldMT'); size-adjust: 101.3%; ascent-override: 95.6%; descent-override: 23.8%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2000-206F; }
+
 :root {
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 10' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M0 5h12.8M9 1l4 4-4 4'/%3E%3C/svg%3E");
   /* Warm "museum" palette: ivory ground, ink text, restrained green/gold accents */
   --color-foreground: #23201A;        /* warm ink */
   --color-background: #F7F0E2;         /* warm ivory */
@@ -20,8 +28,9 @@
   --color-dark: #1c2a24;              /* deep evergreen-ink for dark sections/footer */
   --color-dark-lighter: #24352d;
   --wash: 12, 30, 25;                 /* the same evergreen laid over photos: rgba(var(--wash), .5) */
-  --font-primary: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Cormorant Garamond', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --font-primary: 'Inter', 'Text stand-in', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Cormorant Garamond', 'Title stand-in', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --font-arabic: 'Amiri', 'Noto Naskh Arabic', 'Geeza Pro', 'Times New Roman', serif;
   --content-width: 780px;
   --wide-width: 1200px;
   --header-height: 64px;
@@ -998,9 +1007,13 @@ nav .subsubmenu a.active { font-weight: 600; }
 .page-hero.page-hero--image .page-hero-bg {
   background-image:
     linear-gradient(180deg, rgba(var(--wash), 0.72) 0%, rgba(var(--wash), 0.88) 100%),
-    var(--hero-img, none);
+    var(--hero-photo, none);
   background-size: cover;
   background-position: var(--hero-pos, center);
+}
+.page-hero--image { --hero-photo: var(--hero-img); }
+@media (max-width: 700px) {
+  .page-hero--image { --hero-photo: var(--hero-img-phone, var(--hero-img)); }
 }
 /* High-resolution programme banners show their photo: a lighter wash that
    deepens toward the bottom, a taller band, and a soft shadow under the type
@@ -1014,7 +1027,7 @@ nav .subsubmenu a.active { font-weight: 600; }
 .page-hero.page-hero--vivid .page-hero-bg {
   background-image:
     linear-gradient(180deg, rgba(var(--wash), 0.30) 0%, rgba(var(--wash), 0.46) 55%, rgba(var(--wash), 0.72) 100%),
-    var(--hero-img, none);
+    var(--hero-photo, none);
 }
 .page-hero--vivid :is(h1, .eyebrow, p) { text-shadow: 0 1px 2px rgba(0,0,0,0.35), 0 2px 18px rgba(0,0,0,0.4); }
 .page-hero--vivid .page-hero-inner { position: relative; }
@@ -1057,8 +1070,9 @@ nav .subsubmenu a.active { font-weight: 600; }
 }
 /* Arabic scripture lines, set like the homepage welcome passage. */
 .page-content p.arabic-line {
-  font-size: clamp(1.4rem, 1.1rem + 1.1vw, 2.05rem);
-  line-height: 1.95;
+  font-family: var(--font-arabic);
+  font-size: clamp(1.6rem, 1.25rem + 1.2vw, 2.3rem);
+  line-height: 1.74;
   color: var(--color-secondary);
   text-align: center;
   direction: rtl;
@@ -1144,6 +1158,10 @@ nav .subsubmenu a.active { font-weight: 600; }
   max-height: 72vh;
   width: auto;
 }
+/* The same size worked out beforehand (its own width, the frame's 12px, the height limit),
+   so that the page keeps the photo's place while it loads */
+.page-content img[style*='--w'] { width: min(100%, var(--w) + 12px); }
+.page-content p > img[style*='--w'] { width: min(100%, var(--w) + 12px, (72vh - 12px) * var(--r) + 12px); }
 
 .page-content figure,
 .page-content .wp-block-image {
@@ -1503,10 +1521,16 @@ nav .subsubmenu a.active { font-weight: 600; }
   text-decoration: none;
   transition: border-color var(--transition), background var(--transition), color var(--transition);
 }
+.arrow { width: 1.15em; height: 0.82em; vertical-align: -0.02em; }
+/* the same arrow (Arrow.tsx), as a mask */
 .related-links a::before {
-  content: '→';
-  color: var(--color-accent-deep);
-  font-weight: 700;
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 10px;
+  background: var(--color-accent-deep);
+  -webkit-mask: var(--arrow) center / contain no-repeat;
+  mask: var(--arrow) center / contain no-repeat;
   transition: transform var(--transition);
 }
 .related-links a:hover {
@@ -1539,7 +1563,7 @@ nav .subsubmenu a.active { font-weight: 600; }
   line-height: 1.2;
   overflow: hidden;
 }
-.related-links a:has(> .tile)::before { position: absolute; right: 1.1rem; font-family: var(--font-primary); font-size: 0.95rem; }
+.related-links a:has(> .tile)::before { position: absolute; right: 1.1rem; }
 .related-links a:has(> .tile):hover { background: var(--color-surface); }
 .tile {
   position: relative;

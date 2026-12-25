@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import Arrow from './Arrow';
 import Layout, { SiteSettings } from './Layout';
 import PageMeta from './PageMeta';
 import StoryCard from './StoryCard';
 import { asset, cssUrl, link } from '../lib/url';
+import { pictureProps } from '../lib/picture';
 import type { Tile } from '../lib/content';
 import type { StoryMeta } from '../lib/stories';
 
@@ -93,11 +95,20 @@ export default function HomeView({
   const sec = home.sections || {};
   const film = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(false);
+  // The film is fetched once the rest of the page is there: until then it would only slow it down
+  const [filmDue, setFilmDue] = useState(false);
+  useEffect(() => {
+    const due = () => setFilmDue(true);
+    if (document.readyState === 'complete') return due();
+    window.addEventListener('load', due);
+    return () => window.removeEventListener('load', due);
+  }, []);
   // Some phones never start a film on their own (low battery, data saver) and say nothing about it
   useEffect(() => {
+    if (!filmDue) return;
     const t = setTimeout(() => film.current && setPaused(film.current.paused), 2500);
     return () => clearTimeout(t);
-  }, []);
+  }, [filmDue]);
 
   return (
     <>
@@ -120,7 +131,6 @@ export default function HomeView({
               muted
               loop
               playsInline
-              preload="metadata"
               poster={asset(home.hero.videoPoster || home.hero.image)}
               aria-hidden="true"
               tabIndex={-1}
@@ -129,18 +139,20 @@ export default function HomeView({
             >
               {/* Phones get a small upright cut. With no source to match, people
                   who ask for less motion download no film at all. */}
-              {home.hero.videoPhone && (
+              {filmDue && home.hero.videoPhone && (
                 <source
                   media="(max-width: 767px) and (prefers-reduced-motion: no-preference)"
                   src={asset(home.hero.videoPhone)}
                   type="video/mp4"
                 />
               )}
-              <source
-                media={`${home.hero.videoPhone ? '(min-width: 768px) and ' : ''}(prefers-reduced-motion: no-preference)`}
-                src={asset(home.hero.video)}
-                type="video/mp4"
-              />
+              {filmDue && (
+                <source
+                  media={`${home.hero.videoPhone ? '(min-width: 768px) and ' : ''}(prefers-reduced-motion: no-preference)`}
+                  src={asset(home.hero.video)}
+                  type="video/mp4"
+                />
+              )}
             </video>
           )}
           <div className="hero-bg"></div>
@@ -218,9 +230,10 @@ export default function HomeView({
                 <h2 className="section-title">{home.film.title}</h2>
                 {home.film.text && <p className="section-subtitle">{home.film.text}</p>}
               </div>
-              {/* preload="none" so the film costs nothing until it is played */}
+              {/* preload="none" so the film costs nothing until it is played; its cover, far
+                  below the first screen, waits for the rest of the page like the film above */}
               <div className="film-frame reveal">
-                <video controls playsInline preload="none" poster={asset(home.film.poster)}>
+                <video controls playsInline preload="none" poster={filmDue ? asset(home.film.poster) : undefined}>
                   <source src={asset(home.film.src)} type="video/mp4" />
                 </video>
               </div>
@@ -255,7 +268,7 @@ export default function HomeView({
                   </span>
                   <h3>{p.title}</h3>
                   <p>{p.text}</p>
-                  <span className="card-link">{sec.cardLinkLabel} &rarr;</span>
+                  <span className="card-link">{sec.cardLinkLabel} <Arrow /></span>
                 </a>
               ))}
             </div>
@@ -289,7 +302,7 @@ export default function HomeView({
         {/* ---------- FEATURE ---------- */}
         <section className="feature">
           <div className="feature-media reveal">
-            <img src={asset(home.feature.image)} alt={home.feature.title} loading="lazy" />
+            <img {...pictureProps(home.feature.image, home.feature.picture, '(max-width: 899px) 100vw, 50vw')} alt={home.feature.title} loading="lazy" />
           </div>
           <div className="feature-body reveal">
             <div className="eyebrow">{home.feature.eyebrow}</div>

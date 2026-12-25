@@ -1,19 +1,12 @@
-/**
- * Filesystem content loaders.
- *
- * These read the same content/ files Tina edits, shaped exactly like the
- * corresponding GraphQL responses, so pages can pass the result straight to
- * `useTina` — visitors get build-time data, editors get live data in /admin.
- * Building this way keeps `next build` working with zero Tina credentials
- * (required: the site must deploy before the Tina Cloud account exists).
- */
+/** Reads the site's content, the files in content/, when the site is built. */
 import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
 import { parseMDX } from '@tinacms/mdx';
 import { bodyField } from '../tina/templates';
 import { ornamentFor, type Ornament } from './ornament';
-import { photoOf, smallCopy } from './photo.mjs';
+import { photoOf } from './photo.mjs';
+import type { Picture } from './picture';
 
 const ROOT = process.cwd();
 const PAGES_DIR = path.join(ROOT, 'content', 'pages');
@@ -21,6 +14,34 @@ const STORIES_DIR = path.join(ROOT, 'content', 'stories');
 const SETTINGS_DIR = path.join(ROOT, 'content', 'settings');
 
 const imageCallback = (url: string) => url;
+
+/** The notes scripts/photos.mjs makes before a build, by the photo's address; there are none under `npm run dev` */
+let notes: Record<string, Picture> | undefined;
+function pictureOf(src: string): Picture | null {
+  if (process.env.NEXT_PUBLIC_CMS_BUILD === '1') return null; // the editor shows the photos themselves
+  if (!notes) {
+    const file = path.join(ROOT, 'public', 'assets', 'light', 'photos.json');
+    notes = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  }
+  return notes![`/${src.replace(/^\//, '')}`] || null;
+}
+/** The lightest copy of a photo, for a card */
+const small = (src: string) => pictureOf(src)?.copies[0][0] || src;
+
+/**
+ * Puts next to every photo in a page its size and its lighter copies (see picture.ts), for drawing it.
+ * Only the pages themselves call this. The editor and the publish step read content with the same
+ * getPage, getStory and getHome, and must find in it nothing but what the files say.
+ */
+export function withPictures(node: any): any {
+  if (Array.isArray(node)) return node.map(withPictures);
+  if (!node || typeof node !== 'object') return node;
+  const out = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, withPictures(value)]));
+  const src = node.type === 'img' ? node.url : node.image;
+  const picture = typeof src === 'string' && pictureOf(src);
+  const heroPicture = typeof node.heroImage === 'string' && pictureOf(node.heroImage);
+  return { ...out, ...(picture ? { picture } : {}), ...(heroPicture ? { heroPicture } : {}) };
+}
 
 function readMdx(dir: string, slug: string) {
   const file = path.join(dir, `${slug}.mdx`);
@@ -62,12 +83,6 @@ export function getHome() {
 
 export type Photo = { src: string; focus: string | null };
 
-/** The small copy of a photo for a card, when the build has made one */
-const small = (src: string) => {
-  const copy = smallCopy(src);
-  return fs.existsSync(path.join(ROOT, 'public', copy)) ? copy : src;
-};
-
 /** What stands for a page on a card or beside a link to it: its photo, or its gold motif where it has none */
 export type Tile = { photo: Photo | null; ornament: Ornament };
 
@@ -106,53 +121,3 @@ export function listStoriesMeta() {
     })
     .sort((a, b) => a.title.localeCompare(b.title));
 }
-
-/* ---- GraphQL query strings for Tina visual editing (client-side only) ---- */
-
-export const PAGE_QUERY = `
-  query Page($relativePath: String!) {
-    page(relativePath: $relativePath) {
-      title
-      eyebrow
-      subtitle
-      heroImage
-      heroFocus
-      body
-      related { title links { label href } }
-    }
-  }
-`;
-
-export const STORY_QUERY = `
-  query Story($relativePath: String!) {
-    story(relativePath: $relativePath) {
-      title
-      date
-      tags
-      heroImage
-      body
-    }
-  }
-`;
-
-export const HOME_QUERY = `
-  query Home($relativePath: String!) {
-    home(relativePath: $relativePath) {
-      hero { eyebrow title text image buttons { label href outline } }
-      why { heading intro differentiators { heading text } }
-      sections {
-        programsTitle
-        programsSubtitle
-        cardLinkLabel
-        impactTitle
-        storiesTitle
-        storiesSubtitle
-        storiesButtonLabel
-      }
-      programs { title text href icon }
-      impact { number label }
-      feature { eyebrow title text image buttonLabel buttonHref }
-      cta { title text buttons { label href outline } }
-    }
-  }
-`;

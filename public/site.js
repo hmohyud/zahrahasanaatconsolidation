@@ -179,10 +179,13 @@
   function layoutGallery(g) {
     var imgs = Array.prototype.slice.call(g.querySelectorAll('img'));
     var W = g.clientWidth;
-    if (!W || !imgs.length || !imgs.every(function (i) { return i.naturalWidth > 0; })) return;
+    // the page gives each photo's size; where it does not, the photo must have loaded first
+    var ratio = function (i) {
+      return +i.getAttribute('width') / +i.getAttribute('height') || i.naturalWidth / i.naturalHeight || 0;
+    };
+    if (!W || !imgs.length || !imgs.every(ratio)) return;
     var gap = parseFloat(getComputedStyle(g).columnGap) || 12;
     var target = W > 900 ? 300 : W >= 600 ? 240 : 180;
-    var ratio = function (i) { return i.naturalWidth / i.naturalHeight; };
     var heightOf = function (r, n) { return (W - gap * (n - 1)) / r; };
     var row = [], sum = 0;
     var flush = function (last) {
@@ -211,6 +214,7 @@
   }
   galleries.forEach(function (g) {
     g.querySelectorAll('img').forEach(function (i) {
+      if (i.getAttribute('width')) return;
       i.loading = 'eager';  // the layout needs every photo's shape up front
       if (!i.complete) i.addEventListener('load', function () { layoutGallery(g); });
     });
@@ -367,7 +371,7 @@
       var fig = img.closest('figure');
       var words = fig && fig.querySelectorAll('img').length === 1 && fig.querySelector('figcaption');
       var text = words ? words.textContent : img.alt;
-      big.src = img.currentSrc || img.src;
+      big.src = img.src;  // the widest copy, not the one chosen for the page
       big.alt = img.alt;
       caption.textContent = text;
       caption.hidden = !text;

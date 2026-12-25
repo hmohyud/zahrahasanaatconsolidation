@@ -5,6 +5,7 @@
  *   - a small page at every address of the old WordPress site that sends the
  *     visitor on to the page that replaced it (scripts/old-addresses.json);
  *   - the pictures that shared links show, cut from the header photos;
+ *   - in each page's head, a request to fetch its two main fonts straight away;
  *   - robots.txt, and sitemap.xml with the pages the site's own search lists.
  *
  * It only ever writes inside out/.
@@ -108,6 +109,31 @@ if (home.hero.image) photos.push(['index', home.hero.image, null]);
 const queue = [...photos];
 await Promise.all(Array.from({ length: 4 }, async () => { for (let p; (p = queue.shift()); ) await picture(...p); }));
 
+/* ---- the fonts ---- */
+
+// Next writes Google's list of fonts into each page. A browser would only fetch
+// a font once it had read the styles and found text that needs it. The list also
+// has whole fonts for Internet Explorer (.woff): other browsers load those too,
+// for any letter the rest of the list lacks, so they are taken out.
+const EARLY = /Cormorant Garamond|Inter/;
+let hurried = 0;
+for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
+  const html = fs.readFileSync(path.join(OUT, f), 'utf8');
+  const list = /<style data-href="https:\/\/fonts\.googleapis\.com[^>]*>([\s\S]*?)<\/style>/.exec(html);
+  if (!list) continue;
+  const faces = (list[1].match(/@font-face\s*\{[^}]*\}/g) || []).filter((face) => /\.woff2\)/.test(face));
+  if (!faces.length) continue;
+  const fonts = new Set();
+  for (const face of faces) {
+    const url = EARLY.test(face) && /unicode-range:\s*U\+0000-00FF/i.test(face) && /url\((https:\/\/fonts\.gstatic\.com\/[A-Za-z0-9/._-]+\.woff2)\)/.exec(face);
+    if (url) fonts.add(url[1]);
+  }
+  const early = [...fonts].map((url) => `<link rel="preload" as="font" type="font/woff2" href="${url}" crossorigin="anonymous">`).join('');
+  // functions, so that nothing in the list is read as a replacement pattern
+  fs.writeFileSync(path.join(OUT, f), html.replace(list[0], () => early + list[0].replace(list[1], () => faces.join(''))));
+  hurried++;
+}
+
 /* ---- for search engines ---- */
 
 write('robots.txt', `User-agent: *\nDisallow:\n${LISTED && HOME ? `\nSitemap: ${HOME}/sitemap.xml\n` : ''}`);
@@ -117,4 +143,4 @@ if (HOME) {
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
 }
 
-console.log(`finished out/: ${Object.keys(moved).length} old addresses, ${photos.length} pictures for shared links`);
+console.log(`finished out/: ${Object.keys(moved).length} old addresses, ${photos.length} pictures for shared links, fonts fetched early on ${hurried} pages`);

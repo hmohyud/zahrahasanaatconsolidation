@@ -1,10 +1,7 @@
 /**
- * Renders every standard page and story at its original flat URL
- * (e.g. /get-involved, /story-medical-camp → exported as <slug>.html).
- * `useTina` makes the page live-editable inside /admin once Tina Cloud is
- * connected; regular visitors just get the build-time content.
+ * Draws every standard page and story at its original flat address
+ * (e.g. /get-involved, /story-medical-camp, exported as <slug>.html).
  */
-import { useTina } from 'tinacms/dist/react';
 import { SiteSettings } from '../components/Layout';
 import ContentView from '../components/ContentView';
 import {
@@ -15,31 +12,21 @@ import {
   listStorySlugs,
   listStoriesMeta,
   tilesFor,
+  withPictures,
   Tile,
-  PAGE_QUERY,
-  STORY_QUERY,
 } from '../lib/content';
 import { moreStories, StoryMeta } from '../lib/stories';
 
 type Props = {
   kind: 'page' | 'story';
-  slug: string;
+  doc: any;
   site: SiteSettings;
-  data: any;
-  query: string;
-  variables: { relativePath: string };
   more?: StoryMeta[];
   tiles?: Record<string, Tile>;
 };
 
 export default function ContentPage(props: Props) {
-  const { data } = useTina({
-    query: props.query,
-    variables: props.variables,
-    data: props.data,
-  });
-  const doc = props.kind === 'page' ? data.page : data.story;
-  return <ContentView kind={props.kind} doc={doc} site={props.site} more={props.more} tiles={props.tiles} />;
+  return <ContentView {...props} />;
 }
 
 export async function getStaticPaths() {
@@ -56,24 +43,17 @@ export async function getStaticProps({ params }: { params: { slug: string } }) {
     return {
       props: {
         kind: 'page',
-        slug: params.slug,
+        doc: withPictures(page),
         site,
-        data: { page },
-        query: PAGE_QUERY,
-        variables: { relativePath: `${params.slug}.mdx` },
         tiles: tilesFor((page.related || []).flatMap((s: any) => (s?.links || []).map((l: any) => l.href))),
       },
     };
   }
-  const story = getStory(params.slug);
   return {
     props: {
       kind: 'story',
-      slug: params.slug,
+      doc: withPictures(getStory(params.slug)),
       site,
-      data: { story },
-      query: STORY_QUERY,
-      variables: { relativePath: `${params.slug}.mdx` },
       more: moreStories(listStoriesMeta(), params.slug),
     },
   };

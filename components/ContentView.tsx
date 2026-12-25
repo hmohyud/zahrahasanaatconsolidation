@@ -6,6 +6,7 @@ import React from 'react';
 import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
 import PageMeta from './PageMeta';
+import Arrow from './Arrow';
 import RichBody, { sectionsOf } from './RichBody';
 import StoryCard from './StoryCard';
 import { ornamentFor } from '../lib/ornament';
@@ -53,6 +54,7 @@ export default function ContentView({
           title={doc.title}
           subtitle={kind === 'story' ? doc.date : doc.subtitle}
           heroImage={doc.heroImage}
+          heroPicture={doc.heroPicture}
           heroFocus={kind === 'page' ? doc.heroFocus : null}
           // programme pages show their banner photo; stories, and old 1024px
           // WordPress derivatives (name-1024x683.jpg), keep the dark wash
@@ -78,7 +80,9 @@ export default function ContentView({
             <article className={`page-content medals-${medalsFrom(doc.title)} reveal`}>
               {kind === 'story' && (
                 <p className="story-back">
-                  <a href={link('stories.html')}>&larr; {labels.backToStories}</a>
+                  <a href={link('stories.html')}>
+                    <Arrow back /> {labels.backToStories}
+                  </a>
                 </p>
               )}
               {body !== undefined ? body : <RichBody content={doc.body} />}

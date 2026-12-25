@@ -57,5 +57,5 @@ node_modules/
 # Emulator logs from npm run cms:test:rules
 *-debug.log
 
-# small copies of photos, made before each build
-/public/assets/small/
+# lighter copies of photos, made before each build
+/public/assets/light/

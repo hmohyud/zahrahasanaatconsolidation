@@ -1,10 +1,21 @@
 /**
- * Renders a Tina rich-text body inside .page-content, mapping the custom
- * block templates (tina/templates.ts) to the site's museum-styled markup.
+ * Draws a page's text inside .page-content: RichText does the plain elements,
+ * and `components` below the site's own blocks (tina/templates.ts lists them).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { TinaMarkdown, TinaMarkdownContent } from 'tinacms/dist/rich-text';
+import RichText, { type Blocks } from './RichText';
 import { asset, link } from '../lib/url';
+import { pictureProps, type Picture } from '../lib/picture';
+
+/** How wide a photo is drawn, by where it stands: across a phone, and so many pixels on a wide screen */
+const WIDTHS = {
+  text: '(max-width: 899px) 100vw, 756px',
+  split: '(max-width: 899px) 100vw, 680px',
+  wide: '(max-width: 1199px) 100vw, 1136px',
+  inset: '(max-width: 639px) 100vw, 340px',
+  gallery: '(max-width: 639px) 100vw, 560px',
+  quotes: '(max-width: 719px) 100vw, 378px',
+};
 
 
 /** Slug ids for headings so in-page anchors like #food work. */
@@ -13,12 +24,11 @@ function textOfNode(node: any): string {
   if (typeof node === 'string') return node;
   if (Array.isArray(node)) return node.map(textOfNode).join('');
   if (typeof node === 'object') {
-    // Tina AST text node
+    // a piece of text
     if (typeof node.text === 'string') return node.text;
-    // Tina AST element node
+    // an element of the tree
     if (node.children) return textOfNode(node.children);
-    // rendered React element (Tina nests children under props.children or
-    // hands the raw AST to an inner renderer as props.content)
+    // a React element: its children, or the piece of the tree RichText was given
     if (node.props) return textOfNode(node.props.children ?? node.props.content);
   }
   return '';
@@ -42,7 +52,7 @@ function collectImages(node: any, out: any[] = []): any[] {
     node.forEach((n) => collectImages(n, out));
     return out;
   }
-  if (node.type === 'img' && node.url) out.push({ url: node.url, alt: node.alt || '' });
+  if (node.type === 'img' && node.url) out.push({ url: node.url, alt: node.alt || '', picture: node.picture });
   if (node.children) collectImages(node.children, out);
   return out;
 }
@@ -152,7 +162,7 @@ function CarouselBlock({ slides, variant }: { slides: any[]; variant?: string })
       >
         {slides.map((s: any, i: number) => (
           <figure className="carousel-slide" key={i}>
-            <img src={asset(s.url)} alt={s.alt} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
+            <img {...pictureProps(s.url, s.picture, variant === 'quotes' ? WIDTHS.quotes : WIDTHS.text)} alt={s.alt} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
             {s.alt && <figcaption>{s.alt}</figcaption>}
           </figure>
         ))}
@@ -194,7 +204,21 @@ function CarouselBlock({ slides, variant }: { slides: any[]; variant?: string })
   );
 }
 
-const components = {
+type PhotoNode = { url?: string; alt?: string; picture?: Picture };
+/** A photo standing in the text: its width and shape (--w, --r) keep its place until it has loaded */
+const TextPhoto = ({ url, alt, picture }: PhotoNode) => (
+  <img
+    {...pictureProps(url || '', picture, WIDTHS.text)}
+    alt={alt || ''}
+    loading="lazy"
+    style={picture && ({ '--w': `${picture.w}px`, '--r': +(picture.w / picture.h).toFixed(4) } as React.CSSProperties)}
+  />
+);
+const GalleryPhoto = ({ url, alt, picture }: PhotoNode) => (
+  <img {...pictureProps(url || '', picture, WIDTHS.gallery)} alt={alt || ''} loading="lazy" />
+);
+
+const components: Blocks = {
   h1: heading('h1'),
   h2: heading('h2'),
   h3: heading('h3'),
@@ -221,7 +245,7 @@ const components = {
         {props?.image && (
           <figure className="media-row-media">
             <img
-              src={asset(props.image)}
+              {...pictureProps(props.image, props.picture, WIDTHS[layout as 'split' | 'wide' | 'inset'])}
               alt={props?.alt || ''}
               loading="lazy"
               className={props?.ratio ? 'is-cropped' : undefined}
@@ -231,7 +255,7 @@ const components = {
           </figure>
         )}
         <div className="media-row-body">
-          <TinaMarkdown content={props?.children} components={components as any} />
+          <RichText content={props?.children} blocks={components} />
         </div>
       </div>
     );
@@ -241,20 +265,20 @@ const components = {
     <div className="topics">
       {props.topics.map((topic: any, i: number) => (
         <section className="topic" key={i}>
-          <TinaMarkdown content={topic} components={components as any} />
+          <RichText content={topic} blocks={components} />
         </section>
       ))}
     </div>
   ),
   CoverCard: (props: any) => (
     <div className="highlight-card">
-      <TinaMarkdown content={props?.children} components={components as any} />
+      <RichText content={props?.children} blocks={components} />
     </div>
   ),
   Gallery: (props: any) => (
     <>
       <div className="img-gallery">
-        <TinaMarkdown content={props?.children} components={components as any} />
+        <RichText content={props?.children} blocks={galleryComponents} />
       </div>
       {props?.caption && <p className="gallery-caption">{props.caption}</p>}
     </>
@@ -295,7 +319,7 @@ const components = {
   ),
   ButtonRow: (props: any) => (
     <div className="btn-row">
-      <TinaMarkdown content={props?.children} components={components as any} />
+      <RichText content={props?.children} blocks={components} />
     </div>
   ),
   ContactCard: (props: any) => {
@@ -340,7 +364,7 @@ const components = {
     const arabic = (text.match(/[؀-ۿ]/g) || []).length;
     return <p className={arabic > text.length * 0.5 ? 'arabic-line' : undefined}>{props?.children}</p>;
   },
-  img: (props: any) => <img src={asset(props?.url)} alt={props?.alt || ''} loading="lazy" />,
+  img: TextPhoto,
   a: (props: any) =>
     isContributeUrl(props?.url || '') ? (
       <ContributeLink url={props.url}>{props.children}</ContributeLink>
@@ -356,6 +380,8 @@ const components = {
   html: () => null,
   html_inline: () => null,
 };
+
+const galleryComponents: Blocks = { ...components, img: GalleryPhoto };
 
 /** Words and links only: no photo, form or other block inside */
 const isText = (n: any): boolean => !/^(img|mdx|html|table)/.test(n?.type || '') && (n?.children || []).every(isText);
@@ -388,6 +414,6 @@ function withTopics(content: any): any {
   return { ...content, children: out };
 }
 
-export default function RichBody({ content }: { content: TinaMarkdownContent }) {
-  return <TinaMarkdown content={withTopics(content)} components={components as any} />;
+export default function RichBody({ content }: { content: any }) {
+  return <RichText content={withTopics(content)} blocks={components} />;
 }
