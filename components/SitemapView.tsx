@@ -43,7 +43,7 @@ export default function SitemapView({
         <title>{`${mp.title} — ${site.siteTitle}`}</title>
       </Head>
       <Layout site={site}>
-        <PageHero eyebrow={mp.eyebrow} title={mp.title} subtitle={mp.subtitle} />
+        <PageHero ornament="lattice" eyebrow={mp.eyebrow} title={mp.title} subtitle={mp.subtitle} />
         <main className="page-main">
           <div className="container">
             <div className="sitemap-grid">

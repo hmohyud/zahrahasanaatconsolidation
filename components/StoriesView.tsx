@@ -24,7 +24,7 @@ export default function StoriesView({ site, stories, themes }: { site: SiteSetti
         <title>{`${sp.title} — ${site.siteTitle}`}</title>
       </Head>
       <Layout site={site}>
-        <PageHero eyebrow={sp.eyebrow} title={sp.title} subtitle={sp.subtitle} />
+        <PageHero ornament="vine" eyebrow={sp.eyebrow} title={sp.title} subtitle={sp.subtitle} />
         <main className="page-main">
           <div className="container">
             <div className="stories-filter" id="storyFilter">
@@ -52,18 +52,7 @@ export default function StoriesView({ site, stories, themes }: { site: SiteSetti
                       <img className="story-img" src={asset(s.heroImage)} alt={s.title} loading="lazy" />
                     </div>
                   ) : (
-                    <div className="story-img-wrapper is-ph">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                      </svg>
-                    </div>
+                    <div className="story-img-wrapper is-ph" />
                   )}
                   <div className="story-card-body">
                     {s.date && <div className="story-card-date">{s.date}</div>}

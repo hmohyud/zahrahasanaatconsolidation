@@ -200,16 +200,22 @@ nav {
   height: 100vh;
   height: 100dvh;
   background: var(--color-background);
-  box-shadow: -4px 0 32px rgba(0,0,0,0.12);
   z-index: 1050;
   padding: calc(var(--header-height) + 1.5rem) 1.5rem 2rem;
   transform: translateX(100%);
-  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  /* closed, it is out of the way of the keyboard and screen readers too */
+  visibility: hidden;
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 0.35s;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-nav.open { transform: translateX(0); }
+nav.open {
+  transform: translateX(0);
+  visibility: visible;
+  transition-delay: 0s;
+  box-shadow: -4px 0 32px rgba(0,0,0,0.12);
+}
 
 nav ul { list-style: none; display: flex; flex-direction: column; gap: 0; }
 
@@ -319,14 +325,6 @@ nav .subsubmenu a.active { font-weight: 600; }
   z-index: 0;
 }
 
-.hero-pattern {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  opacity: 0.07;
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M18.75 0 H45.25 L64 18.75 V45.25 L45.25 64 H18.75 L0 45.25 V18.75 Z'/%3E%3Cpath d='M32 0 L64 32 L32 64 L0 32 Z'/%3E%3C/g%3E%3C/svg%3E");
-}
-
 .hero-inner {
   max-width: 700px;
   position: relative;
@@ -372,16 +370,6 @@ nav .subsubmenu a.active { font-weight: 600; }
   background: var(--color-accent-light);
   color: var(--color-secondary);
   border-color: var(--color-accent-light);
-}
-
-/* gallery-style inset frame around the hero */
-.hero::after {
-  content: '';
-  position: absolute;
-  inset: clamp(14px, 2.2vw, 30px);
-  border: 1px solid rgba(255,255,255,0.22);
-  z-index: 2;
-  pointer-events: none;
 }
 
 /* ========== BUTTONS ========== */
@@ -436,13 +424,6 @@ nav .subsubmenu a.active { font-weight: 600; }
   position: relative;
   overflow: hidden;
 }
-.section-primary::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0.08;
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M18.75 0 H45.25 L64 18.75 V45.25 L45.25 64 H18.75 L0 45.25 V18.75 Z'/%3E%3Cpath d='M32 0 L64 32 L32 64 L0 32 Z'/%3E%3C/g%3E%3C/svg%3E");
-}
 .section-primary h2, .section-primary h3 { color: white; }
 .section-primary p { color: rgba(255,255,255,0.6); }
 
@@ -458,28 +439,23 @@ nav .subsubmenu a.active { font-weight: 600; }
   margin-bottom: clamp(2.5rem, 1.8rem + 2.5vw, 4rem);
 }
 .section-title { text-align: center; margin-bottom: 0.75rem; }
+/* a lozenge between two rules that fade away from it */
 .section-header .section-title::after {
   content: '';
   display: block;
-  width: 64px;
-  height: 1px;
-  background: linear-gradient(to right, transparent, var(--color-accent) 18%, var(--color-accent) 82%, transparent);
-  margin: 1.1rem auto 0;
-  position: relative;
+  width: 154px;
+  height: 12px;
+  margin: 1rem auto 0;
+  background:
+    var(--orn-lozenge) center / 36px 12px no-repeat,
+    linear-gradient(to right, transparent, var(--color-accent)) left center / 54px 1px no-repeat,
+    linear-gradient(to left, transparent, var(--color-accent)) right center / 54px 1px no-repeat;
 }
-.section-header .section-title {
-  position: relative;
-}
-.section-header .section-title::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: -1.1rem;
-  width: 6px;
-  height: 6px;
-  background: var(--color-accent);
-  transform: translate(-50%, 50%) rotate(45deg);
-  z-index: 1;
+.section-primary .section-header .section-title::after {
+  background-image:
+    var(--orn-lozenge-dark),
+    linear-gradient(to right, transparent, var(--color-accent)),
+    linear-gradient(to left, transparent, var(--color-accent));
 }
 .section-subtitle {
   text-align: center;
@@ -596,22 +572,6 @@ nav .subsubmenu a.active { font-weight: 600; }
 }
 .story-card:hover .story-img { transform: scale(1.05); }
 
-.story-img-wrapper.is-ph {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
-  position: relative;
-}
-.story-img-wrapper.is-ph::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0.10;
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M18.75 0 H45.25 L64 18.75 V45.25 L45.25 64 H18.75 L0 45.25 V18.75 Z'/%3E%3Cpath d='M32 0 L64 32 L32 64 L0 32 Z'/%3E%3C/g%3E%3C/svg%3E");
-}
-.story-img-wrapper.is-ph svg { width: 44px; height: 44px; color: rgba(255,255,255,0.55); position: relative; }
-
 .story-card-body { padding: 1.5rem 1.5rem 1.65rem; }
 
 .story-card-date {
@@ -662,6 +622,7 @@ nav .subsubmenu a.active { font-weight: 600; }
   margin-bottom: 0.35rem;
   letter-spacing: 0;
   line-height: 1;
+  font-variant-numeric: lining-nums;
 }
 
 .impact-item p {
@@ -682,14 +643,6 @@ nav .subsubmenu a.active { font-weight: 600; }
   color: white;
   position: relative;
   overflow: hidden;
-}
-
-.cta-section::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0.07;
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M18.75 0 H45.25 L64 18.75 V45.25 L45.25 64 H18.75 L0 45.25 V18.75 Z'/%3E%3Cpath d='M32 0 L64 32 L32 64 L0 32 Z'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 .cta {
@@ -841,6 +794,8 @@ nav .subsubmenu a.active { font-weight: 600; }
     box-shadow: none;
     padding: 0;
     transform: none;
+    visibility: visible;
+    transition: none;
     overflow: visible;
   }
 
@@ -1045,17 +1000,7 @@ nav .subsubmenu a.active { font-weight: 600; }
     linear-gradient(180deg, rgba(10,22,40,0.30) 0%, rgba(10,22,40,0.46) 55%, rgba(10,22,40,0.72) 100%),
     var(--hero-img, none);
 }
-.page-hero--vivid::after { opacity: 0; }
 .page-hero--vivid :is(h1, h5, p) { text-shadow: 0 1px 2px rgba(0,0,0,0.35), 0 2px 18px rgba(0,0,0,0.4); }
-
-.page-hero::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M18.75 0 H45.25 L64 18.75 V45.25 L45.25 64 H18.75 L0 45.25 V18.75 Z'/%3E%3Cpath d='M32 0 L64 32 L32 64 L0 32 Z'/%3E%3C/g%3E%3C/svg%3E");
-}
 
 .page-hero-inner { max-width: 760px; margin: 0 auto; }
 .page-hero h5 { color: var(--color-accent); letter-spacing: 0.18em; font-size: 0.72rem; margin-bottom: 0.95rem; }
@@ -1495,6 +1440,12 @@ nav .subsubmenu a.active { font-weight: 600; }
 
 @media (min-width: 560px) {
   .related-links { grid-template-columns: 1fr 1fr; }
+  /* an odd one out closes the list across its width instead of leaving a hole */
+  .related-links a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 720px) {
+  .related-links:has(> a:nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
+  .related-links a:nth-child(3):last-child { grid-column: auto; }
 }
 
 /* ========== SITEMAP ========== */
@@ -1523,6 +1474,11 @@ nav .subsubmenu a.active { font-weight: 600; }
   .sitemap-grid { grid-template-columns: 1fr 1fr; }
   .sitemap-col--wide { grid-column: 1 / -1; }
   .sitemap-col--wide ul { columns: 2; column-gap: 2rem; }
+  /* a long list takes two columns, and short ones fill in around it */
+  .sitemap-grid { grid-auto-flow: dense; }
+  .sitemap-col:not(.sitemap-col--wide):has(li:nth-child(9)) { grid-column: span 2; }
+  .sitemap-col:not(.sitemap-col--wide):has(li:nth-child(9)) ul { columns: 2; column-gap: 2rem; }
+  .sitemap-col li { break-inside: avoid; }
 }
 @media (min-width: 1024px) {
   .sitemap-grid { grid-template-columns: repeat(3, 1fr); }
@@ -1587,7 +1543,7 @@ nav .subsubmenu a.active { font-weight: 600; }
 /* ========== WELCOME BAND ========== */
 .welcome { text-align: center; }
 /* a slender gold rule descending into the passage */
-.welcome .container::before {
+.welcome > .container:first-child::before {
   content: '';
   display: block;
   width: 1px;
@@ -1650,13 +1606,6 @@ nav .subsubmenu a.active { font-weight: 600; }
   color: #fff;
   position: relative;
   overflow: hidden;
-}
-.feature-body::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0.08;
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M18.75 0 H45.25 L64 18.75 V45.25 L45.25 64 H18.75 L0 45.25 V18.75 Z'/%3E%3Cpath d='M32 0 L64 32 L32 64 L0 32 Z'/%3E%3C/g%3E%3C/svg%3E");
 }
 .feature-body > * { position: relative; z-index: 1; }
 .feature-body h5 { color: var(--color-accent); letter-spacing: 0.16em; margin-bottom: 0.6rem; }
@@ -1852,6 +1801,7 @@ nav .subsubmenu a.active { font-weight: 600; }
     margin-inline: -1.25rem;
     padding-inline: 1.25rem;
     scroll-snap-type: x proximity;
+    scroll-padding-inline: 1.25rem;
     -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 1.25rem, #000 calc(100% - 1.25rem), transparent 100%);
             mask-image: linear-gradient(90deg, transparent 0, #000 1.25rem, #000 calc(100% - 1.25rem), transparent 100%);
   }
@@ -2068,10 +2018,13 @@ nav .subsubmenu a.active { font-weight: 600; }
 .page-content hr,
 .page-content .wp-block-separator {
   border: none;
-  height: 1px;
-  width: 64px;
+  height: 14px;
+  width: 190px;
   margin: 2.75rem auto;
-  background: linear-gradient(to right, transparent, var(--color-accent) 18%, var(--color-accent) 82%, transparent);
+  background:
+    var(--orn-lozenge) center / 42px 14px no-repeat,
+    linear-gradient(to right, transparent, var(--color-accent)) left center / 70px 1px no-repeat,
+    linear-gradient(to left, transparent, var(--color-accent)) right center / 70px 1px no-repeat;
 }
 
 /* Dropdown panels: crisp hairline sheets, not soft floating cards */
@@ -2250,12 +2203,20 @@ nav a:hover .ext-icon { opacity: 1; }
   .card-grid.why-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
-/* Give the title's diamond ornament clearance from the subtitle */
-.section-header .section-title { margin-bottom: 1.6rem; }
+/* Give the title's divider clearance from the subtitle */
+.section-header .section-title { margin-bottom: 1.15rem; }
 
-/* A lone card on the final row of a 3-column grid sits centred */
+/* A lone card on the final row of a 3-column grid closes it, laid out along the row */
 @media (min-width: 1024px) {
-  .card-grid > .card:last-child:nth-child(3n + 1) { grid-column: 2; }
+  .card-grid:not(.why-grid) > .card:last-child:nth-child(3n + 1) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 40px auto 1fr auto;
+    align-items: center;
+    gap: 0 2.25rem;
+    padding-block: 1.6rem;
+  }
+  .card-grid:not(.why-grid) > .card:last-child:nth-child(3n + 1) > * { margin: 0; }
 }
 
 /* ========================================================================
@@ -2502,4 +2463,290 @@ nav a:hover .ext-icon { opacity: 1; }
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
+}
+
+/* ========================================================================
+   ORNAMENTS — gold motifs from the arts of Fatimid Cairo, drawn by
+   scripts/ornaments.mjs (which says where each comes from). Each lies in the
+   ground of its section, behind the text, and dissolves rather than ending in
+   an edge. One to a section, each a different art, each in a different place:
+     hero       a gold frame, with a fan of the keel arch's shell in the corners
+     welcome    illumination: a rosette, in the left margin
+     film       woodwork: the star lattice, drawing in from both sides
+     programs   architecture: stepped merlons along the top
+     impact     goldsmiths' work: the rim of a roundel, around the figures
+     outreach   carving: a vine, from the lower corner
+     call       architecture: the ribbed shell of the keel arch, at the foot
+     footer     weaving: the braid of tiraz cloth, along the top
+     headers    one of five, by what the page is about (lib/ornament.ts)
+   Stories, the programme cards and headers with a photo have none.
+   ======================================================================== */
+:root {
+  --gold-line: linear-gradient(100deg, #9d7c33, #f6e2b0 22%, #cfae58 45%, #f3dca3 63%, #9d7c33 82%, #cfae58);
+}
+
+/* Ground, ornament, then content: each section is its own stacking context */
+.welcome, .film-section, .impact-section, .feature-body, .cta-section, .page-hero--orn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.welcome::before, .film-section::before, .impact-section::before, .feature-body::before, .cta-section::before,
+.page-hero--orn::before, .page-hero--orn::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background: center / contain no-repeat;
+}
+
+/* Homepage: the frame */
+.hero-frame {
+  position: absolute;
+  inset: clamp(14px, 2.2vw, 30px);
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid rgba(207, 174, 88, 0.6);
+}
+.hero-frame::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(207, 174, 88, 0.24);
+}
+.hero-frame i {
+  position: absolute;
+  width: clamp(58px, 8vw, 108px);
+  aspect-ratio: 1;
+  background: var(--orn-fan) 0 0 / 100% 100% no-repeat;
+  opacity: 0.85;
+}
+.hero-frame i:nth-child(1) { left: 0; top: 0; }
+.hero-frame i:nth-child(2) { right: 0; top: 0; transform: scaleX(-1); }
+.hero-frame i:nth-child(3) { left: 0; bottom: 0; transform: scaleY(-1); }
+.hero-frame i:nth-child(4) { right: 0; bottom: 0; transform: scale(-1); }
+
+/* Welcome: half a rosette in the margin, gone before it reaches the text */
+.welcome::before {
+  background-image: var(--orn-rosette);
+  width: clamp(420px, 66vw, 980px);
+  aspect-ratio: 1;
+  left: 0;
+  top: clamp(180px, 23vw, 340px);
+  transform: translate(-50%, -50%);
+  opacity: 0.62;
+  -webkit-mask-image: linear-gradient(90deg, #000 56%, transparent 90%);
+  mask-image: linear-gradient(90deg, #000 56%, transparent 90%);
+}
+
+/* Film: the lattice is one sheet of gold seen through its lines, and gives way to the film */
+.film-section::before,
+.page-hero--lattice::before {
+  inset: 0;
+  background: var(--gold-line);
+  -webkit-mask: var(--orn-lattice) center / 148px auto, linear-gradient(90deg, #000, transparent 32%, transparent 68%, #000);
+  -webkit-mask-composite: source-in;
+  mask: var(--orn-lattice) center / 148px auto, linear-gradient(90deg, #000, transparent 32%, transparent 68%, #000);
+  mask-composite: intersect;
+  opacity: 0.36;
+}
+
+/* Programmes: they stand behind a wall, whose merlons rise into the section above, traced in gold */
+.section--merlons { position: relative; }
+.section--merlons::before,
+.section--merlons::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 1px);
+  height: 37px;
+  background: var(--color-light-gray);
+  -webkit-mask: var(--orn-merlon) center bottom / 56px 37px repeat-x;
+  mask: var(--orn-merlon) center bottom / 56px 37px repeat-x;
+  pointer-events: none;
+}
+.section--merlons::after {
+  background: var(--gold-line);
+  -webkit-mask-image: var(--orn-merlon-line);
+  mask-image: var(--orn-merlon-line);
+}
+
+/* Impact: so large that only its rim shows, curving past both ends of the figures */
+.impact-section::before {
+  background-image: var(--orn-rim);
+  width: max(100vw, 1240px);
+  aspect-ratio: 1;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.62;
+  -webkit-mask-image: radial-gradient(closest-side, transparent 72%, #000 94%);
+  mask-image: radial-gradient(closest-side, transparent 72%, #000 94%);
+}
+
+/* Community outreach: a vine growing in from the edge, and a shorter line of text to leave it room */
+.feature-body::before {
+  background-image: var(--orn-vine);
+  width: min(70%, 480px);
+  aspect-ratio: 540 / 530;
+  right: 0;
+  bottom: 0;
+  transform: translate(13%, 22%);
+  opacity: 0.62;
+  -webkit-mask-image: radial-gradient(circle farthest-side at 88% 62%, #000 34%, transparent 94%);
+  mask-image: radial-gradient(circle farthest-side at 88% 62%, #000 34%, transparent 94%);
+}
+.feature-body p { max-width: 30rem; }
+
+/* The call: the shell stands on the footer's braid, a little light behind it, fainter where the words are */
+.cta-section::before {
+  background-image: var(--orn-keel);
+  background-position: center bottom;
+  width: min(1040px, 172vw);
+  height: 100%;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  opacity: 0.55;
+  -webkit-mask-image: radial-gradient(48% 34% at 50% 46%, rgba(0, 0, 0, 0.3) 45%, #000);
+  mask-image: radial-gradient(48% 34% at 50% 46%, rgba(0, 0, 0, 0.3) 45%, #000);
+}
+.cta-section {
+  background:
+    radial-gradient(46% 78% at 50% 100%, rgba(207, 174, 88, 0.17), transparent),
+    linear-gradient(160deg, var(--color-secondary) 0%, var(--color-dark) 100%);
+}
+
+/* Footer: a woven border, fading at both ends */
+.site-footer { position: relative; padding-top: calc(clamp(3rem, 2rem + 2.5vw, 4.5rem) + 24px); }
+.site-footer::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 24px;
+  background: linear-gradient(90deg, transparent, #cfae58 16%, #f3dca3 34%, #b08f42 50%, #f3dca3 66%, #cfae58 84%, transparent);
+  -webkit-mask: var(--orn-braid) center / 36px 24px repeat-x;
+  mask: var(--orn-braid) center / 36px 24px repeat-x;
+  opacity: 0.6;
+}
+
+/* Inner pages: a pair drawing in from both edges, or the shell behind the title */
+.page-hero--rosette::before, .page-hero--rosette::after,
+.page-hero--roundel::before, .page-hero--roundel::after,
+.page-hero--vine::before, .page-hero--vine::after {
+  --in: 50%;
+  width: clamp(300px, 38vw, 560px);
+  aspect-ratio: 1;
+  top: 50%;
+}
+.page-hero--orn::before { left: 0; transform: translate(calc(-1 * var(--in)), -50%); }
+.page-hero--orn::after { right: 0; transform: translate(var(--in), -50%) scaleX(-1); }
+.page-hero--rosette::before, .page-hero--rosette::after { background-image: var(--orn-rosette-dark); opacity: 0.72; }
+.page-hero--roundel::before, .page-hero--roundel::after { background-image: var(--orn-roundel); opacity: 0.5; }
+.page-hero--vine::before, .page-hero--vine::after {
+  --in: 0%;
+  background-image: var(--orn-vine);
+  width: clamp(230px, 31vw, 440px);
+  opacity: 0.6;
+  -webkit-mask-image: linear-gradient(270deg, #000 30%, transparent 96%);
+  mask-image: linear-gradient(270deg, #000 30%, transparent 96%);
+}
+/* the drawing comes in from the right, so here it is the left one that is mirrored */
+.page-hero--vine::before { transform: translateY(-50%) scaleX(-1); }
+.page-hero--vine::after { transform: translateY(-50%); }
+.page-hero--keel::before {
+  background-image: var(--orn-keel);
+  background-position: center bottom;
+  width: min(860px, 170vw);
+  height: 104%;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  opacity: 0.55;
+  -webkit-mask-image: radial-gradient(48% 42% at 50% 52%, rgba(0, 0, 0, 0.3) 45%, #000);
+  mask-image: radial-gradient(48% 42% at 50% 52%, rgba(0, 0, 0, 0.3) 45%, #000);
+}
+.page-hero--keel::after, .page-hero--lattice::after { content: none; }
+.page-hero--lattice::before { transform: none; opacity: 0.32; }
+
+/* Stories without a photo: five grounds and motifs taking turns, so no neighbours are alike */
+.story-img-wrapper.is-ph {
+  position: relative;
+  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+}
+.story-img-wrapper.is-ph::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--orn-roundel) center / auto 86% no-repeat;
+  opacity: 0.55;
+}
+.story-card:nth-child(5n + 2) .is-ph { background: linear-gradient(135deg, var(--color-dark), var(--color-dark-lighter)); }
+.story-card:nth-child(5n + 2) .is-ph::after {
+  background: var(--gold-line);
+  -webkit-mask: var(--orn-lattice) center / 124px auto, radial-gradient(farthest-side, #000 20%, transparent);
+  -webkit-mask-composite: source-in;
+  mask: var(--orn-lattice) center / 124px auto, radial-gradient(farthest-side, #000 20%, transparent);
+  mask-composite: intersect;
+}
+.story-card:nth-child(5n + 3) .is-ph { background: linear-gradient(135deg, #fbf6ec, #ecdfc6); }
+.story-card:nth-child(5n + 3) .is-ph::after { background: var(--orn-rosette) 12% 50% / auto 165% no-repeat; opacity: 0.9; }
+.story-card:nth-child(5n + 4) .is-ph { background: linear-gradient(200deg, #163f33, var(--color-dark)); }
+.story-card:nth-child(5n + 4) .is-ph::after { background: var(--orn-vine) 100% 46% / auto 108% no-repeat; opacity: 0.75; }
+.story-card:nth-child(5n + 5) .is-ph { background: radial-gradient(70% 90% at 50% 100%, rgba(207, 174, 88, 0.22), transparent), linear-gradient(180deg, var(--color-secondary), var(--color-primary)); }
+.story-card:nth-child(5n + 5) .is-ph::after { background: var(--orn-keel) center bottom / auto 88% no-repeat; opacity: 0.7; }
+
+/* On a phone the list of stories is a list: a small picture beside each title */
+@media (max-width: 639px) {
+  .story-grid--index { gap: 0.75rem; }
+  .story-grid--index .story-card { display: grid; grid-template-columns: 7.5rem 1fr; min-height: 6.5rem; }
+  .story-grid--index .story-img-wrapper { aspect-ratio: auto; height: 100%; }
+  .story-grid--index .story-img { position: absolute; inset: 0; }
+  .story-grid--index .story-img-wrapper { position: relative; }
+  .story-grid--index .story-card-body { padding: 0.9rem 1rem; align-self: center; }
+  .story-grid--index .story-card-date { margin-bottom: 0.3rem; }
+  .story-grid--index .story-card-title { font-size: 1.2rem; }
+}
+
+/* The four statements after the welcome have no link under them to leave room for */
+.why-grid .card p { margin-bottom: 0; }
+
+@media (max-width: 767px) {
+  .welcome::before { opacity: 0.4; top: 150px; }
+  .film-section::before, .page-hero--lattice::before { opacity: 0.24; }
+  /* the rim would fall outside a phone, so a quarter of the roundel sits in each upper corner */
+  .impact-section::before, .impact-section::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--orn-roundel) center / contain no-repeat;
+    width: 264px;
+    aspect-ratio: 1;
+    left: 0;
+    top: 0;
+    opacity: 0.42;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .impact-section::after { left: 100%; }
+  .impact-section::after { transform: translate(-50%, -50%); }
+  .hero-inner > :is(p, .btn-group) { padding-inline: 1rem; }
+  .feature-body::before { opacity: 0.42; }
+  .page-hero--rosette::before, .page-hero--rosette::after,
+  .page-hero--roundel::before, .page-hero--roundel::after { --in: 64%; opacity: 0.45; }
+  .page-hero--vine::before, .page-hero--vine::after { opacity: 0.32; }
+}
+
+@media print, (prefers-contrast: more) {
+  .hero-frame, .welcome::before, .film-section::before, .impact-section::before, .impact-section::after, .feature-body::before, .cta-section::before,
+  .page-hero--orn::before, .page-hero--orn::after, .site-footer::before { display: none; }
+}
+@media (forced-colors: active) {
+  .hero-frame i, .welcome::before, .film-section::before, .impact-section::before, .impact-section::after, .feature-body::before, .cta-section::before,
+  .page-hero--orn::before, .page-hero--orn::after, .site-footer::before,
+  .section--merlons::before, .section--merlons::after { display: none; }
 }

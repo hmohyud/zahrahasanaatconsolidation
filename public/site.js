@@ -152,7 +152,7 @@
   function layoutGallery(g) {
     var imgs = Array.prototype.slice.call(g.querySelectorAll('img'));
     var W = g.clientWidth;
-    if (!imgs.length || !imgs.every(function (i) { return i.naturalWidth > 0; })) return;
+    if (!W || !imgs.length || !imgs.every(function (i) { return i.naturalWidth > 0; })) return;
     var gap = parseFloat(getComputedStyle(g).columnGap) || 12;
     var target = W > 900 ? 300 : W >= 600 ? 240 : 180;
     var ratio = function (i) { return i.naturalWidth / i.naturalHeight; };
@@ -189,17 +189,24 @@
     });
     layoutGallery(g);
   });
-  if (galleries.length) {
-    var gt;
-    window.addEventListener('resize', function () {
-      clearTimeout(gt);
-      gt = setTimeout(function () { galleries.forEach(layoutGallery); }, 120);
+  // again whenever the space for it changes (its own height does not count)
+  if (galleries.length && 'ResizeObserver' in window) {
+    var ro = new ResizeObserver(function (entries) {
+      entries.forEach(function (entry) {
+        var g = entry.target;
+        if (g.clientWidth === g.laidOutFor) return;
+        g.laidOutFor = g.clientWidth;
+        requestAnimationFrame(function () { layoutGallery(g); });
+      });
     });
+    galleries.forEach(function (g) { ro.observe(g); });
   }
+
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- impact counters ---------- */
   var counters = document.querySelectorAll('[data-count]');
-  if (counters.length && 'IntersectionObserver' in window) {
+  if (counters.length && 'IntersectionObserver' in window && !reduceMotion) {
     var counted = false;
     var section = counters[0].closest('section') || document.body;
     var co = new IntersectionObserver(function (entries) {
@@ -237,8 +244,6 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   }
-
-  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- scroll progress bar ---------- */
   var bar = document.createElement('div');

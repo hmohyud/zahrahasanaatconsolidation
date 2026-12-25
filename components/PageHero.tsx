@@ -1,5 +1,6 @@
 import React from 'react';
 import { cssUrl } from '../lib/url';
+import type { Ornament } from '../lib/ornament';
 
 export default function PageHero({
   eyebrow,
@@ -8,6 +9,7 @@ export default function PageHero({
   heroImage,
   heroFocus,
   vivid,
+  ornament,
 }: {
   eyebrow?: string;
   title: string;
@@ -17,10 +19,12 @@ export default function PageHero({
   heroFocus?: string | null;
   /** show the photo (lighter wash, taller band) instead of using it as dark texture */
   vivid?: boolean;
+  /** the gold motif behind the title when there is no photo */
+  ornament?: Ornament | null;
 }) {
   const cls = heroImage
     ? `page-hero page-hero--image${vivid ? ' page-hero--vivid' : ''}`
-    : 'page-hero';
+    : `page-hero${ornament ? ` page-hero--orn page-hero--${ornament}` : ''}`;
   const style = heroImage
     ? ({
         // cssUrl keeps the address inside its own url("..."): it can never add CSS to the page

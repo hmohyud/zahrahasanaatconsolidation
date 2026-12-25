@@ -16,6 +16,7 @@ export default function SearchView({ site }: { site: SiteSettings }) {
       </Head>
       <Layout site={site}>
         <PageHero
+          ornament="roundel"
           eyebrow={sp.eyebrow}
           title={sp.title || 'Search'}
           subtitle={sp.subtitle}

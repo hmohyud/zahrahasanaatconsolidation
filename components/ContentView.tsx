@@ -7,6 +7,7 @@ import Head from 'next/head';
 import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
 import RichBody from './RichBody';
+import { ornamentFor } from '../lib/ornament';
 
 export default function ContentView({
   kind,
@@ -37,6 +38,7 @@ export default function ContentView({
           // programme pages show their banner photo; stories, and old 1024px
           // WordPress derivatives (name-1024x683.jpg), keep the dark wash
           vivid={kind === 'page' && !/-\d+x\d+\.(jpe?g|png)$/i.test(doc.heroImage || '')}
+          ornament={ornamentFor(kind, doc)}
         />
         <main className="page-main">
           <div className="container container-narrow">

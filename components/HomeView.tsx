@@ -109,7 +109,13 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
             </video>
           )}
           <div className="hero-bg"></div>
-          <div className="hero-pattern"></div>
+          {/* A gold frame with a fan of the keel arch's shell in each corner */}
+          <div className="hero-frame" aria-hidden="true">
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+          </div>
           <div className="hero-inner">
             <h5 className="hero-anim">{home.hero.eyebrow}</h5>
             <div className="hero-divider hero-anim"></div>
@@ -177,7 +183,7 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
         )}
 
         {/* ---------- PROGRAMS ---------- */}
-        <section className="section section-alt" id="programs">
+        <section className="section section-alt section--merlons" id="programs">
           <div className="container">
             <div className="section-header reveal">
               <h2 className="section-title">{sec.programsTitle}</h2>

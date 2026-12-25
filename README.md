@@ -18,7 +18,7 @@ on every push to `main`.
 | --- | --- |
 | Content (what editors change) | `content/pages/*.mdx`, `content/stories/*.mdx`, `content/settings/*.json` |
 | Design & templates | `styles/globals.css`, `components/`, `pages/` (Next.js) |
-| CMS schema | `tina/` (TinaCMS) |
+| Site editor | `cms/` (see [CMS-SETUP.md](CMS-SETUP.md)) |
 | Media | `public/assets/uploads/` |
 | Deploy | GitHub Actions → static export (`out/`) → GitHub Pages |
 
@@ -27,23 +27,25 @@ its original `page-name.html` URL. All pages carry a `noindex` robots meta.
 
 ## Editing content
 
-- **CMS (recommended):** see [TINA-SETUP.md](TINA-SETUP.md) for the one-time
-  Tina Cloud connection, then edit at `/admin/index.html` on the live site —
-  visual editing with a live preview; new pages and stories from the UI.
-- **Locally:** `npm install && npm run dev` → http://localhost:3001
-  (site) and http://localhost:3001/admin/index.html (editor, no login needed
-  locally). Content saves land in `content/` as plain files.
+- **Site editor (recommended):** `/admin` on the live site — visual editing with
+  a live preview, for this site and Humrahe Khair. How it is built, run and
+  secured: [CMS-SETUP.md](CMS-SETUP.md).
+- **As files:** the pages are plain files in `content/`.
 
 ## Developing
 
 ```bash
 npm install
-npm run dev        # dev server + local CMS at :3001
+npm run dev        # the site at http://localhost:3000
+npm run cms:demo   # the site editor at http://localhost:3100/cms, with sample data
 npm run build      # static export to out/
 ```
 
 Useful scripts:
 
+- `node scripts/ornaments.mjs` — draws the gold ornaments into
+  `styles/ornaments.css`; run it after changing a drawing there. Where each one
+  sits is under ORNAMENTS in `styles/globals.css`.
 - `node scripts/parity.mjs` / `parity-assets.mjs` — verify the exported site
   still contains every word/image/link of the original static site (kept
   locally in `preview/`, not tracked in the repo).

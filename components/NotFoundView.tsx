@@ -16,6 +16,7 @@ export default function NotFoundView({ site }: { site: SiteSettings }) {
       </Head>
       <Layout site={site}>
         <PageHero
+          ornament="roundel"
           eyebrow={np.eyebrow}
           title={np.title || 'Page not found'}
           subtitle={np.subtitle}
