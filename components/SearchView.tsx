@@ -21,11 +21,11 @@ export default function SearchView({ site }: { site: SiteSettings }) {
           title={sp.title || 'Search'}
           subtitle={sp.subtitle}
         />
-        <main className="page-main">
+        <div className="page-main">
           <div className="container container-narrow">
             <SearchBox placeholder={sp.placeholder} noResultsText={sp.noResults} autoFocus />
           </div>
-        </main>
+        </div>
       </Layout>
     </>
   );

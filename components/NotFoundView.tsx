@@ -21,7 +21,7 @@ export default function NotFoundView({ site }: { site: SiteSettings }) {
           title={np.title || 'Page not found'}
           subtitle={np.subtitle}
         />
-        <main className="page-main">
+        <div className="page-main">
           <div className="container container-narrow">
             <div className="related">
               <h3 className="related-title">{np.linksHeading || 'Try one of these'}</h3>
@@ -34,7 +34,7 @@ export default function NotFoundView({ site }: { site: SiteSettings }) {
               </div>
             </div>
           </div>
-        </main>
+        </div>
       </Layout>
     </>
   );

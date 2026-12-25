@@ -44,7 +44,7 @@ export default function SitemapView({
       </Head>
       <Layout site={site}>
         <PageHero ornament="lattice" eyebrow={mp.eyebrow} title={mp.title} subtitle={mp.subtitle} />
-        <main className="page-main">
+        <div className="page-main">
           <div className="container">
             <div className="sitemap-grid">
               {columns.map((col, i) => (
@@ -73,7 +73,7 @@ export default function SitemapView({
               </div>
             </div>
           </div>
-        </main>
+        </div>
       </Layout>
     </>
   );

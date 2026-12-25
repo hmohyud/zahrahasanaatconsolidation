@@ -6,15 +6,10 @@
 import Head from 'next/head';
 import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
-import { asset } from '../lib/url';
+import StoryCardLink from './StoryCard';
+import type { StoryMeta } from '../lib/stories';
 
-export type StoryCard = {
-  slug: string;
-  title: string;
-  date: string;
-  tags: string[];
-  heroImage: string | null;
-};
+export type StoryCard = StoryMeta;
 
 export default function StoriesView({ site, stories, themes }: { site: SiteSettings; stories: StoryCard[]; themes: string[] }) {
   const sp = site.storiesPage || {};
@@ -25,15 +20,15 @@ export default function StoriesView({ site, stories, themes }: { site: SiteSetti
       </Head>
       <Layout site={site}>
         <PageHero ornament="vine" eyebrow={sp.eyebrow} title={sp.title} subtitle={sp.subtitle} />
-        <main className="page-main">
+        <div className="page-main">
           <div className="container">
             <div className="stories-filter" id="storyFilter">
               <div className="filter-chips">
-                <button className="filter-chip active" data-filter="all">
+                <button className="filter-chip active" data-filter="all" aria-pressed="true">
                   {sp.allFilterLabel}
                 </button>
                 {themes.map((t) => (
-                  <button className="filter-chip" data-filter={t} key={t}>
+                  <button className="filter-chip" data-filter={t} aria-pressed="false" key={t}>
                     {t}
                   </button>
                 ))}
@@ -41,31 +36,14 @@ export default function StoriesView({ site, stories, themes }: { site: SiteSetti
             </div>
             <div className="story-grid story-grid--index" id="storyGrid">
               {stories.map((s) => (
-                <a
-                  className="story-card reveal"
-                  href={`${s.slug}.html`}
-                  key={s.slug}
-                  data-cats={s.tags.join('|')}
-                >
-                  {s.heroImage ? (
-                    <div className="story-img-wrapper">
-                      <img className="story-img" src={asset(s.heroImage)} alt={s.title} loading="lazy" />
-                    </div>
-                  ) : (
-                    <div className="story-img-wrapper is-ph" />
-                  )}
-                  <div className="story-card-body">
-                    {s.date && <div className="story-card-date">{s.date}</div>}
-                    <div className="story-card-title">{s.title}</div>
-                  </div>
-                </a>
+                <StoryCardLink story={s} key={s.slug} />
               ))}
             </div>
             <p className="stories-empty" id="storiesEmpty" hidden>
               {sp.emptyText}
             </p>
           </div>
-        </main>
+        </div>
       </Layout>
     </>
   );

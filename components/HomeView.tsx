@@ -1,7 +1,9 @@
 import { Fragment } from 'react';
 import Head from 'next/head';
 import Layout, { SiteSettings } from './Layout';
+import StoryCard from './StoryCard';
 import { asset, cssUrl } from '../lib/url';
+import type { StoryMeta } from '../lib/stories';
 
 const ICONS: Record<string, JSX.Element> = {
   book: (
@@ -72,7 +74,7 @@ function splitStat(value: string): { n: number; suffix: string } {
   return m ? { n: parseInt(m[1], 10), suffix: m[2] } : { n: 0, suffix: '' };
 }
 
-export type StoryMeta = { slug: string; title: string; date: string; heroImage: string | null };
+export type { StoryMeta };
 
 /** The homepage as visitors see it. The page file supplies the content. */
 export default function HomeView({ site, home, featured }: { site: SiteSettings; home: any; featured: StoryMeta[] }) {
@@ -250,17 +252,7 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
             </div>
             <div className="story-grid">
               {featured.map((s) => (
-                <a className="story-card reveal" href={`${s.slug}.html`} key={s.slug}>
-                  {s.heroImage && (
-                    <div className="story-img-wrapper">
-                      <img className="story-img" src={asset(s.heroImage)} alt={s.title} loading="lazy" />
-                    </div>
-                  )}
-                  <div className="story-card-body">
-                    {s.date && <div className="story-card-date">{s.date}</div>}
-                    <div className="story-card-title">{s.title}</div>
-                  </div>
-                </a>
+                <StoryCard story={s} key={s.slug} />
               ))}
             </div>
             <div className="stories-cta reveal">

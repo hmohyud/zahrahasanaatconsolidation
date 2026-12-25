@@ -18,7 +18,7 @@
  *   roundel   goldsmiths' filigree: rings of beads and curled wire around a star
  *   rim       the edge of the same work, as wide as a page
  *   vine      a coiling stem with split leaves, as on carved wooden doors and beams
- *   fan       a corner of the keel arch's shell, for the corners of the homepage's frame
+ *   fan       a corner of the keel arch's shell, for the corners of frames and boxes
  *   lozenge   a small lozenge between two beads, for dividers and under titles
  *
  * Tiles are drawn as plain shapes (alpha only) and take their gold from the CSS around them, so the
@@ -438,7 +438,8 @@ const ART = {
   'orn-rosette': rosette('ivory'),
   'orn-rosette-dark': rosette('dark'),
   'orn-keel': keel('dark'),
-  'orn-fan': fan('dark'),
+  'orn-fan': fan('ivory'),
+  'orn-fan-dark': fan('dark'),
   'orn-roundel': roundel('dark'),
   'orn-rim': rim('dark'),
   'orn-vine': arabesque('dark'),

@@ -201,8 +201,13 @@ export default function Layout({
 }) {
   return (
     <>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <Header site={site} />
-      {children}
+      <main id="main" tabIndex={-1}>
+        {children}
+      </main>
       <Footer site={site} />
       <button className="back-to-top" id="backToTop" aria-label="Back to top">
         <svg

@@ -2,6 +2,9 @@ import React from 'react';
 import { cssUrl } from '../lib/url';
 import type { Ornament } from '../lib/ornament';
 
+/** Short hyphenated names, such as Raudat-un-Noor, stay on one line */
+const unbroken = (title: string) => (title || '').split(/(\S+-\S+)/).map((part, i) => (i % 2 && part.length < 18 ? <span key={i}>{part}</span> : part));
+
 export default function PageHero({
   eyebrow,
   title,
@@ -39,7 +42,7 @@ export default function PageHero({
         <div className="page-hero-inner">
           {eyebrow && <h5>{eyebrow}</h5>}
           <div className="hero-divider"></div>
-          <h1>{title}</h1>
+          <h1>{unbroken(title)}</h1>
           {subtitle && <p>{subtitle}</p>}
         </div>
       </div>

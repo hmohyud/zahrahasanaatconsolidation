@@ -7,8 +7,15 @@
   var overlay = document.getElementById('navOverlay');
 
   function isMobile() { return window.innerWidth < 1024; }
+  document.documentElement.classList.add('js');
+
+  /* Everything but the open menu or photo steps out of reach of the keyboard and screen readers */
+  function setBehind(selector, away) {
+    document.querySelectorAll(selector).forEach(function (el) { el.inert = away; });
+  }
 
   /* ---------- mobile drawer ---------- */
+  var BEHIND_MENU = '.skip-link, .site-title, .header-search, #main, .site-footer, #backToTop';
   function openNav() {
     if (!toggle || !nav || !overlay) return;
     toggle.classList.add('active');
@@ -17,16 +24,18 @@
     nav.classList.add('open');
     overlay.classList.add('visible');
     document.body.classList.add('nav-open');
+    setBehind(BEHIND_MENU, true);
   }
 
   function closeNav() {
-    if (!toggle || !nav || !overlay) return;
+    if (!toggle || !nav || !overlay || !nav.classList.contains('open')) return;
     toggle.classList.remove('active');
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-label', 'Open menu');
     nav.classList.remove('open');
     overlay.classList.remove('visible');
     document.body.classList.remove('nav-open');
+    setBehind(BEHIND_MENU, false);
   }
 
   if (toggle) {
@@ -39,6 +48,15 @@
   /* ---------- dropdowns ---------- */
   var submenus = Array.prototype.slice.call(document.querySelectorAll('.has-submenu'));
   var hoverTimers = new WeakMap();
+  var lastInput = 'mouse'; // what the visitor used last: mouse, touch, pen or keyboard
+  document.addEventListener('pointerdown', function (e) { lastInput = e.pointerType; }, true);
+  document.addEventListener('keydown', function () { lastInput = 'keyboard'; }, true);
+
+  function setOpen(li, open) {
+    li.classList.toggle('expanded', open);
+    li.querySelector(':scope > a').setAttribute('aria-expanded', open);
+    if (open) positionFlyout(li);
+  }
 
   /* Keep dropdown panels / flyouts inside the viewport on desktop */
   function positionFlyout(li) {
@@ -55,43 +73,47 @@
     });
   }
 
+  /* Closes every dropdown, or all but one, what it sits in and what it holds */
   function closeAllDropdowns(except) {
     submenus.forEach(function (li) {
-      if (!except) { li.classList.remove('expanded'); return; }
-      if (li === except) return;
-      if (li.contains(except)) return;   // ancestor of target — keep open
-      if (except.contains(li)) return;   // descendant of target — leave as-is
-      li.classList.remove('expanded');
+      if (except && (li.contains(except) || except.contains(li))) return;
+      setOpen(li, false);
     });
   }
 
   submenus.forEach(function (li) {
     var link = li.querySelector(':scope > a');
-    var caret = link;
 
-    /* Click on the parent label toggles the dropdown (both mobile + desktop).
-       The parent link is treated as a toggle, not a navigation target. */
+    /* The parent label opens and closes its dropdown; it never leads anywhere */
+    link.setAttribute('role', 'button');
+    link.setAttribute('aria-expanded', 'false');
     link.addEventListener('click', function (e) {
       e.preventDefault();
-      var willOpen = !li.classList.contains('expanded');
+      // a mouse has already opened it by pointing at it, so its click leaves it open
+      var open = (!isMobile() && lastInput === 'mouse') || !li.classList.contains('expanded');
       closeAllDropdowns(li);
-      li.classList.toggle('expanded', willOpen);
-      if (willOpen) positionFlyout(li);
+      setOpen(li, open);
+    });
+    link.addEventListener('keydown', function (e) {
+      if (e.key === ' ') { e.preventDefault(); link.click(); }
     });
 
     /* Desktop hover-intent: open on hover, close after a short grace delay
        so the menu doesn't vanish before you can reach it. */
-    li.addEventListener('mouseenter', function () {
-      if (isMobile()) return;
+    li.addEventListener('pointerenter', function (e) {
+      if (isMobile() || e.pointerType !== 'mouse') return;
       clearTimeout(hoverTimers.get(li));
       closeAllDropdowns(li);
-      li.classList.add('expanded');
-      positionFlyout(li);
+      setOpen(li, true);
     });
-    li.addEventListener('mouseleave', function () {
-      if (isMobile()) return;
-      var t = setTimeout(function () { li.classList.remove('expanded'); }, 320);
-      hoverTimers.set(li, t);
+    li.addEventListener('pointerleave', function (e) {
+      if (isMobile() || e.pointerType !== 'mouse') return;
+      hoverTimers.set(li, setTimeout(function () { setOpen(li, false); }, 320));
+    });
+
+    /* Tabbing out of a dropdown closes it */
+    li.addEventListener('focusout', function (e) {
+      if (!isMobile() && e.relatedTarget && !li.contains(e.relatedTarget)) setOpen(li, false);
     });
   });
 
@@ -100,12 +122,17 @@
     if (!e.target.closest('.has-submenu')) closeAllDropdowns(null);
   });
 
-  /* Escape closes everything */
+  /* Escape closes everything, and puts the keyboard back where it opened it */
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
-      closeAllDropdowns(null);
-      if (nav && nav.classList.contains('open')) closeNav();
-    }
+    if (e.key !== 'Escape') return;
+    var from = nav && nav.classList.contains('open') ? toggle : null;
+    submenus.forEach(function (li) {
+      // the outermost open one comes first
+      if (!from && li.classList.contains('expanded') && li.contains(document.activeElement)) from = li.querySelector(':scope > a');
+    });
+    closeAllDropdowns(null);
+    closeNav();
+    if (from) from.focus();
   });
 
   /* Submenu LEAF links close the mobile drawer; parent toggles do not */
@@ -265,11 +292,12 @@
     var grid = document.getElementById('storyGrid');
     var emptyMsg = document.getElementById('storiesEmpty');
     var storyCards = [].slice.call(grid.querySelectorAll('.story-card'));
-    filterWrap.addEventListener('click', function (e) {
-      var btn = e.target.closest('.filter-chip');
-      if (!btn) return;
-      filterWrap.querySelectorAll('.filter-chip').forEach(function (c) { c.classList.remove('active'); });
-      btn.classList.add('active');
+    var chips = [].slice.call(filterWrap.querySelectorAll('.filter-chip'));
+    var choose = function (btn) {
+      chips.forEach(function (c) {
+        c.classList.toggle('active', c === btn);
+        c.setAttribute('aria-pressed', c === btn);
+      });
       var f = btn.getAttribute('data-filter');
       var shown = 0;
       storyCards.forEach(function (card) {
@@ -279,32 +307,119 @@
         if (match) shown++;
       });
       if (emptyMsg) emptyMsg.hidden = shown > 0;
+    };
+    filterWrap.addEventListener('click', function (e) {
+      var btn = e.target.closest('.filter-chip');
+      if (!btn) return;
+      choose(btn);
+      // kept in the address, so going back from a story returns to the same theme
+      var f = btn.getAttribute('data-filter');
+      history.replaceState(history.state, '', f === 'all' ? location.pathname : '#theme=' + encodeURIComponent(f));
     });
+    // stories.html#theme=Medical opens on that theme
+    var fromAddress = function () {
+      var m = /^#theme=(.+)$/.exec(location.hash);
+      var want = 'all';
+      try { if (m) want = decodeURIComponent(m[1]); } catch (e) { /* a broken address shows everything */ }
+      var btn = chips.filter(function (c) { return c.getAttribute('data-filter') === want; })[0];
+      if (btn && !btn.classList.contains('active')) {
+        choose(btn);
+        var row = btn.parentNode;
+        row.scrollLeft = btn.offsetLeft - row.offsetLeft - (row.clientWidth - btn.offsetWidth) / 2;
+      }
+    };
+    fromAddress();
+    window.addEventListener('hashchange', fromAddress);
   }
 
-  /* ---------- image lightbox ---------- */
-  var lbImgs = [].slice.call(document.querySelectorAll('.page-content img, .feature-media img'))
+  /* ---------- photo viewer ----------
+     Opens a photo large; the arrows, the arrow keys or a swipe go through the
+     page's other photos. */
+  var photos = [].slice.call(document.querySelectorAll('.page-content img, .feature-media img'))
     .filter(function (img) { return !img.closest('a') && !img.closest('.carousel'); });
-  if (lbImgs.length) {
-    var lb = document.createElement('div');
-    lb.className = 'lightbox';
-    lb.setAttribute('aria-hidden', 'true');
-    lb.innerHTML = '<button class="lightbox-close" aria-label="Close image">&times;</button><figure><img alt=""><figcaption></figcaption></figure>';
-    document.body.appendChild(lb);
-    var lbImg = lb.querySelector('img');
-    var lbCap = lb.querySelector('figcaption');
-    function openLb(src, alt) {
-      lbImg.src = src; lbImg.alt = alt || '';
-      lbCap.textContent = alt || ''; lbCap.style.display = alt ? '' : 'none';
-      lb.classList.add('open'); document.body.classList.add('nav-open');
-    }
-    function closeLb() { lb.classList.remove('open'); document.body.classList.remove('nav-open'); }
-    lbImgs.forEach(function (img) {
+  if (photos.length) {
+    var arrow = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="' + d + '"/></svg>'; };
+    var viewer = document.createElement('div');
+    viewer.className = 'lightbox';
+    viewer.setAttribute('role', 'dialog');
+    viewer.setAttribute('aria-modal', 'true');
+    viewer.setAttribute('aria-label', 'Photo');
+    viewer.innerHTML =
+      '<button class="lightbox-close" aria-label="Close photo">&times;</button>' +
+      '<figure><img alt=""><figcaption></figcaption></figure>' +
+      (photos.length > 1
+        ? '<button class="lightbox-nav lightbox-prev" aria-label="Previous photo">' + arrow('M15 5l-7 7 7 7') + '</button>' +
+          '<button class="lightbox-nav lightbox-next" aria-label="Next photo">' + arrow('M9 5l7 7-7 7') + '</button>' +
+          '<p class="lightbox-count" aria-live="polite"></p>'
+        : '');
+    document.body.appendChild(viewer);
+    var big = viewer.querySelector('img');
+    var caption = viewer.querySelector('figcaption');
+    var count = viewer.querySelector('.lightbox-count');
+    var close = viewer.querySelector('.lightbox-close');
+    var BEHIND_PHOTO = '.skip-link, .site-header, #main, .site-footer, #backToTop';
+    var now = 0;
+    var openedAt = 0;
+
+    var show = function (i) {
+      now = (i + photos.length) % photos.length;
+      var img = photos[now];
+      var fig = img.closest('figure');
+      var words = fig && fig.querySelectorAll('img').length === 1 && fig.querySelector('figcaption');
+      var text = words ? words.textContent : img.alt;
+      big.src = img.currentSrc || img.src;
+      big.alt = img.alt;
+      caption.textContent = text;
+      caption.hidden = !text;
+      if (count) count.textContent = now + 1 + ' / ' + photos.length;
+    };
+    var openPhoto = function (i) {
+      show(i);
+      openedAt = now;
+      viewer.classList.add('open');
+      document.body.classList.add('nav-open');
+      setBehind(BEHIND_PHOTO, true);
+      close.focus();
+    };
+    var closePhoto = function () {
+      if (!viewer.classList.contains('open')) return;
+      viewer.classList.remove('open');
+      document.body.classList.remove('nav-open');
+      setBehind(BEHIND_PHOTO, false);
+      photos[now].focus({ preventScroll: now === openedAt });
+    };
+
+    photos.forEach(function (img, i) {
       img.classList.add('zoomable');
-      img.addEventListener('click', function () { openLb(img.currentSrc || img.src, img.alt); });
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      if (!img.alt) img.setAttribute('aria-label', 'Enlarge photo');
+      img.addEventListener('click', function () { openPhoto(i); });
+      img.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPhoto(i); }
+      });
     });
-    lb.addEventListener('click', function (e) { if (e.target !== lbImg) closeLb(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLb(); });
+    viewer.addEventListener('click', function (e) {
+      var step = e.target.closest('.lightbox-nav');
+      if (step) show(now + (step.classList.contains('lightbox-next') ? 1 : -1));
+      else closePhoto();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (!viewer.classList.contains('open')) return;
+      if (e.key === 'Escape') closePhoto();
+      else if (e.key === 'ArrowRight') show(now + 1);
+      else if (e.key === 'ArrowLeft') show(now - 1);
+    });
+    var touchX = null;
+    viewer.addEventListener('touchstart', function (e) { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+    viewer.addEventListener('touchend', function (e) {
+      if (touchX === null) return;
+      var dx = e.changedTouches[0].clientX - touchX;
+      touchX = null;
+      if (Math.abs(dx) < 50) return;
+      e.preventDefault(); // a swipe is not a tap, which would close it
+      show(now + (dx < 0 ? 1 : -1));
+    });
   }
 
   /* ---------- subtle hero parallax ---------- */

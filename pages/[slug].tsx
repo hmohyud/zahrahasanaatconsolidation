@@ -13,9 +13,11 @@ import {
   getSite,
   listPageSlugs,
   listStorySlugs,
+  listStoriesMeta,
   PAGE_QUERY,
   STORY_QUERY,
 } from '../lib/content';
+import { moreStories, StoryMeta } from '../lib/stories';
 
 type Props = {
   kind: 'page' | 'story';
@@ -24,6 +26,7 @@ type Props = {
   data: any;
   query: string;
   variables: { relativePath: string };
+  more?: StoryMeta[];
 };
 
 export default function ContentPage(props: Props) {
@@ -33,7 +36,7 @@ export default function ContentPage(props: Props) {
     data: props.data,
   });
   const doc = props.kind === 'page' ? data.page : data.story;
-  return <ContentView kind={props.kind} doc={doc} site={props.site} />;
+  return <ContentView kind={props.kind} doc={doc} site={props.site} more={props.more} />;
 }
 
 export async function getStaticPaths() {
@@ -67,6 +70,7 @@ export async function getStaticProps({ params }: { params: { slug: string } }) {
       data: { story },
       query: STORY_QUERY,
       variables: { relativePath: `${params.slug}.mdx` },
+      more: moreStories(listStoriesMeta(), params.slug),
     },
   };
 }
