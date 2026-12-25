@@ -14,6 +14,8 @@ import {
   listPageSlugs,
   listStorySlugs,
   listStoriesMeta,
+  tilesFor,
+  Tile,
   PAGE_QUERY,
   STORY_QUERY,
 } from '../lib/content';
@@ -27,6 +29,7 @@ type Props = {
   query: string;
   variables: { relativePath: string };
   more?: StoryMeta[];
+  tiles?: Record<string, Tile>;
 };
 
 export default function ContentPage(props: Props) {
@@ -36,7 +39,7 @@ export default function ContentPage(props: Props) {
     data: props.data,
   });
   const doc = props.kind === 'page' ? data.page : data.story;
-  return <ContentView kind={props.kind} doc={doc} site={props.site} more={props.more} />;
+  return <ContentView kind={props.kind} doc={doc} site={props.site} more={props.more} tiles={props.tiles} />;
 }
 
 export async function getStaticPaths() {
@@ -58,6 +61,7 @@ export async function getStaticProps({ params }: { params: { slug: string } }) {
         data: { page },
         query: PAGE_QUERY,
         variables: { relativePath: `${params.slug}.mdx` },
+        tiles: tilesFor((page.related || []).flatMap((s: any) => (s?.links || []).map((l: any) => l.href))),
       },
     };
   }

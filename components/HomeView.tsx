@@ -3,6 +3,7 @@ import Layout, { SiteSettings } from './Layout';
 import PageMeta from './PageMeta';
 import StoryCard from './StoryCard';
 import { asset, cssUrl, link } from '../lib/url';
+import type { Tile } from '../lib/content';
 import type { StoryMeta } from '../lib/stories';
 
 const ICONS: Record<string, JSX.Element> = {
@@ -77,7 +78,18 @@ function splitStat(value: string): { n: number; suffix: string } {
 export type { StoryMeta };
 
 /** The homepage as visitors see it. The page file supplies the content. */
-export default function HomeView({ site, home, featured }: { site: SiteSettings; home: any; featured: StoryMeta[] }) {
+export default function HomeView({
+  site,
+  home,
+  featured,
+  tiles = {},
+}: {
+  site: SiteSettings;
+  home: any;
+  featured: StoryMeta[];
+  /** The photos for the programme cards, by the address each one leads to */
+  tiles?: Record<string, Tile>;
+}) {
   const sec = home.sections || {};
   const film = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(false);
@@ -226,8 +238,21 @@ export default function HomeView({ site, home, featured }: { site: SiteSettings;
             </div>
             <div className="card-grid">
               {home.programs?.map((p: any, i: number) => (
-                <a className="card reveal" href={link(p.href)} key={i}>
-                  <div className="card-icon">{ICONS[p.icon] || ICONS.book}</div>
+                <a className="card card--program reveal" href={link(p.href)} key={i}>
+                  {/* The programme's photo through a keel arch; goldsmiths' work where there is no photo */}
+                  <span className="card-arch">
+                    <span className="card-opening">
+                      {tiles[p.href]?.photo && (
+                        <img
+                          src={asset(tiles[p.href].photo!.src)}
+                          style={{ objectPosition: tiles[p.href].photo!.focus || undefined }}
+                          alt=""
+                          loading="lazy"
+                        />
+                      )}
+                    </span>
+                    <span className="card-icon">{ICONS[p.icon] || ICONS.book}</span>
+                  </span>
                   <h3>{p.title}</h3>
                   <p>{p.text}</p>
                   <span className="card-link">{sec.cardLinkLabel} &rarr;</span>

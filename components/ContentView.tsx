@@ -6,12 +6,15 @@ import React from 'react';
 import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
 import PageMeta from './PageMeta';
-import RichBody from './RichBody';
+import RichBody, { sectionsOf } from './RichBody';
 import StoryCard from './StoryCard';
 import { ornamentFor } from '../lib/ornament';
 import { storiesOf, StoryMeta } from '../lib/stories';
 import { summary } from '../lib/summary';
-import { link } from '../lib/url';
+import { asset, link } from '../lib/url';
+import type { Tile } from '../lib/content';
+
+const medalsFrom = (title?: string) => Array.from(title || '').reduce((n, c) => n + c.charCodeAt(0), 0) % 5;
 
 export default function ContentView({
   kind,
@@ -19,6 +22,7 @@ export default function ContentView({
   site,
   body,
   more,
+  tiles = {},
 }: {
   kind: 'page' | 'story';
   doc: any;
@@ -27,8 +31,11 @@ export default function ContentView({
   body?: React.ReactNode;
   /** Other stories to go on to, under a story */
   more?: StoryMeta[];
+  /** A photo or a motif for each related link, by its address */
+  tiles?: Record<string, Tile>;
 }) {
   const labels = site.labels || {};
+  const sections = kind === 'page' ? sectionsOf(doc.body) : [];
 
   return (
     <>
@@ -54,7 +61,21 @@ export default function ContentView({
         />
         <div className="page-main">
           <div className="container container-narrow">
-            <article className="page-content reveal">
+            {sections.length > 6 && (
+              // not a <nav>: the stylesheet lays every nav out as the main menu
+              <div className="contents" role="navigation" aria-label="On this page">
+                <div className="contents-title">On this page</div>
+                <ol>
+                  {sections.map((s) => (
+                    <li key={s.id}>
+                      <a href={`#${s.id}`}>{s.title}</a>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            {/* the medallions beside the headings start from a different one on each page */}
+            <article className={`page-content medals-${medalsFrom(doc.title)} reveal`}>
               {kind === 'story' && (
                 <p className="story-back">
                   <a href={link('stories.html')}>&larr; {labels.backToStories}</a>
@@ -80,6 +101,18 @@ export default function ContentView({
                       <div className="related-links">
                         {section.links.map((r: any, i: number) => (
                           <a href={link(r.href)} key={i}>
+                            {tiles[r.href] && (
+                              <span className={`tile tile--${tiles[r.href].photo ? 'photo' : tiles[r.href].ornament}`}>
+                                {tiles[r.href].photo && (
+                                  <img
+                                    src={asset(tiles[r.href].photo!.src)}
+                                    style={{ objectPosition: tiles[r.href].photo!.focus || undefined }}
+                                    alt=""
+                                    loading="lazy"
+                                  />
+                                )}
+                              </span>
+                            )}
                             {r.label}
                           </a>
                         ))}

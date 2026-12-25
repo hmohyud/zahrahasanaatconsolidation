@@ -20,6 +20,10 @@
  *   vine      a coiling stem with split leaves, as on carved wooden doors and beams
  *   fan       a corner of the keel arch's shell, for the corners of frames and boxes
  *   lozenge   a small lozenge between two beads, for dividers and under titles
+ *   arch      a keel arch to look through: a mask for a photo, and the gilded line around it with a
+ *             boss in each spandrel, as on the street front of al-Aqmar
+ *   medal     five medallions for the margin beside a heading, as in illuminated Qur'an manuscripts:
+ *             1 a lobed rosette, 2 an almond, 3 a palmette, 4 two squares interlaced, 5 a drop
  *
  * Tiles are drawn as plain shapes (alpha only) and take their gold from the CSS around them, so the
  * shine runs across a whole band instead of starting again in every tile. The others carry their own
@@ -428,6 +432,105 @@ function braid() {
   );
 }
 
+/** A keel arch on straight legs, 400 by 300, or `out` further out all round */
+function opening(out = 0) {
+  const spring = 176;
+  const grow = ([x, y]) => [x * (1 + out / 200), y * (1 + (out * 1.4) / 176)];
+  const right = [
+    [[200, 0], [200, -66], [176, -102], [126, -126]].map(grow),
+    [[126, -126], [84, -146], [30, -152], [0, -176]].map(grow),
+  ];
+  const at = ([x, y], s) => `${f(200 + s * x)} ${f(spring + y)}`;
+  const up = ([, b, c, d]) => `C${at(b, -1)} ${at(c, -1)} ${at(d, -1)}`;
+  const down = ([a, b, c]) => `C${at(c, 1)} ${at(b, 1)} ${at(a, 1)}`;
+  return `M${f(-out)} 300V${spring}${up(right[0])}${up(right[1])}${down(right[1])}${down(right[0])}V300`;
+}
+const arch = () => svg([0, 0, 400, 300], `<path d='${opening()}Z'/>`).replace("<svg ", "<svg preserveAspectRatio='none' ");
+function archLine(ground) {
+  const boss = (x) =>
+    `<g transform='translate(${x} 27)'><circle r='19'/><circle r='15.5' stroke-width='.7'/>${beads(11.2, 18, 2)}<path d='${line(Array.from({ length: 16 }, (_, i) => at(i % 2 ? 3.2 : 7.6, i * 22.5)), true)}' stroke-width='.8'/></g>`;
+  return svg(
+    [-12, -18, 424, 318],
+    `<defs>${gold('g', ground, 120)}</defs><g fill='none' stroke='url(#g)' stroke-width='1.3'><path d='${opening(4)}'/><path d='${opening(8.5)}' stroke-width='.7'/>${boss(22)}${boss(378)}</g>`,
+  );
+}
+
+/* ---- medallions for the margin, standing around 0,0 in a box 120 by 206 ---- */
+
+/** Fine stems above and below, with a leaf bud and a bead: the finials of a marginal medallion */
+const finials = (top, bottom) =>
+  [1, -1]
+    .map(
+      (s) =>
+        `<g transform='translate(0 ${f(s > 0 ? -top : bottom)})scale(1 ${s})'><path d='M0 0V-12M0-12C-5-17-4-23 0-28C4-23 5-17 0-12ZM0-28V-40' stroke-width='.9'/><circle cy='-43' r='1.5' fill='url(#g)' stroke='none'/><circle cx='-6' cy='-9' r='1.1' fill='url(#g)' stroke='none'/><circle cx='6' cy='-9' r='1.1' fill='url(#g)' stroke='none'/></g>`,
+    )
+    .join('');
+const turned = (n, d, from = 0) => Array.from({ length: n }, (_, i) => `<use href='#${d}' transform='rotate(${f(from + (360 * i) / n)})'/>`).join('');
+const medal = (ground, [top, bottom], body, defs = '') =>
+  svg([-60, -103, 120, 206], `<defs>${gold('g', ground)}${defs}</defs><g fill='none' stroke='url(#g)' stroke-width='1.3' stroke-linejoin='round' stroke-linecap='round'>${body}${finials(top, bottom)}</g>`);
+const tint = (ground, o = 0.14) => `fill='${GOLD[ground][1]}' fill-opacity='${o}'`;
+
+/** 1: eight lobes around an eight-petalled flower */
+function medalRosette(ground) {
+  const lobes = Array.from({ length: 8 }, (_, i) => {
+    const [a, b] = [at(39, i * 45 - 22.5), at(39, i * 45 + 22.5)];
+    return `${i ? '' : `M${f(a[0])} ${f(a[1])}`}A17.5 17.5 0 0 1 ${f(b[0])} ${f(b[1])}`;
+  }).join('');
+  return medal(
+    ground,
+    [46.5, 46.5],
+    `<path d='${lobes}Z' ${tint(ground)}/><circle r='34' stroke-width='.8'/>${beads(29.5, 32, 2.3)}<circle r='25'/>${turned(8, 'p')}<circle r='4.5' fill='url(#g)' stroke='none'/>`,
+    `<path id='p' d='M0-7C-6-12-6-18 0-23C6-18 6-12 0-7Z' stroke-width='1'/>`,
+  );
+}
+/** 2: an almond, with a small tree of leaves inside */
+function medalAlmond(ground) {
+  const almond = (h, w) => {
+    const [a, b, c] = [f(w * 0.5), f(h * 0.7), f(h * 0.36)];
+    return `M0 ${-h}C${a}-${b} ${w}-${c} ${w} 0C${w} ${c} ${a} ${b} 0 ${h}C-${a} ${b}-${w} ${c}-${w} 0C-${w}-${c}-${a}-${b} 0 ${-h}Z`;
+  };
+  const leaf = 'M0 0C1-9 8-15 19-17C18-6 11 2 0 0Z';
+  const pair = (y, k) => `<g transform='translate(0 ${y})scale(${k})'><path d='${leaf}'/><path d='${leaf}' transform='scale(-1 1)'/></g>`;
+  return medal(
+    ground,
+    [56, 56],
+    `<path d='${almond(56, 34)}' ${tint(ground)}/><path d='${almond(48.5, 28.5)}' stroke-width='.8'/><g stroke-width='1' ${tint(ground, 0.24)}><path d='M0 37V-16' fill='none'/>${pair(29, 0.78)}${pair(13, 1.05)}${pair(-3, 0.8)}<path d='M0-15C-6-21-5-29 0-37C5-29 6-21 0-15Z'/></g>`,
+  );
+}
+/** 3: a palmette: a leaf between two pairs of half-palmettes, tied over two scrolls */
+function medalPalmette(ground) {
+  const inner = 'M0 10C9 2 13-9 13-21C13-32 23-38 30-32C36-26 31-18 25-21C29-10 20 8 0 17';
+  const outer = 'M0 20C14 16 25 7 30-4C34-12 44-13 47-6C49 0 44 5 39 2C38 14 22 25 0 28';
+  const scroll = 'M4 33C12 32 16 37 22 39C29 41 33 34 28 31C25 29 22 33 25 35';
+  return medal(
+    ground,
+    [48, 40],
+    `<g ${tint(ground, 0.18)}>${[1, -1].map((s) => `<g transform='scale(${s} 1)'><path d='${inner}'/><path d='${outer}'/><path d='${scroll}' fill='none'/></g>`).join('')}<path d='M0 12C-12-4-11-30 0-48C11-30 12-4 0 12Z'/></g>` +
+      `<path d='M0 8V-32M0-2C4-8 6-14 6-21M0-2C-4-8-6-14-6-21' stroke-width='.8'/><path d='M-5 29.5H5M-5 33H5M0 33V40' stroke-width='1.1'/>`,
+  );
+}
+/** 4: two squares laid across each other in a ring of beads */
+function medalSquares(ground) {
+  const squares = [0, 45].map((t) => line(ngon(4, 36, t), true)).join('');
+  const inner = [0, 45].map((t) => line(ngon(4, 30.5, t), true)).join('');
+  return medal(
+    ground,
+    [50, 50],
+    `<circle r='50'/>${beads(45, 48, 2.3)}<circle r='40.5' stroke-width='.8' ${tint(ground)}/><path d='${squares}'/><path d='${inner}' stroke-width='.8'/>${turned(8, 'k', 22.5)}<circle r='9.5' stroke-width='.9'/>${beads(5.6, 10, 1.8)}<circle r='2' fill='url(#g)' stroke='none'/>`,
+    `<path id='k' d='M0-11L4-15.5L0-20.5L-4-15.5Z' stroke-width='.8'/>`,
+  );
+}
+/** 5: a drop, point upwards, filled with curled wire */
+function medalDrop(ground) {
+  const drop = (k, y = 0) => `M0 ${f(-56 * k + y)}C${f(6 * k)} ${f(-34 * k + y)} ${f(36 * k)} ${f(-18 * k + y)} ${f(36 * k)} ${f(12 * k + y)}A${f(36 * k)} ${f(36 * k)} 0 0 1 ${f(-36 * k)} ${f(12 * k + y)}C${f(-36 * k)} ${f(-18 * k + y)} ${f(-6 * k)} ${f(-34 * k + y)} 0 ${f(-56 * k + y)}Z`;
+  return medal(
+    ground,
+    [52, 52],
+    `<g transform='translate(0 4)'><path d='${drop(1)}' ${tint(ground)}/><path d='${drop(0.86, 1.6)}' stroke-width='.8'/><g transform='translate(0 13)' stroke-width='1'>${beads(17, 24, 2)}${turned(6, 'w')}<circle r='3' fill='url(#g)' stroke='none'/></g><path d='M0-8V-26M0-14C4-18 5-22 4-27M0-14C-4-18-5-22-4-27' stroke-width='.8'/></g>`,
+    `<g id='w'><path d='M0-4C-4-7-4-12 0-14C4-12 4-7 0-4Z'/><path d='M0-20C5-19 8-22 6-25C5-27 2-26 3-24M0-20C-5-19-8-22-6-25C-5-27-2-26-3-24' stroke-width='.8'/></g>`,
+  );
+}
+
 /* ------------------------------------------------------------------ out */
 
 const ART = {
@@ -445,6 +548,13 @@ const ART = {
   'orn-vine': arabesque('dark'),
   'orn-lozenge': lozenge('ivory'),
   'orn-lozenge-dark': lozenge('dark'),
+  'orn-arch': arch(),
+  'orn-arch-line': archLine('ivory'),
+  'orn-medal-1': medalRosette('ivory'),
+  'orn-medal-2': medalAlmond('ivory'),
+  'orn-medal-3': medalPalmette('ivory'),
+  'orn-medal-4': medalSquares('ivory'),
+  'orn-medal-5': medalDrop('ivory'),
 };
 
 const uri = (s) => `url("data:image/svg+xml,${s.replace(/%/g, '%25').replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E')}")`;

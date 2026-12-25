@@ -56,3 +56,6 @@ node_modules/
 /firebase.json
 # Emulator logs from npm run cms:test:rules
 *-debug.log
+
+# small copies of photos, made before each build
+/public/assets/small/

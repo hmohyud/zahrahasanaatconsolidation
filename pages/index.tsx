@@ -1,7 +1,7 @@
 import { useTina } from 'tinacms/dist/react';
 import { SiteSettings } from '../components/Layout';
 import HomeView, { StoryMeta } from '../components/HomeView';
-import { getHome, getSite, listStoriesMeta, HOME_QUERY } from '../lib/content';
+import { getHome, getSite, listStoriesMeta, tilesFor, HOME_QUERY, Tile } from '../lib/content';
 
 export default function HomePage(props: {
   site: SiteSettings;
@@ -9,9 +9,10 @@ export default function HomePage(props: {
   query: string;
   variables: { relativePath: string };
   featured: StoryMeta[];
+  tiles: Record<string, Tile>;
 }) {
   const { data } = useTina({ query: props.query, variables: props.variables, data: props.data });
-  return <HomeView site={props.site} home={data.home} featured={props.featured} />;
+  return <HomeView site={props.site} home={data.home} featured={props.featured} tiles={props.tiles} />;
 }
 
 export async function getStaticProps() {
@@ -28,6 +29,7 @@ export async function getStaticProps() {
       query: HOME_QUERY,
       variables: { relativePath: 'home.json' },
       featured,
+      tiles: tilesFor((home.programs || []).map((p: any) => p.href)),
     },
   };
 }

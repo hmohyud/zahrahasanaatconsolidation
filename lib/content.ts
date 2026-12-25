@@ -12,6 +12,8 @@ import path from 'path';
 import matter from 'gray-matter';
 import { parseMDX } from '@tinacms/mdx';
 import { bodyField } from '../tina/templates';
+import { ornamentFor, type Ornament } from './ornament';
+import { photoOf, smallCopy } from './photo.mjs';
 
 const ROOT = process.cwd();
 const PAGES_DIR = path.join(ROOT, 'content', 'pages');
@@ -58,6 +60,36 @@ export function getHome() {
   return JSON.parse(fs.readFileSync(path.join(SETTINGS_DIR, 'home.json'), 'utf8'));
 }
 
+export type Photo = { src: string; focus: string | null };
+
+/** The small copy of a photo for a card, when the build has made one */
+const small = (src: string) => {
+  const copy = smallCopy(src);
+  return fs.existsSync(path.join(ROOT, 'public', copy)) ? copy : src;
+};
+
+/** What stands for a page on a card or beside a link to it: its photo, or its gold motif where it has none */
+export type Tile = { photo: Photo | null; ornament: Ornament };
+
+/** The tiles for these links, by address. Links that leave the site have none. */
+export function tilesFor(hrefs: string[]): Record<string, Tile> {
+  const tiles: Record<string, Tile> = {};
+  for (const href of hrefs) {
+    const slug = /^([a-z0-9-]+)\.html$/.exec(href || '')?.[1];
+    if (!slug) continue;
+    const kind = fs.existsSync(path.join(PAGES_DIR, `${slug}.mdx`)) ? 'page' : 'story';
+    const file = path.join(kind === 'page' ? PAGES_DIR : STORIES_DIR, `${slug}.mdx`);
+    if (!fs.existsSync(file)) {
+      tiles[href] = { photo: null, ornament: slug === 'stories' ? 'vine' : 'lattice' };
+      continue;
+    }
+    const { data, content } = matter(fs.readFileSync(file, 'utf8'));
+    const photo = photoOf(data, content);
+    tiles[href] = { photo: photo && { ...photo, src: small(photo.src) }, ornament: ornamentFor(kind, data) };
+  }
+  return tiles;
+}
+
 /** Story card metadata for index/preview grids (no body parse). */
 export function listStoriesMeta() {
   return listStorySlugs()
@@ -69,7 +101,7 @@ export function listStoriesMeta() {
         title: (data.title as string) || slug,
         date: (data.date as string) || '',
         tags: (data.tags as string[]) || [],
-        heroImage: (data.heroImage as string) || null,
+        heroImage: data.heroImage ? small(data.heroImage as string) : null,
       };
     })
     .sort((a, b) => a.title.localeCompare(b.title));

@@ -28,6 +28,13 @@ function slugId(children: any): string | undefined {
   return t || undefined;
 }
 
+/** A page's own sections, its h2 headings, for the list of contents at the top of a long page */
+export const sectionsOf = (content: any): { id: string; title: string }[] =>
+  (content?.children || [])
+    .filter((n: any) => n?.type === 'h2')
+    .map((n: any) => ({ id: slugId(n.children) || '', title: textOfNode(n.children).trim() }))
+    .filter((s: any) => s.id);
+
 /** Every image node inside a rich-text subtree, in document order. */
 function collectImages(node: any, out: any[] = []): any[] {
   if (!node || typeof node !== 'object') return out;
@@ -80,6 +87,8 @@ function CarouselBlock({ slides, variant }: { slides: any[]; variant?: string })
   const [index, setIndex] = useState(0);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
+  // how many places the track can stop at: fewer than slides where two show at once
+  const [stops, setStops] = useState(slides.length);
 
   const sync = useCallback(() => {
     const el = trackRef.current;
@@ -87,6 +96,7 @@ function CarouselBlock({ slides, variant }: { slides: any[]; variant?: string })
     const slide = el.querySelector('.carousel-slide') as HTMLElement | null;
     const w = slide?.getBoundingClientRect().width || 1;
     setIndex(Math.round(el.scrollLeft / w));
+    setStops(Math.max(1, Math.round((el.scrollWidth - el.clientWidth) / w) + 1));
     setAtStart(el.scrollLeft <= 2);
     setAtEnd(el.scrollLeft >= el.scrollWidth - el.clientWidth - 2);
   }, []);
@@ -127,6 +137,7 @@ function CarouselBlock({ slides, variant }: { slides: any[]; variant?: string })
         className="carousel-track"
         ref={trackRef}
         tabIndex={0}
+        role="group"
         aria-label="Image gallery"
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') {
@@ -169,7 +180,7 @@ function CarouselBlock({ slides, variant }: { slides: any[]; variant?: string })
         </svg>
       </button>
       <div className="carousel-dots">
-        {slides.map((_: any, i: number) => (
+        {Array.from({ length: stops }, (_, i) => (
           <button
             key={i}
             type="button"
@@ -225,6 +236,16 @@ const components = {
       </div>
     );
   },
+  /* Not in the content: withTopics() below gathers short topics into it */
+  Topics: (props: any) => (
+    <div className="topics">
+      {props.topics.map((topic: any, i: number) => (
+        <section className="topic" key={i}>
+          <TinaMarkdown content={topic} components={components as any} />
+        </section>
+      ))}
+    </div>
+  ),
   CoverCard: (props: any) => (
     <div className="highlight-card">
       <TinaMarkdown content={props?.children} components={components as any} />
@@ -336,6 +357,37 @@ const components = {
   html_inline: () => null,
 };
 
+/** Words and links only: no photo, form or other block inside */
+const isText = (n: any): boolean => !/^(img|mdx|html|table)/.test(n?.type || '') && (n?.children || []).every(isText);
+
+/**
+ * Three or more short topics in a row, each a small heading and its text, are
+ * set two to a row. A topic that runs on into a photo keeps the full width.
+ */
+function withTopics(content: any): any {
+  const nodes: any[] = content?.children || [];
+  const out: any[] = [];
+  for (let i = 0; i < nodes.length; ) {
+    const topics: any[] = [];
+    let next = i;
+    while (nodes[next]?.type === 'h3') {
+      let end = next + 1;
+      while (nodes[end] && /^(p|ul|ol)$/.test(nodes[end].type) && isText(nodes[end])) end++;
+      const after = nodes[end];
+      if (end === next + 1 || (after && !/^h[1-6]$/.test(after.type) && after.name !== 'CoverCard')) break;
+      topics.push({ type: 'root', children: nodes.slice(next, end) });
+      next = end;
+    }
+    if (topics.length >= 3) {
+      out.push({ type: 'mdxJsxFlowElement', name: 'Topics', children: [{ type: 'text', text: '' }], props: { topics } });
+      i = next;
+    } else {
+      out.push(nodes[i++]);
+    }
+  }
+  return { ...content, children: out };
+}
+
 export default function RichBody({ content }: { content: TinaMarkdownContent }) {
-  return <TinaMarkdown content={content} components={components as any} />;
+  return <TinaMarkdown content={withTopics(content)} components={components as any} />;
 }
