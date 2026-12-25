@@ -1,5 +1,7 @@
 /** Stories as their cards show them, the order they come in, and which of them belong together */
+import { textOf } from './compose';
 import type { Picture } from './picture';
+import { summary } from './summary';
 
 export type StoryMeta = {
   slug: string;
@@ -15,6 +17,20 @@ export type StoryMeta = {
   /** more than a minute's reading */
   long?: boolean;
 };
+
+const LONG = 1500; // characters: more than a minute's reading
+
+/** What a card shows of a story, but for the notes about its photo (lib/content.ts) */
+export const cardOf = (slug: string, { title, date, tags, heroImage, heroFocus, body }: any): StoryMeta => ({
+  slug,
+  title: title || slug,
+  date: String(date || ''),
+  tags: tags || [],
+  heroImage: heroImage || null,
+  heroFocus: heroFocus || null,
+  opening: summary(null, body, 240),
+  long: textOf(body).length > LONG,
+});
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 

@@ -14,7 +14,7 @@ import NewDoc, { blank, freeName } from './NewDoc';
 import NoEmail from './NoEmail';
 import { IconButton } from './PageBar';
 import Pages, { HOME, type Place, type Row } from './Pages';
-import People from './People';
+import People, { waitingFor } from './People';
 import Recovery from './Recovery';
 import { ConfirmSignIn, signInProblem, type Confirming } from './SignIn';
 import StageFrame, { useStage } from './Stage';
@@ -567,10 +567,16 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   );
 
   const isOwner = access.role === 'owner';
+  // requests about the People list that wait for this owner: looked at when the editor opens, and after that window closes
+  const [requests, setRequests] = useState(0);
+  const isPeople = screen === 'people';
+  useEffect(() => {
+    if (isOwner && !isPeople) backend.listPersonRequests().then((all) => setRequests(waitingFor(user.email, all).length), () => undefined);
+  }, [backend, isOwner, isPeople, user.email]);
   const toggle = (which: 'pages' | 'account') => setMenu((now) => (now === which ? null : which));
-  const item = (label: string, on: () => void, off = false) => (
+  const item = (label: string, on: () => void, off = false, count = 0) => (
     <button type="button" role="menuitem" className="cms-menu-item" disabled={off} onClick={() => (setMenu(null), on())}>
-      {label}
+      {label} {count > 0 && <span className="cms-badge">{count}</span>}
     </button>
   );
   const editorProps = current && { entry: current, meta: current.meta, onSaved: saved, onStale: refused, onReopen: reopen };
@@ -596,7 +602,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
           <span className="cms-state" ref={setStateSlot} />
         </div>
         <div className="cms-tools" ref={setBarSlot} />
-        <button type="button" className="cms-avatar" {...tip(isSmall ? 'More' : 'Your account', isSmall ? '' : user.email)} aria-expanded={menu === 'account'} onClick={() => toggle('account')}>
+        <button type="button" className={`cms-avatar${requests ? ' cms-avatar--asked' : ''}`} {...tip(isSmall ? 'More' : 'Your account', requests ? 'A request about people waits for you' : isSmall ? '' : user.email)} aria-expanded={menu === 'account'} onClick={() => toggle('account')}>
           {isSmall ? <DotsIcon /> : (user.name || user.email || '?').trim().charAt(0).toUpperCase()}
         </button>
         <button ref={hideButton} type="button" className="cms-btn cms-btn--icon cms-btn--ghost cms-roomy" {...tip('Hide the bar')} onClick={() => foldBar(true)}>
@@ -616,7 +622,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
             )}
             <div className="cms-menu-who">{user.email}</div>
             {isOwner && item('Activity', () => setScreen('activity'))}
-            {isOwner && item('People', () => setScreen('people'))}
+            {isOwner && item('People', () => setScreen('people'), false, requests)}
             {item('Sign out', () => backend.signOut())}
           </div>
         )}
@@ -706,7 +712,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
         />
       )}
       {screen === 'people' && <People backend={backend} me={user.email} confirm={() => confirmFor('people')} onClose={() => setScreen(null)} />}
-      {screen === 'activity' && <Activity backend={backend} onClose={() => setScreen(null)} />}
+      {screen === 'activity' && <Activity backend={backend} onOpen={(of, id) => (setScreen(null), go({ site: of, id, menus: id === 'settings.site' }))} onClose={() => setScreen(null)} />}
       {/* on top of whatever asks: closing one of these closes only that */}
       {question && <Asking {...question} onAnswer={(is) => (setQuestion(null), question.done(is))} />}
       {confirming && <ConfirmSignIn {...confirming} backend={backend} email={user.email} onDone={(is) => (setConfirming(null), confirming.done(is))} />}

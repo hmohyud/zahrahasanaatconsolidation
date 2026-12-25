@@ -183,6 +183,8 @@
   --clear: radial-gradient(clamp(17rem, 40vw, 36rem) 74% at 50% 58%, rgba(0, 0, 0, 0.24) 60%, #000);
   background: var(--art-header-keel) center bottom / max(60rem, 100vw) auto no-repeat;
 }
+/* a long title reaches further: the tips of the petals keep clear of its first and last letters */
+@media (min-width: 700.02px) { .page-hero--keel.page-hero--long::before { --clear: radial-gradient(clamp(23rem, 44vw, 40rem) 82% at 50% 50%, rgba(0, 0, 0, 0.09) 74%, #000); } }
 /* Vine: out of the lower corner and along the foot, in smaller and smaller coils */
 .page-hero--vine::before { background: var(--art-header-vine) left clamp(-3rem, 4vw - 5rem, 1rem) bottom / auto min(104%, 27rem, 30vw) no-repeat; }
 /* Arcade: al-Azhar's court from the front. It begins whole at the left and is lost in light on its way to the right */
@@ -218,19 +220,44 @@
   --clear: linear-gradient(to left, #000 calc(50% - var(--words) - 4rem), rgba(0, 0, 0, 0.22) calc(50% - var(--words) + 2rem), rgba(0, 0, 0, 0.1) calc(50% - var(--words) + 9rem), transparent 60%);
   background: var(--art-header-colonnade) right min(0px, 50vw - var(--words) - 14rem) bottom / auto max(100%, 25.5vw) no-repeat;
 }
-/* (beside the words its arches would run through the letters of a long title) */
-@media (min-width: 701px) and (max-width: 1439px) { .page-hero--colonnade::before { --clear: linear-gradient(to left, #000 calc(50% - var(--words) - 4rem), transparent calc(50% - var(--words) + 1rem)); } }
-/* Great tent: its roof sweeps in from the upper left */
+/* Great tent: its roof sweeps in from the upper left, and its pegs stand on the lower edge, however high the title is */
 .page-hero--tent::before {
   --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 3rem), transparent calc(50% - var(--words) + 2.5rem));
-  background: var(--art-header-tent) left top / auto min(100%, 27vw) no-repeat;
+  background: var(--art-header-tent) left top / auto 100% no-repeat;
 }
+/* (a tablet has less room beside the title: there the hem and the second rope end before it) */
+@media (min-width: 701px) and (max-width: 1199px) { .page-hero--tent::before { --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 4.5rem), transparent calc(50% - var(--words) - 0.25rem)); } }
 /* Carved stair: climbs to the right edge */
 .page-hero--stair::before { background: var(--art-header-stair) right bottom / auto min(112%, 30.3vw) no-repeat; }
+
+/* These four are as large as the room beside the words: each ends before them, whole, and is not rubbed out by the opening
+   round them. (On a phone they have the place below the words; the two last fit as they are from a certain width on) */
+@media (min-width: 700.02px) {
+  .page-hero--crystal::before { background-size: auto min(125%, 36vw - 8rem); -webkit-mask-image: none; mask-image: none; }
+  .page-hero--stair::before { background-size: auto min(112%, 30.3vw - 6.5rem); -webkit-mask-image: none; mask-image: none; }
+}
+@media (min-width: 700.02px) and (max-width: 1439.98px) {
+  .page-hero--colonnade::before {
+    --size: calc(22vw - 4.6rem);
+    --clear: linear-gradient(to top, #000 calc(var(--size) * 0.55), transparent calc(var(--size) * 0.96));
+    background-position: right bottom;
+    background-size: auto var(--size);
+  }
+}
+@media (min-width: 700.02px) and (max-width: 1199.98px) {
+  .page-hero--arcade::before {
+    --clear: linear-gradient(to right, #000 calc(50% - var(--words)), transparent calc(50% - var(--words) + 2.5rem));
+    background-size: auto clamp(10rem, 48vw - 12.8rem, 18rem);
+  }
+}
 
 /* ---------- on phones ----------
    The words take the whole width, so each drawing has a composition of its own above or below them. */
 @media (max-width: 700px) {
+  /* for a reader with the largest letters: a long word would be cut in two */
+  .page-hero h1 { font-size: min(clamp(2.6rem, 1.8rem + 3.6vw, 4.75rem), 16vw); }
+  .page-hero--mid h1 { font-size: min(clamp(2.3rem, 1.75rem + 2.2vw, 3.75rem), 14.5vw); }
+  .page-hero--long h1 { font-size: min(clamp(2rem, 1.65rem + 1.5vw, 3.05rem), 13vw); }
   .page-hero--image { --hero-photo: var(--hero-img-phone, var(--hero-img)); }
   .page-hero--orn {
     --clear: linear-gradient(#000 3.4rem, transparent 6rem calc(100% - 4.6rem), #000 calc(100% - 2.6rem));
@@ -293,8 +320,8 @@
     --clear: linear-gradient(to top, #000 4.8rem, transparent 7.2rem);
     background-size: auto 9.2rem;
   }
-  .page-hero--tent { padding-block: 9.6rem 3rem; }   /* it stands above the words, with its ropes and pegs */
-  .page-hero--tent::before { --clear: linear-gradient(#000 0 0); background-size: auto 8.8rem; }
+  .page-hero--tent { padding-block: 9.6rem 3rem; }   /* it hangs above the words, and its ropes dissolve before them */
+  .page-hero--tent::before { --clear: linear-gradient(#000 5.6rem, transparent 8.4rem); background-size: auto 8.8rem; }
 }
 
 /* ---------- the same in small: the tile beside a link to the page ----------

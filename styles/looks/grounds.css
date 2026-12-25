@@ -104,6 +104,9 @@
   opacity: var(--art);
 }
 
+/* What hangs into the section from its top needs the whole band over the words, also between two sections on one ground */
+.part.art:is(.art--ribbed-dome, .art--night-sky, .art--glass, .art--trunk, .art--braid, .art--canopy) { --band-above: var(--band); }
+
 /* the vine stands in a lower corner, climbs the edge of the window and runs out along the foot */
 .art--vine { --size: clamp(23rem, 62vw, 34rem); --drawing: url('../art/ground-vine.svg'); --fade: radial-gradient(120% 90% at 100% 100%, #000 20%, rgba(0, 0, 0, 0.2) 48%, rgba(0, 0, 0, 0.1)); --room-below: 3rem; }
 .art--vine::before { inset-inline-end: 0; bottom: 0; height: var(--size); aspect-ratio: 640 / 840; }
@@ -145,6 +148,8 @@
 .art--flecks::before { right: 0; top: 0; width: var(--size); aspect-ratio: 960 / 620; rotate: 180deg; }
 
 @media (max-width: 959px) {
+  .part.art--vine { --art: 0.85; --fade: linear-gradient(to top, #000 8.5rem, rgba(0, 0, 0, 0.2) 12.5rem, rgba(0, 0, 0, 0.1)); --room-below: 8.5rem; }
+  .part.art--ring { --art: 0.8; --band-above: var(--band); --fade: linear-gradient(#000 58%, rgba(0, 0, 0, 0.24) 72%); --room-above: 6.5rem; }
   .art--tiraz { --room-below: 2.5rem; }
   .art--tiraz::before { left: 0; bottom: 0; width: 2.5rem; height: 100vw; transform-origin: 0 100%; transform: translateY(-2.5rem) rotate(90deg); --fade: linear-gradient(to top, #000 30%, rgba(0, 0, 0, 0.15)); }
 }

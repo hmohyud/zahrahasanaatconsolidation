@@ -12,6 +12,7 @@ import { FINGER, is, isCalm, useBeside } from './beside';
 import type { Picture } from './pictures';
 import { found, suited } from './suits';
 import Tiles, { NOTHING, telling, type Option } from './Tiles';
+import type { Path } from './ways';
 
 export type Field = { type: string; name: string; label: string; [more: string]: any };
 /** Where on the page it is seen what someone did, if that may be out of sight */
@@ -61,8 +62,8 @@ export type Face = {
   /** Its first words are what it was opened for */
   words?: boolean;
 };
-/** What the drawer was opened for: the part of the face that is seen at first, and the words or the photo that were tapped on the page (every tap has its number) */
-export type Aim = { first: string; tapped?: Element | null; n?: number };
+/** What the drawer was opened for: the part of the face that is seen at first, the way to one setting, or the words or the photo that were tapped on the page. (Every time has its number) */
+export type Aim = { first: string; setting?: Path; tapped?: Element | null; n?: number };
 /** Something about the page, or about the site, is to change (undefined: it is taken out). `step` tells an action of its own
  *  from the next one, for undo */
 export type Change = (path: (string | number)[], value: any, step?: string) => void;
@@ -91,6 +92,14 @@ function reveal(box: Seen, drawer: HTMLElement, isBeside: boolean) {
   const seen = Math.min(box.bottom, to) - Math.max(box.top, from);
   if (seen >= Math.min(box.height, (to - from) * 0.9)) return;
   window.scrollBy({ top: box.top - from - Math.max(0, to - from - box.height) / 2, behavior: isCalm() ? 'auto' : 'smooth' });
+}
+
+/** The box or the button for one setting: a field or a choice by its name, and an entry of a list by its number */
+function controlOf(body: HTMLElement, first: string, setting: Path): HTMLElement | null {
+  let place = (first && body.querySelector(`[data-group="${first}"]`)) || body;
+  for (const key of setting) place = (typeof key === 'number' ? place.querySelectorAll('.cms-list-item')[key] : place.querySelector(`[data-field~="${key}"], [data-group="${key}"]`)) || place;
+  const kinds = ['[aria-checked="true"]', 'input, textarea, select', 'button:not(.cms-why, .cms-more)'];
+  return kinds.map((kind) => place.querySelector<HTMLElement>(kind)).find(Boolean) || null;
 }
 
 /** The first ones of a long choice: automatic, nothing, the present one, and what suits the place best */
@@ -131,8 +140,9 @@ function Whole({ group, ...tiles }: { group: Group } & Omit<React.ComponentProps
 }
 
 export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; onClose: () => void }) {
-  const { first } = aim;
+  const { first, setting } = aim;
   const tapped = aim.tapped ? aim.tapped.getAttribute('src') || aim.tapped.textContent! : '';
+  const isMeant = !!(tapped || setting);
   const at = () => (aim.tapped?.isConnected ? aim.tapped.getBoundingClientRect() : face.at());
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -153,13 +163,13 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
     // (not when the cursor goes to another section: that one is in sight)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [face.id.split(' ')[0]]);
-  // the cursor goes into the words that were tapped, on a phone too
+  // the cursor goes into the setting it was opened for, or into the words that were tapped, on a phone too
   useLayoutEffect(() => {
-    if (!tapped) return;
+    if (!isMeant) return;
     const boxes = body.current!.querySelectorAll<HTMLInputElement>('.cms-field :is(input:not([type="number"]), textarea)');
-    const meant = Array.from(boxes).find((one) => isFrom(one.value, tapped));
+    const meant = setting ? controlOf(body.current!, first, setting) : Array.from(boxes).find((one) => isFrom(one.value, tapped));
     meant?.focus({ preventScroll: true });
-    const place = meant?.closest('.cms-field') || body.current!.querySelector<HTMLElement>('.cms-list-body');
+    const place = meant?.closest('.cms-field, .cms-part') || body.current!.querySelector<HTMLElement>('.cms-list-body');
     if (place) body.current!.scrollTop += place.getBoundingClientRect().top - body.current!.getBoundingClientRect().top - 12;
     show(at());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,7 +178,7 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
   const start = useRef('');
   useEffect(() => void (start.current = first), [face.id, first]);
   useEffect(() => {
-    if (tapped) return;
+    if (isMeant) return;
     const group = body.current!.querySelector<HTMLElement>(`[data-group="${start.current}"]`);
     if (group) body.current!.scrollTop = group.offsetTop - 12;
   }, [face.id, first, open]);
@@ -271,8 +281,8 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
           <CloseIcon />
         </button>
       </div>
-      <div ref={body} className="cms-drawer-body" key={open ? 'all' : `${face.id} ${tapped && aim.n}`}>
-        <Forms.Provider value={{ ...forms, tapped }}>{whole ? <Whole {...choiceOf(whole)} /> : face.groups.map(part)}</Forms.Provider>
+      <div ref={body} className="cms-drawer-body" key={open ? 'all' : `${face.id} ${isMeant && aim.n}`}>
+        <Forms.Provider value={{ ...forms, tapped, setting }}>{whole ? <Whole {...choiceOf(whole)} /> : face.groups.map(part)}</Forms.Provider>
         {!whole && last && (
           <button type="button" className="cms-btn cms-btn--quiet" data-tip={last.off} aria-disabled={!!last.off || undefined} onClick={last.off ? undefined : last.on}>
             {last.icon} {last.name}

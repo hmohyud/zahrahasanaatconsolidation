@@ -114,6 +114,7 @@ async function main() {
   await allowed('an owner publishing over it', me.publish('zh', about, 'publish', words('Two'), 1));
   const lines = await me.history('zh', 'page.about');
   check(lines.length === 2 && lines[0].by === OWNER && lines[1].by === EDITOR && (await me.loadVersion('zh', 'page.about', 1)).title === 'One', 'the history shows both, and the earlier version can be read');
+  check((await me.history('zh', 'page.about', 2)).map((l) => l.rev).join() === '1' && !(await me.history('zh', 'page.about', 1)).length, 'and it can be asked for what came before one of them');
   const since = async (time: number) => (await me.loadContent('zh', 'page.about', 'published', time))?.title;
   check((await since(Date.now() - 60_000)) === 'Two' && (await since(Date.now() + 60_000)) === undefined, 'what was published before the file in the repository was changed is not the newest there is');
   const refusal = await me.publish('zh', about, 'publish', words('Late'), 1).catch((e) => e);
@@ -253,11 +254,18 @@ async function main() {
   [asked] = await me.listPersonRequests();
   await allowed('a second owner approving it', me.approvePerson(asked));
   check((await read(`editors/${NEW}`))!.role === 'editor' && (await me.activity(20)).some((l) => l.action === 'person-approved' && l.person === NEW), 'then they are on the list, and the log says so');
+  const log = (await me.activity(20)).map((l) => l.id);
+  check(log.length > 4 && (await me.activity(2, log[1])).map((l) => l.id).join() === log.slice(2, 4).join(), 'the log goes on after any of its lines');
 
   // ---- no connection
   await disableNetwork(getFirestore());
   const offline = await me.loadContent('zh', 'page.about', 'published').catch((e) => e);
   check(offline instanceof Problem && offline.message.startsWith('No connection') && offline.more.includes('still on this computer'), `without a connection it says so, in plain words (${say(offline)})`);
+  const lists: [string, Promise<unknown>][] = [['versions', me.history('zh', 'page.about')], ['activity', me.activity(5)], ['people', me.listEditors()], ['requests', me.listPersonRequests()]];
+  for (const [what, list] of lists) {
+    const said = await list.catch((e) => e);
+    check(said instanceof Problem && said.message.startsWith('No connection'), `a list that cannot be loaded is not an empty one: ${what} (${say(said)})`);
+  }
 
   await Promise.all(getApps().map((a) => deleteApp(a)));
   await env.cleanup();

@@ -5,7 +5,8 @@
      .page-hero--joined   the title belongs to the opening: one ground, one edge
      .art--ears  .art--sunlight  .art--rope  .art--bridge
                           single pieces, each drawn for one place on one page
-                          (scripts/ornaments/give.mjs)
+                          (scripts/ornaments/give.mjs), for words on the left;
+                          they are turned round for words on the right
    ======================================================================== */
 
 /* ---------- a title that is one with the opening ----------
@@ -65,12 +66,15 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
   .part.art--ears::before {
     --piece: url('../art/ears.svg');
     grid-column: 1 / auto;
-    right: clamp(-9.5rem, 74vw - 65rem, 0px);
+    right: clamp(-13rem, 90vw - 81.5rem, 0px);
     width: auto;
     max-width: 69vw;
     height: min(clamp(36rem, 8rem + 43.5vw, 49.5rem), 100%);  /* the longest ear ends clear of the title */
     aspect-ratio: 880 / 774;
   }
+  /* beside words that end anywhere they keep to their own room; under a title that is one with the opening the first words are few */
+  .part.part--left.art--ears:not(.page-hero--joined + .page-main .part:first-child)::before { grid-column: 2 / auto; left: calc(-0.8 * clamp(3.5rem, 7vw, 6.5rem)); max-width: none; aspect-ratio: auto; }
+  .part.part--right.art--ears::before { grid-column: auto / 2; right: calc(-0.8 * clamp(3.5rem, 7vw, 6.5rem)); left: clamp(-9.5rem, 74vw - 65rem, 0px); max-width: none; aspect-ratio: auto; scale: -1 1; }
 }
 
 /* The light of a hall's windows, lying on the floor from the right edge towards the words; on a tablet it lies beside the title,
@@ -91,10 +95,19 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
     mask: url('../art/sunlight-low.svg') right top / contain no-repeat;
   }
 }
+@media (max-width: 959px) { .part.art--sunlight:not(.on-dark):not(.page-hero--joined + .page-main .part:first-child)::before { background: var(--color-accent-deep); } }   /* it is small there: in the light gold it would hardly be seen on paper */
 @media (min-width: 600px) and (max-width: 959px) { .page-hero--joined:has(+ .page-main .part.art--sunlight:first-child) p:last-child { max-width: 20rem; } }
 @media (min-width: 960px) {
   .part.art--sunlight { --room-above: 0rem; }
-  .part.art--sunlight::before { --piece: url('../art/sunlight.svg'); inset: auto 0 2.5rem auto; width: min(47.5rem, 50vw); aspect-ratio: 760 / 720; }
+  .part.art--sunlight::before { --piece: url('../art/sunlight.svg'); inset: auto 0 2.5rem auto; width: min(47.5rem, 48.5vw); aspect-ratio: 760 / 720; }
+  .part.part--right.art--sunlight::before { inset: auto auto 2.5rem 0; scale: -1 1; }
+  /* where the section is higher than the sheet, the farthest light dies out before the sheet's edge cuts it */
+  .part.art--sunlight:not(.page-hero--joined + .page-main .part:first-child)::before {
+    -webkit-mask: linear-gradient(transparent 1%, #000 24%), var(--piece) right bottom / contain no-repeat;
+    -webkit-mask-composite: source-in;
+    mask: linear-gradient(transparent 1%, #000 24%), var(--piece) right bottom / contain no-repeat;
+    mask-composite: intersect;
+  }
 }
 
 /* A rope that comes in beside the title and opens into seven strands, one to each point of a numbered list. The list reaches to
@@ -139,13 +152,28 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
   .art--rope > .part-words:has(> .prose > ol) { padding-right: 1.25rem; }
   .art--rope > .part-words > .prose > ol { --foot: calc(100% + 0.4rem); clip-path: polygon(0 -99rem, 100% -99rem, 100% 199rem, calc(100% - 1.9rem) 199rem, calc(100% - 1.9rem) var(--foot), 0 var(--foot)); }
 }
+/* without a list it comes down over the words, from the upper corner, and dissolves before it opens */
+@media (max-width: 59.99em) {
+  .part.art--rope:not(:has(> .part-words > .prose > ol)) { --piece: url('../art/rope.svg'); --band-above: var(--band); --room-above: 10.5rem; }
+  .part.art--rope:not(:has(> .part-words > .prose > ol))::before {
+    display: block;
+    inset: 0 0 auto auto;
+    width: 24rem;
+    height: 13rem;
+    -webkit-mask: linear-gradient(to top, transparent, #000 4rem), var(--piece) 100% -5.5rem / 24rem 40.5rem no-repeat;
+    -webkit-mask-composite: source-in;
+    mask: linear-gradient(to top, transparent, #000 4rem), var(--piece) 100% -5.5rem / 24rem 40.5rem no-repeat;
+    mask-composite: intersect;
+  }
+}
 @media (min-width: 45em) and (max-width: 59.99em) {
   .part.art--rope:has(> .part-words > .prose > ol > :nth-child(7)) { --piece: url('../art/rope-mid.svg'); --size: 20rem; --long: 13rem; --rows: 15; }
 }
 @media (min-width: 45em) { .art--rope > .part-words > .prose > ol > li { padding-right: calc(var(--long) + 0.75rem); } }
 @media (min-width: 60em) {
   .part.art--rope { --piece: url('../art/rope.svg'); --size: 40rem; --long: 25rem; --rows: 15; }
-  .part--left.art--rope:not(:has(> .part-words > .prose > ol))::before { display: block; grid-row: 1 / 2; inset: -8rem 0 auto auto; height: calc(var(--rows) * 4.5rem); }
+  .part.art--rope:is(.part--left, .part--right):not(:has(> .part-words > .prose > ol))::before { display: block; grid-row: 1 / 2; inset: -8rem 0 auto auto; height: calc(var(--rows) * 4.5rem); }
+  .part.part--right.art--rope:not(:has(> .part-words > .prose > ol))::before { inset: -8rem auto auto 0; scale: -1 1; }
   .art--rope > .part-words > .prose > ol > li { gap: 1.4rem; font-size: 1.5rem; }
 }
 /* the lines alone: with letters so large that the words need the whole width of a phone, and where all drawings are left out (styles/looks/grounds.css) */
@@ -165,6 +193,9 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
 @media (min-width: 960px) {
   .part.art--bridge { --room-below: clamp(6.9rem, 11.7rem - 5.3vw, 8.5rem); }
   .part.art--bridge::before { grid-column: 1 / auto; width: min(100vw, clamp(60rem, 84vw, 84rem)); }
+  .part.art--bridge:not(.page-hero--joined + .page-main .part:first-child) { --room-below: clamp(8.9rem, 13.7rem - 5.3vw, 10.5rem); }   /* clear of a last line that is full */
+  .part.part--right.art--bridge { --room-below: clamp(10.5rem, 6.5rem + 6vw, 14rem); }   /* the words stand over its far end, which is wider there */
+  .part.part--right.art--bridge::before { grid-column: auto / -1; inset: auto auto 0 0; scale: -1 1; }
 }
 
 /* the same in small, beside a link to a page whose title is one with its opening (tilesFor in lib/content.ts) */
@@ -214,12 +245,26 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
 .page-content .btn-row.btn-row--panels a:hover { background: linear-gradient(97deg, var(--ground-1), var(--green-1) 55%, var(--green-2)); color: #fff; }
 .page-content .btn-row--panels a:hover::after { transform: translateX(0.3rem); }
 .btn-row--panels a { --size: 13.5rem; --piece: url('../art/sunlight.svg') right calc(var(--size) * -0.05) top calc(var(--size) * -0.43) / calc(var(--size) * 1.1) auto; }
-.btn-row--panels a:nth-child(3n + 2), .btn-row--panels p:nth-child(3n + 2) > a:only-child { --piece: url('../art/rope.svg') right top calc(var(--size) * -0.4) / var(--size) auto; }
+.btn-row--panels a:nth-child(3n + 2), .btn-row--panels p:nth-child(3n + 2) > a:only-child { --piece: url('../art/rope.svg') 100% calc(var(--size) * -0.4) / var(--size) auto; }
 .btn-row--panels a:nth-child(3n), .btn-row--panels p:nth-child(3n) > a:only-child { --piece: url('../art/ears.svg') right calc(var(--size) * -0.45) top calc(var(--size) * -0.05) / calc(var(--size) * 1.35) auto; }
 @media (min-width: 720px) {
   .page-content .btn-row--panels { gap: 1rem; }
   .page-content .btn-row--panels a { --size: 20rem; min-height: clamp(16rem, 21vw, 21rem); padding: 1.6rem 1.75rem; font-size: clamp(1.9rem, 1.2rem + 1.2vw, 2.4rem); }
+  /* four would be so narrow in one row that their words break: they stand two by two */
+  .page-content .btn-row--panels:has(> :nth-child(4):last-child, a:nth-child(4):last-child) a { flex-basis: calc(50% - 1rem); }
 }
+@media (min-width: 1024px) {
+  /* and five and more in threes */
+  .page-content .btn-row--panels:has(> :nth-child(5), a:nth-child(5)) a { flex-basis: calc(33.3% - 1rem); }
+}
+/* one alone is no field across the whole page */
+.page-content .btn-row--panels:has(> :only-child):not(:has(a + a)) { width: 100%; max-width: 40rem; }
+.page-content .part > .btn-row--panels:has(> :only-child):not(:has(a + a)) { margin-inline: auto; }
+/* a card has room for two beside each other; three and more stand under each other there */
+.page-content .highlight-card .btn-row--panels:has(> :nth-child(3), a:nth-child(3)) { flex-direction: column; align-items: stretch; max-width: 46rem; }
+.page-content .highlight-card .btn-row--panels:has(> :nth-child(3), a:nth-child(3)) a { --size: 13.5rem; flex: none; min-height: 8.25rem; }
+/* on a green ground they are of a darker one, or their edges would be lost in it */
+.page-content .part--green .btn-row--panels a { background: linear-gradient(97deg, var(--ground-3), var(--ground-4) 55%, var(--color-dark)); }
 
 /* with very large letters on a phone the arrow goes under the words, and no drawing stands behind them */
 @media (max-width: 19em) {

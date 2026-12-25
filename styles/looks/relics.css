@@ -47,12 +47,20 @@
 .art.art--filigree { --wide: clamp(34rem, 100vw, 120rem); --room-above: calc(var(--wide) * 0.36 - 1rem); }
 .art.art--lamps { --wide: clamp(40rem, 100vw, 120rem); --room-above: calc(var(--wide) * 0.4 - 1rem); }
 
+/* on a tablet a few words stand beside the cloth */
+@media (min-width: 680px) and (max-width: 959px) {
+  .part.art.art--cloth:has(> .part-words:only-child):not(:has(p:nth-of-type(3))) { --wide: 125vw; --room-above: 0rem; display: grid; align-content: center; min-height: 40vw; padding-left: 41vw; }
+}
+
 /* Beside the words the section is as tall as the drawing, or taller */
 @media (min-width: 960px) {
   .art:is(.art--cloth, .art--filigree, .art--lamps) { --wide: 72vw; }
   .art.art--lamps { --room-above: calc(var(--wide) * 0.29); } /* words in the middle pass the lamps on their left */
   .art:is(.part--left, .part--right):is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps) { --wide: min(100vw, 120rem); --room-above: 0rem; --room-below: 0rem; min-height: calc(var(--wide) * var(--high) / 1440); }
   .art--cloth:is(.part--left, .part--right)::before { margin-top: 0; }
+  /* clear of a last line that is full: only one paragraph ends well above them */
+  .part.art.art--wall:is(.part--left, .part--right) { --room-below: 3.5rem; }
+  .part.art.art--threads:is(.part--left, .part--right):not(:has(> .part-words > .prose:not(.prose--lead):only-child > p:only-child)) { --room-below: 1.5rem; }
 }
 /* Where the drawings are left out (grounds.css) no room is kept for them */
 @media (prefers-contrast: more), (forced-colors: active) {

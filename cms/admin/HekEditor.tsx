@@ -33,7 +33,7 @@ import Pictures from './Pictures';
 import Recovery from './Recovery';
 import { goesOn, useSteps, type From } from './steps';
 import { tip, Why } from './Tip';
-import { BaselineEntry, checkUploads, destination, historyKey, loadBaseline, previewOrigin, tooDeep } from './util';
+import { BaselineEntry, checkUploads, destination, historyKey, loadBaseline, previewOrigin, tooMuch } from './util';
 import Versions from './Versions';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || '';
@@ -107,7 +107,7 @@ export function pieceOf(page: Page, kind: string, key: unknown): Piece | undefin
 /** Everything wrong with a stored set of changes, in plain words; an empty list means it is sound. */
 export function storedProblems(data: any): string[] {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return ['What is stored for this page is not a set of changes'];
-  if (tooDeep(data)) return ['What is stored for this page is damaged'];
+  if (tooMuch(data)) return ['What is stored for this page is damaged'];
   // the same allow-list as everywhere else: the changes, and the form of the fingerprint
   try {
     return validateDoc('hek', data);
@@ -164,7 +164,7 @@ export function fromFrame(m: any, page: Page, locked: boolean): FrameSays | null
   if (m.type === 'text') {
     if (locked || !pieceOf(page, 'text', m.key) || typeof m.changed !== 'boolean') return null;
     if (!m.changed) return { type: 'text', key: m.key, nodes: undefined };
-    if (!Array.isArray(m.nodes) || tooDeep(m.nodes, 40)) return null;
+    if (!Array.isArray(m.nodes) || tooMuch(m.nodes, 40)) return null;
     try {
       // kept as plain data, whatever kind of object the message carried
       return { type: 'text', key: m.key, nodes: JSON.parse(JSON.stringify(m.nodes)) };
@@ -300,7 +300,7 @@ export default function HekEditor({
       }
       // changes not published yet are kept on this computer, and shown in place of what is stored
       const kept = readUnsent(me, site, entry.id);
-      const u = kept && !tooDeep(kept.data) ? kept : null;
+      const u = kept && !tooMuch(kept.data) ? kept : null;
       if (kept && !u) dropUnsent(me, site, entry.id);
       let d: any = {};
       const published = !!m && m.publishedRev > 0;
@@ -315,9 +315,9 @@ export default function HekEditor({
       const storedVersion = d;
       if (u) d = u.data;
       // changes not published yet may be unfinished: they only have to be of a sane shape (the full check is made before publishing)
-      if (!d || typeof d !== 'object' || Array.isArray(d) || tooDeep(d)) throw new Problem('What is stored for this page is damaged');
+      if (!d || typeof d !== 'object' || Array.isArray(d) || tooMuch(d)) throw new Problem('What is stored for this page is damaged');
       // written out only once known to be sound: changes nested without end cannot even be written out
-      onSite.current = storedVersion && typeof storedVersion === 'object' && !tooDeep(storedVersion) ? JSON.stringify(onlyChanges(storedVersion)) : '';
+      onSite.current = storedVersion && typeof storedVersion === 'object' && !tooMuch(storedVersion) ? JSON.stringify(onlyChanges(storedVersion)) : '';
       await load(d);
       begin(changesRef.current, u ? { rev: u.from, isDraft: u.draft } : { rev: m ? m.rev : 0 }, u?.steps);
       setLoadError(null);
@@ -592,7 +592,7 @@ export default function HekEditor({
     setTrouble(null);
     try {
       const d = await read(leftover!);
-      if (!d || typeof d !== 'object' || Array.isArray(d) || tooDeep(d)) throw new Problem('What is stored for it is damaged');
+      if (!d || typeof d !== 'object' || Array.isArray(d) || tooMuch(d)) throw new Problem('What is stored for it is damaged');
       await swapFor(d, { rev, isDraft: true });
     } catch (e: any) {
       const { words, why } = saying(e);
@@ -787,7 +787,7 @@ export default function HekEditor({
           onClose={() => setShowVersions(false)}
           onThrowAway={dirty && !busy ? discard : undefined}
           onRestore={async (old) => {
-            if (lockedRef.current || !old || typeof old !== 'object' || Array.isArray(old) || tooDeep(old)) return;
+            if (lockedRef.current || !old || typeof old !== 'object' || Array.isArray(old) || tooMuch(old)) return;
             if (dirty && !(await ask({ title: 'Replace your changes with this version?', why: 'Undo brings them back.', yes: 'Replace' }))) return;
             setShowVersions(false);
             await swapFor(old, { rev: steps.from.rev });

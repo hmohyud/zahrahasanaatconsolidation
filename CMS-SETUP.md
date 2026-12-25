@@ -123,9 +123,10 @@ but it is saved in that browser only and nothing reaches a website.
     changes. (An owner can still put a page back on the website after that.)
   - *An email to everyone* on the list, for every change: who, which page and
     when, what is new in it that could mislead a visitor (links to other
-    websites, email addresses, long numbers), and whom to tell if it was not
-    expected. When none goes out, every owner sees a line about it in the
-    editor (see "Email to everyone").
+    websites, addresses, long numbers, pictures), and a way straight to the
+    page. An answer to it goes to the owners. When none goes out, every owner
+    sees a line about it in the editor. A change to the People list has an
+    email too, wherever it was made (see "Email to everyone").
 
   What this cannot do is stop a wrong change beforehand. Someone who holds a
   person's Google account and authenticator, or sits at their computer within
@@ -197,7 +198,16 @@ but it is saved in that browser only and nothing reaches a website.
   the Google project, where it is not (see "Humrahe Khair").
 - **The GitHub account is a key to the website too.** Whoever can push to this
   repository can change the site without the editor, so keep two-step sign-in
-  on for that GitHub account and add no other collaborators or apps.
+  on for that GitHub account and add no other collaborators or apps. The
+  editor's emails say nothing of such a change, but GitHub can: in the
+  repository, Settings → Email notifications → two addresses with different
+  mail providers, the owner's and another owner's → Setup notifications. From
+  then on every change to the repository is an email with the files in it. The
+  editor's own is called "Publish edits from the site editor", follows an
+  email about a change, and touches nothing but `content/` and
+  `public/assets/uploads/`. If any other comes and nobody here made it, do
+  what "The GitHub account is broken into" says. (Whoever holds the account
+  can switch this off, so look twice a year that it is still on.)
 - **So is the Google account that owns the project.** In Google's consoles,
   and with the admin scripts in `cms/scripts/`, it reads and changes the
   database directly, and the database's rules do not apply to it. Keep
@@ -426,27 +436,29 @@ change `scripts/old-addresses.json`.)
 **What starts it.** Publishing a page, taking one off the website and putting
 one back each write `sites/<site>/state/publish`, and nothing else can. Two
 functions in `cms/functions/` run when that document changes, and neither can
-stop the other:
+stop the other. Two more see to the rest of the emails:
 
 - `startPublish` asks GitHub to start the workflow, the same way Run workflow
   does (for this site only). The workflow begins within seconds, and the
   change is live about six minutes later. It is the only one of the functions
   that is given the GitHub token.
 - `tellPeople` writes the email to everyone, for both sites (see "Email to
-  everyone"). If it fails, Google runs it again, for up to a day. A third
-  function, `followEmail`, notes whether each email was really sent.
+  everyone"). If it fails, Google runs it again, for up to a day.
+- `tellOfAccess` does the same when the People list is changed, in the editor
+  or in Google's consoles.
+- `followEmail` notes whether each email was really sent.
 
-None of them has a web address. In the database they read the addresses on
-the People list and, of the page that was changed, its history and its last
-two versions. They write only to `mail` and to `sites/<site>/state/notice`,
-from which the editor tells the owners when no email went out. The GitHub
-token is kept in Google's Secret Manager as `GITHUB_PUBLISH_TOKEN`, and is
-never written to a log. It is a fine-grained token for this one repository
-with only "Actions: read and write", so it can start workflows but cannot
-change a file.
+None of them has a web address. In the database they read the People list,
+its lines in the activity log and, of the page that was changed, its history
+and its last two versions. They write only to `mail` and to
+`sites/<site>/state/notice`, from which the editor tells the owners when no
+email went out. The GitHub token is kept in Google's Secret Manager as
+`GITHUB_PUBLISH_TOKEN`, and is never written to a log. It is a fine-grained
+token for this one repository with only "Actions: read and write", so it can
+start workflows but cannot change a file.
 
 In the live project the token is stored and `startPublish` is at work; the
-other two are new. To set all of it up, for example in another Google
+other three are new. To set all of it up, for example in another Google
 project:
 
 1. Put the project on the pay-as-you-go (Blaze) plan: Firebase console → the
@@ -566,16 +578,27 @@ wrong there, then use "Enable workflow" and Run workflow.
 
 **To undo a publish on GitHub.** "Earlier versions" in the editor is the easy
 way ("Bring back" beside the last good one, then Publish). If the editor
-cannot be used, the repository's owner can take back the commit: every run is
-one commit called "Publish edits from the site editor".
+cannot be used, the repository's owner puts the page's file back as it was (in
+PowerShell or Git Bash). The third line names the commits that changed the
+page, the newest first; put the last good one into the fourth:
 ```
-git revert <the commit>
+git switch main
+git pull
+git log --oneline -- content/pages/<name>.mdx
+git restore --source=<the last good commit> --staged --worktree -- content/pages/<name>.mdx
+git commit -m 'Back as it was'
 git push
 ```
+To put everything back at once, write `content ':!content/.cms-manifest.json'`
+in place of the page's file, and take the last commit before the trouble. That
+also takes back what others published since: they publish it once more. (Not
+`git revert`: it stops halfway at any run but the newest.)
+
 The website is then built as it was before, and stays so: the publish step
-does not bring the change back. In the editor's database it is still there,
-though. So put the page right in the editor as well, as described above:
-whoever next publishes that page would otherwise publish the change with it.
+does not bring the change back. Look at the website itself to see that it has
+arrived. In the editor's database the change is still there, though. So put
+the page right in the editor as well: whoever next publishes that page would
+otherwise publish the change with it.
 
 **Rehearsal.** To check it all works without publishing anything: GitHub →
 Actions → "Publish edits from the site editor" → Run workflow, tick
@@ -599,19 +622,30 @@ one email to every address on the People list. The person who made the change
 gets it too: that is how they would notice someone else publishing in their
 name. It says who, which website and page, and when. Of a page that was
 published it also lists what is new in it and could mislead a visitor: links
-to other websites, other websites shown inside the page, email addresses, and
-how many long numbers (such as a phone or account number). It ends: "If you
-did not expect this change, contact the site owner straight away." The only
-link in it goes to the editor. Everything else is written so that it cannot
-be clicked, and a page title with an address or a long number in it is left
-out, because whoever publishes could write anything there.
+to other websites, other websites shown inside the page, email addresses,
+addresses for payments, and how many long numbers (such as a phone or account
+number) and pictures.
 
-`tellPeople` (see "What starts it") writes it into the database, in the
-collection `mail`, which nobody can read or write from the editor. An
-extension of Firebase's, "Trigger Email from Firestore", then sends it. One
+**It never says that all is well, because it cannot tell.** A wrong sentence
+is not listed, and nobody but a reader sees what a picture says. So agree who
+looks at the page after each email. Its one link opens that page in the
+editor. An answer goes to the owners. Everything else in it is written so
+that it cannot be clicked, and a page title with an address or a long number
+in it is left out, because whoever publishes could write anything there.
+
+**A change to the People list has an email of its own**: someone added, taken
+off, or given other rights. It goes to everyone on the list and to the person
+concerned, and says who asked and who approved. If it was done in Google's
+consoles instead of the editor, it says that: then ring the owner of the
+Google project, and if it was not them, do what "The project's Google account
+is broken into" says.
+
+The functions (see "What starts it") write the emails into the database, in
+the collection `mail`, which nobody can read or write from the editor. An
+extension of Firebase's, "Trigger Email from Firestore", then sends them. One
 that cannot be sent is tried twice more within a few minutes. Until the
 extension is installed the emails just stay there, and they are not sent
-later. If an email cannot be written or sent, the change is published all the
+later. If an email cannot be written or sent, the change is made all the
 same.
 
 **When none went out**, every owner sees a line in the editor: "Nobody was
@@ -628,7 +662,8 @@ emailed about the last change", and why (behind its "?"). Look at the change
   the extension's settings ("SMTP password").
 
 The line goes away as soon as an email has gone out, so publish a small change
-to see that it works again.
+to see that it works again. (There is no such line for an email about the
+People list. After a change to it, ask one of the others whether it came.)
 
 **To install it** (once, about ten minutes, by the owner of the Google
 project). Do this, and see an email arrive, before the rules that let one
@@ -668,7 +703,11 @@ person publish are deployed:
    `subject` and `text`. Within a minute the email arrives, and the document
    gets a field `delivery` whose `state` is SUCCESS. If it says ERROR, the
    reason is beside it. Then delete the document. Once the functions are
-   deployed too, publish a small change to see the real thing.
+   deployed too, publish a small change to see the real thing. Its link
+   should open that page in the editor, and "Reply" should put the owners'
+   addresses in the "To" line. Ask everyone on the list whether it reached
+   them: a first email often lands in the spam folder, and has to be marked
+   as "not spam" there once.
 
 **The password goes into the "SMTP password" field and nowhere else.** Google
 then keeps it in Secret Manager. Never put it in the connection URI, in a
@@ -742,8 +781,9 @@ this one (it is only read). In it:
 - every page and story is drawn by its text editor exactly as by the website;
   each look is set and cleared, every section moved, copied and deleted, and
   every ready-made one added, refused as it is and accepted when it is written;
-- the email to everyone is checked for what it says, and that nothing a
-  person typed can be anything but plain text in it;
+- the emails are checked for what they say, that they find a number or an
+  address however it is written, and that nothing a person typed can be
+  anything but plain text in them;
 - the last step of the editor's build, the hosting settings and the backup
   tool are checked on made-up files, and so is whether these notes still give
   the safe form of the commands.
@@ -756,7 +796,8 @@ The second runs in Google's own database emulator:
 
 - more than 700 checks of the database rules: everything the editor does is
   allowed, every way round the safeguards we know of is refused, and every
-  change leaves exactly one email to everyone;
+  change to a website or to the People list leaves exactly one email to
+  everyone;
 - the editor's own database code against those rules;
 - that the publish step reads exactly what was published and nothing
   private, and that no document or number of documents can stop it.
@@ -890,7 +931,8 @@ another Google account" below). Only that account can do steps 1 to 4.
 7. **Further hardening**, all in the Google consoles:
    - **App Check** with reCAPTCHA Enterprise, then enforce it for Firestore.
      (Give the site key to `configure.mjs` with `--app-check <key>`, then
-     build and deploy again.)
+     build and deploy again. Sign in once and publish something small before
+     you enforce it.)
    - **Restrict the web API key by API, not by web address.** Google Cloud
      console → APIs & Services → Credentials → the browser key → API
      restrictions → Restrict key, and tick only the four the editor calls:
@@ -914,9 +956,9 @@ broken into are under "People".
 
 Once, after the security reviews of 28 Nov and 25 Dec 2026 and the change to
 one person publishing. Keep to the order: once the new rules are live, one
-person can publish alone, and the emails are how the others hear of it. Steps
-1, 2, 4 and 6 are for the owner of the Google project, step 3 is for the
-repository's owner. Step 2 and the last part of step 8 take two owners.
+person can publish alone, and the emails are how the others hear of it. Step
+3 is for the repository's owner, the others are for the owner of the Google
+project. Steps 2 and 4 and the last part of step 8 take two owners.
 
 1. **Install the email extension, and see a real email arrive** ("Email to
    everyone", steps 1 to 5 there).
@@ -935,8 +977,9 @@ repository's owner. Step 2 and the last part of step 8 take two owners.
    website online. It comes before the new editor, because the publish step
    that was on `main` until now does not know the new looks: it would refuse
    a page that has one, with no more than a line in GitHub's log. Do this and
-   step 4 on the same day, and let nobody publish in between. The old editor
-   still has the pages as they were, and would take their new looks away.
+   steps 4 and 5 on the same day, and let nobody publish in between. The old
+   editor still has the pages as they were, and would take their new looks
+   away.
 
    When the website has been built, run the rehearsal described under
    "Publishing". It is the first time the new workflow runs on GitHub: the
@@ -960,7 +1003,19 @@ repository's owner. Step 2 and the last part of step 8 take two owners.
    ```
    gcloud iam service-accounts remove-iam-policy-binding site-publish@P.iam.gserviceaccount.com --project P --role roles/iam.workloadIdentityUser --member principalSet://iam.googleapis.com/projects/N/locations/global/workloadIdentityPools/github/attribute.repository_id/RID
    ```
-4. **Deploy the rules and both web addresses together**, from an up-to-date
+4. **Make sure of everyone on the list, while two still have to agree.** Until
+   a listed person has linked their authenticator app, whoever gets into that
+   Google account can link their own, and from step 5 on publish with it.
+   - Hold what this prints against the People screen, name by name:
+     `node cms/scripts/two-step.mjs status --project zahra-hasanaat-editor`.
+     Ring each person: was it they who set it up? Take off whoever is not
+     "set up", and tell them why: they are added again on the day they are
+     ready.
+   - Add a third owner if there are only two ("People").
+   - Turn on the audit log ("Where a change came from").
+   - Keep a copy of everything:
+     `node cms/scripts/export-data.mjs --project zahra-hasanaat-editor --out ../editor-backup.jsonl`
+5. **Deploy the rules and both web addresses together**, from an up-to-date
    `main`. The old editor does not work with the new rules, nor the new
    editor with the old ones.
    ```
@@ -982,22 +1037,24 @@ repository's owner. Step 2 and the last part of step 8 take two owners.
      film.
    - Both Humrahe Khair pages open for editing with their pictures, the main
      page with its film, and the picture chooser shows thumbnails.
-   - The browser's console (F12) while those pages are open. The pages now
-     run scripts from the preview address only. That is new, and it has not
-     been tried on the live addresses. A blank page, or a line saying that
-     one of the page's own scripts or styles was refused, means a value in
-     `cms/scripts/configure.mjs` is wrong. One refused script is expected and
-     intended: the contribution button's loader from
-     contribute.zahrahasanaat.org.
-5. **Look for drafts from before.** In "All pages" they are marked "draft".
+   - The browser's console (F12) while signing in and while those pages are
+     open. The pages now run scripts from the preview address only and take
+     their lettering from the known font services only, and the editor takes
+     no more scripts from Google than signing in and App Check need. That is
+     new, and it has not been tried on the live addresses. A sign-in that does
+     not finish, a blank page, other lettering than on the website, or a line
+     saying that a script, style or font was refused means a value in
+     `cms/scripts/configure.mjs` is wrong: `git log -p` on that file shows the
+     one before. One refused script is expected and intended: the contribution
+     button's loader from contribute.zahrahasanaat.org.
+6. **Look for drafts from before.** In "All pages" they are marked "draft".
    Open each one's page and read the line above it. Publish what is still
    wanted, and throw away the rest, above all what nobody remembers writing.
    (A change that was waiting for approval is seen only by the person who
    made it, so everyone looks once.)
-6. **Harden.** Do step 7 of "Connecting it" as it is now written. If the web
+7. **Harden.** Do step 7 of "Connecting it" as it is now written. If the web
    API key was ever restricted to a web address, take that restriction off.
-7. **Add a third owner** if there are only two, and from then on follow
-   "People".
+   For anyone who is added or leaves from now on, follow "People".
 8. **Watch the first of each kind of change.** Nobody has published by
    themselves in the live project yet, and no test runs the editor against
    the real database. Do each of these once and follow it to the end:
@@ -1015,7 +1072,8 @@ repository's owner. Step 2 and the last part of step 8 take two owners.
    - **A removal and a put-back** of a page that does not matter. It should
      leave the website and come back exactly as it was.
    - **A change to the people list**, with two owners at two computers.
-     Activity should then say "Approved the access of" and the address.
+     Activity should then say "Let … edit" (or "Made … an owner") with the
+     name and who asked, and everyone gets an email that says the same.
 
    If the database refuses one of these, note exactly what the editor said.
    For whoever maintains the code, the first things to suspect are:
@@ -1057,7 +1115,8 @@ is designed but not built: the database would accept only the app each person
 has confirmed. Until it exists, these steps are the only protection:
 
 - Ask to add someone only when they can sign in and set up their
-  authenticator the same day, and tell them the moment it is approved.
+  authenticator the same day. An email tells them the moment it is approved;
+  ask whether it reached them, or lies in their spam folder.
 - Afterwards run `node cms/scripts/two-step.mjs status --project <id>`. It
   lists everyone who has signed in and whether their app is set up. Then
   confirm with the person, by phone, that it was they who set it up.
@@ -1106,9 +1165,71 @@ project does it in the Firebase console:
    returns a page that was taken off ("Working in the editor"). If
    publishing was stopped, use "Enable workflow" and Run workflow now. Then
    look at each page on the website itself.
-7. Tell the other owners what was done and when. The console writes nothing
-   in the editor's activity log (Google's audit log does record it, if it
-   was turned on as described under "Where a change came from").
+7. Tell the other owners what was done and when. They get an email that
+   someone was taken off the list, but the console writes nothing in the
+   editor's activity log (Google's audit log does record it, if it was turned
+   on as described under "Where a change came from").
+
+**To let them back in**, once their own Google account is safe again: run
+`two-step.mjs reset` for them now, enable the account again under
+Authentication → Users, have two owners add them in the People screen, and
+let them sign in and set up their authenticator while you are on the phone.
+
+## When the GitHub or the Google account itself is broken into
+
+These two stand above the editor and its rules. Whoever holds one of them can
+change the websites without the editor, and most of the steps above.
+
+**Do this now, while all is well.** Print the recovery codes of both accounts
+(and of the one that holds the domain: README.md, "Going live on its own
+domain") and give them to another owner in a sealed envelope. Without them a
+lost phone, or a thief who was quicker, leaves nobody who can do what follows.
+
+**The GitHub account is broken into.**
+
+1. Sign in, with a recovery code if need be. Change the password, end every
+   other session (Settings → Sessions), and make new recovery codes. Remove
+   any address, passkey or phone that is not yours.
+2. Take away every other way in. In the account's settings: SSH and GPG keys,
+   Applications, and all personal access tokens (Developer settings). In the
+   repository's: Collaborators, Deploy keys, Webhooks, and Actions → Runners.
+   Nobody else and nothing else belongs there.
+3. See what was changed since the last good commit, apart from the pages:
+   ```
+   git fetch
+   git diff <the last good commit> origin/main -- . ':!content' ':!public/assets/uploads'
+   ```
+   Put back what nobody here did, and then the pages, as under "To undo a
+   publish on GitHub".
+4. Make a new publish token and deploy the functions ("What starts it", steps
+   2 to 4). Look at the website itself, and see that the emails about changes
+   to the repository are still switched on.
+
+**The project's Google account is broken into.**
+
+1. Stop all publishing at once ("Publishing"): the database's rules do not
+   bind whoever holds this account.
+2. Get it back, with a recovery code if need be. Change the password, sign out
+   everywhere, and remove any phone, address, app password or connected app
+   that is not yours.
+3. Google Cloud console → IAM & Admin: under IAM remove whoever does not
+   belong there; under Service Accounts none should have a key.
+4. Renew the two secrets kept there: the publish token ("What starts it",
+   steps 2 and 3), and the mailbox's app password ("Email to everyone").
+5. Put back what runs there, from an up-to-date `main`:
+   ```
+   npx firebase-tools login --reauth
+   npm run cms:build
+   npx firebase-tools deploy --only firestore:rules,hosting,functions
+   ```
+   Under Functions there should be the four of "What starts it" and the email
+   extension's, no other. Under Authentication → Sign-in method there should
+   be Google and the organisation's own sign-in, no other.
+6. Firestore Database → `editors`: ring everyone whose name is there, and
+   delete who does not belong. Run `two-step.mjs status` and ask each of them
+   whether the app is theirs.
+7. Look through what was published, and start publishing again, as in step 6
+   of "An account is broken into".
 8. If that leaves fewer than three owners, add one by hand as in step 3 of
    "Connecting it", and bring the list back to three.
 

@@ -80,10 +80,14 @@ function tiles(photos: number): Arrangement {
   return { wide: Array(photos).fill(seat(across)), phone: Array.from({ length: photos }, (_, i) => seat(i === 0 && photos % 2 ? 1 : 2)) };
 }
 
-/** `shapes`: width by height of each photo. Its part of WIDTH says how large each is drawn on a wide screen */
-export function arrange(shapes: number[], style?: string): Arrangement {
+/** `shapes`: width by height of each photo. Its part of WIDTH says how large each is drawn on a wide screen.
+ *  `lines`: each photo has words of its own under it. Photos beside the large one would then end at different heights, so
+ *  they all stand below it */
+export function arrange(shapes: number[], style?: string, lines = false): Arrangement {
   if (style === 'grid') return tiles(shapes.length);
+  const below = (place: Place) => seats([shapes.slice(0, 1), ...divide(shapes.slice(1), place, shapes.length).rows]);
+  if (style === 'feature' && lines && shapes.length > 2) return { phone: below(PHONE), wide: below(WIDE) };
   const large = style === 'feature' && shapes.length > 2 && feature(shapes);
-  if (large) return { phone: seats([shapes.slice(0, 1), ...divide(shapes.slice(1), PHONE, shapes.length).rows]), ...large };
+  if (large) return { phone: below(PHONE), ...large };
   return { phone: seats(divide(shapes, PHONE).rows), wide: seats(divide(shapes, WIDE).rows) };
 }

@@ -4,12 +4,10 @@ import path from 'path';
 import matter from 'gray-matter';
 import { parseMDX } from '@tinacms/mdx';
 import { bodyField } from './blocks.mjs';
-import { textOf } from './compose';
 import { ornamentFor, type Ornament } from './ornament';
 import { photoOf } from './photo.mjs';
 import type { Picture } from './picture';
-import type { StoryMeta } from './stories';
-import { summary } from './summary';
+import { cardOf, type StoryMeta } from './stories';
 
 const ROOT = process.cwd();
 const PAGES_DIR = path.join(ROOT, 'content', 'pages');
@@ -106,7 +104,10 @@ export function tilesFor(hrefs: string[]): Record<string, Tile> {
     const ornament = ornamentFor(kind, data);
     // a title that is one with the opening has no drawing of its own: the opening's stands for the page
     const drawn = ornament === 'joined' && /<Section [^>]*\bart="([a-z-]+)"/.exec(content)?.[1];
-    tiles[href] = { photo: photo && { ...photo, picture: pictureOf(photo.src) }, ornament: drawn || ornament };
+    // and one that has none, or whose drawing is only its page's, is shown with the pattern that suits its title: an empty tile
+    // looks like a picture that has not loaded
+    const shown = /^(?:joined|plain)$/.test(ornament) ? ornamentFor(kind, { ...data, look: undefined }) : ornament;
+    tiles[href] = { photo: photo && { ...photo, picture: pictureOf(photo.src) }, ornament: drawn || shown };
   }
   return tiles;
 }
@@ -118,27 +119,13 @@ export function publicPages(): { u: string; t: string }[] {
   return searched.filter(({ u }) => !/^https?:/.test(u));
 }
 
-const LONG = 1500; // characters: more than a minute's reading
-
-/** What a card shows of a story */
-export const cardOf = (slug: string, { title, date, tags, heroImage, heroFocus, body }: any): StoryMeta => ({
-  slug,
-  title: title || slug,
-  date: String(date || ''),
-  tags: tags || [],
-  heroImage: heroImage || null,
-  heroFocus: heroFocus || null,
-  heroPicture: heroImage ? pictureOf(heroImage) : null,
-  opening: summary(null, body, 240),
-  long: textOf(body).length > LONG,
-});
-
 let cards: StoryMeta[] | undefined;
 /** The cards of all stories, by title (lib/stories.ts puts the newest first). A build reads the stories once: nearly every page asks for them */
 export function listStoriesMeta(): StoryMeta[] {
   if (!cards || process.env.NODE_ENV !== 'production')
     cards = listStorySlugs()
       .map((slug) => cardOf(slug, getStory(slug)))
+      .map((card) => ({ ...card, heroPicture: card.heroImage ? pictureOf(card.heroImage) : null }))
       .sort((a, b) => a.title.localeCompare(b.title));
   return cards;
 }

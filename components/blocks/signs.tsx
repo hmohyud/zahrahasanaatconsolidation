@@ -67,7 +67,7 @@ export function Ring({ r, n, of = n, first = 0, size, hollow }: { r: number; n: 
   // lines without length, with round ends
   const row = { r: f(r), pathLength: of, strokeDasharray: n < of ? `${'0 1 '.repeat(n - 1)}0 ${of}` : '0 1', strokeDashoffset: -first || undefined };
   return (
-    <g className="grains" style={{ '--w': f(size) } as React.CSSProperties} transform="rotate(-90)">
+    <g className="grains" style={{ '--w': `${f(size)}px` } as React.CSSProperties} transform="rotate(-90)">
       {(hollow ? ['edge', 'hole'] : ['rim', 'body', 'light']).map((name) => (
         <circle className={name} {...row} key={name} />
       ))}
@@ -215,7 +215,7 @@ function Field() {
   return (
     <g className="grains">
       {rows.map((d, i) => (
-        <path className="body" d={d} style={{ '--w': sizes[i] } as React.CSSProperties} key={i} />
+        <path className="body" d={d} style={{ '--w': `${sizes[i]}px` } as React.CSSProperties} key={i} />
       ))}
     </g>
   );

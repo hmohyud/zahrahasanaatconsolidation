@@ -1,9 +1,9 @@
 /** Every version of a page that was published from here: what changed in each, and the way back to it. First of all, the changes not published yet */
 import React, { useEffect, useState } from 'react';
-import { HistoryEntry, Kind } from '../backend/types';
+import { AT_ONCE, HistoryEntry, Kind } from '../backend/types';
 import { describeDoc, diffLines, summariseDiff } from '../shared/describe.mjs';
 import { useCms } from './context';
-import { Dialog } from './Dialog';
+import { Dialog, saying, Wrong, type Said } from './Dialog';
 import { dayOf, timeOf } from './util';
 
 type Props = {
@@ -20,12 +20,25 @@ type Props = {
 export default function Versions({ id, kind, before, changed = 0, onThrowAway, onRestore, onClose }: Props) {
   const { backend, site } = useCms();
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState<Said | null>(null);
   const [original, setOriginal] = useState<any>(null);
   const [busy, setBusy] = useState(0);
   // lines: null means the two versions could not both be loaded, which is not the same as "nothing changed"
   const [shown, setShown] = useState<{ rev: number; lines: { op: string; text: string }[] | null } | null>(null);
+  const olderOnes = () => backend.history(site, id, entries?.[entries.length - 1]?.rev);
+  async function load() {
+    setError(null);
+    try {
+      const next = await olderOnes();
+      setEntries([...(entries || []), ...next]);
+      setHasMore(next.length === AT_ONCE);
+    } catch (e) {
+      setError(saying(e));
+    }
+  }
   useEffect(() => {
-    backend.history(site, id).then(setEntries, () => setEntries([]));
+    load();
     before().then(setOriginal, () => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, site, id]);
@@ -34,7 +47,8 @@ export default function Versions({ id, kind, before, changed = 0, onThrowAway, o
     if (shown && shown.rev === h.rev) return setShown(null);
     setBusy(h.rev);
     try {
-      const earlier = (entries || []).find((e) => e.action === 'publish' && e.rev < h.rev);
+      const isEarlier = (e: HistoryEntry) => e.action === 'publish' && e.rev < h.rev;
+      const earlier = entries!.find(isEarlier) || (hasMore && (await olderOnes()).find(isEarlier));
       const [newer, older] = await Promise.all([backend.loadVersion(site, id, h.rev), earlier ? backend.loadVersion(site, id, earlier.rev) : before()]);
       setShown({ rev: h.rev, lines: summariseDiff(diffLines(describeDoc(kind, older), describeDoc(kind, newer))) });
     } catch {
@@ -51,7 +65,7 @@ export default function Versions({ id, kind, before, changed = 0, onThrowAway, o
   }
   // it stands where its time puts it: below everything that was published here, unless somebody changed the page there later
   const later = entries?.filter((h) => h.at > changed).length || 0;
-  const first = !!entries?.length && original && (
+  const first = !!entries?.length && original && !(hasMore && later === entries.length) && (
     <div className="cms-item cms-version" key="first">
       <div>
         <strong>{later === entries.length ? 'As it was before' : 'Changed outside the editor'}</strong>
@@ -69,7 +83,7 @@ export default function Versions({ id, kind, before, changed = 0, onThrowAway, o
 
   return (
     <Dialog title="Earlier versions" onClose={onClose} kind="wide">
-      {!entries && <p className="cms-hint">Loading…</p>}
+      {!entries && !error && <p className="cms-hint">Loading…</p>}
       {onThrowAway && (
         <div className="cms-item">
           <strong>Your changes, not published</strong>
@@ -120,6 +134,12 @@ export default function Versions({ id, kind, before, changed = 0, onThrowAway, o
         );
       })}
       {later === entries?.length && first}
+      <Wrong said={error} />
+      {(error || hasMore) && (
+        <button type="button" className="cms-btn cms-more" onClick={load}>
+          {error ? 'Try again' : 'Show older'}
+        </button>
+      )}
     </Dialog>
   );
 }

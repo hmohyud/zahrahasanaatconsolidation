@@ -14,7 +14,7 @@ export const near = (i: number, by: number) => by * Math.sin(i * 12.9898 + 4.1);
 function Grains({ to, size, faint }: { to: Point[]; size: number; faint?: boolean }) {
   const d = to.map((point) => `M${p(...point)}h0`).join('');
   return (
-    <g className="grains" style={{ '--w': size } as React.CSSProperties}>
+    <g className="grains" style={{ '--w': `${size}px` } as React.CSSProperties}>
       {(faint ? ['body'] : ['rim', 'body', 'light']).map((name) => (
         <path className={name} d={d} key={name} />
       ))}
@@ -107,7 +107,7 @@ function Fan({ n }: { n: number }) {
           <path className="petal" d={rim(1.6)} />
         </>
       )}
-      <g className="grains" style={{ '--w': p(size) } as React.CSSProperties}>
+      <g className="grains" style={{ '--w': `${p(size)}px` } as React.CSSProperties}>
         {radii.map((r) => {
           const share = Math.round((left * r) / way);
           left -= share;

@@ -2,6 +2,7 @@
 import React from 'react';
 import RichText from '../RichText';
 import { Email } from '../SiteLink';
+import { EMAILS } from '../../lib/blocks.mjs';
 import { link } from '../../lib/url';
 
 type Block = (props: any) => React.ReactNode;
@@ -21,7 +22,7 @@ export const TextLink: Block = (props: any) =>
     <a href={props.url} data-dx-contribute="">
       {props.children}
     </a>
-  ) : /^https?:\/\//.test(props?.url || '') ? (
+  ) : /^https?:\/\//i.test(props?.url || '') ? (
     <a href={link(props.url)} target="_blank" rel="noopener noreferrer">
       {props.children}
     </a>
@@ -38,7 +39,7 @@ export const ButtonRow: Block = (props: any) => (
 /** Words with the email addresses in them as links */
 const withEmails = (words: string): React.ReactNode[] =>
   String(words)
-    .split(/([\w.+-]+@[\w-]+(?:[.][\w-]+)+)/)
+    .split(EMAILS)
     .map((piece, i) => (i % 2 ? <Email to={piece} key={i} /> : piece));
 
 /** A visiting card: the site editor draws the same one (cms/admin/RichText.tsx) */

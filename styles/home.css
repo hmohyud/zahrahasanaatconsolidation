@@ -264,8 +264,6 @@
   .home-call.home--drawn::before { --piece: url('./art/home-doors-phone.svg'); width: 100%; aspect-ratio: 390 / 404; }
 }
 
-@media (max-width: 360px) { .home { --side: 1rem; } } /* the margin of the smallest phones */
-
 /* ==================== FROM 720px ON ==================== */
 @media (min-width: 720px) {
   .home > .container, .programmes-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 2rem; }

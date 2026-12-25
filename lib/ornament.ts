@@ -1,9 +1,11 @@
+import { unsigned } from './words';
+
 /** The gold behind the title of a page without a header photo: one of HEADERS in lib/looks.mjs. It is drawn by
  *  scripts/ornaments/headers.mjs and placed by styles/looks/headers.css. */
 export type Ornament = string;
 
 /** A number from a page's title, or from any other name: where several drawings take turns, it says which one is next */
-export const turnOf = (name?: string | null): number => Array.from(String(name || '')).reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
+export const turnOf = (name?: string | null): number => Array.from(unsigned(name)).reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
 
 /** What suits which subject; the first that fits counts. A page always gets the same one, by its title. They stand in
  *  this order so that no two neighbours in the menu are alike: look at them again when a page is added or renamed. */

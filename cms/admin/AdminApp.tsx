@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getBackend } from '../backend';
 import { Access, CmsUser, REMEMBER_DAYS, TwoStep } from '../backend/types';
-import type { Said } from './Dialog';
+import { saying, type Said } from './Dialog';
 import SignIn, { Enrol, Gate } from './SignIn';
 import { css } from './styles';
 import Tips from './Tip';
@@ -20,6 +20,12 @@ export default function AdminApp() {
   const [access, setAccess] = useState<Access | null | undefined>(undefined);
   const [two, setTwo] = useState<TwoStep | undefined>(undefined);
   const [notice, setNotice] = useState<Said | null>(null);
+  const [unreached, setUnreached] = useState<Said | null>(null);
+  const enter = () => {
+    setUnreached(null);
+    backend!.access().then(setAccess, (e) => setUnreached(saying(e)));
+    backend!.twoStep().then(setTwo, () => setTwo({ required: true, enrolled: false, verified: false }));
+  };
 
   useEffect(() => {
     if (!backend) return;
@@ -27,6 +33,7 @@ export default function AdminApp() {
       setUser(u);
       setAccess(undefined);
       setTwo(undefined);
+      setUnreached(null);
       if (!u) {
         try {
           window.sessionStorage.removeItem('zh-cms-noted');
@@ -44,9 +51,9 @@ export default function AdminApp() {
         },
         () => undefined,
       );
-      backend.access().then(setAccess, () => setAccess(null));
-      backend.twoStep().then(setTwo, () => setTwo({ required: true, enrolled: false, verified: false }));
+      enter();
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend]);
 
   const signOut = (label: string) => (
@@ -58,7 +65,15 @@ export default function AdminApp() {
   if (!backend) screen = <Gate title="The editor is not set up yet" why="No Firebase project is connected to this copy of it: see CMS-SETUP.md." />;
   else if (user === undefined) screen = <Gate title="Site editor" />;
   else if (!user) screen = <SignIn backend={backend} notice={notice} />;
-  else if (access === undefined || two === undefined) screen = <Gate title="Site editor">{<p className="cms-hint">Opening…</p>}</Gate>;
+  else if (unreached) {
+    screen = (
+      <Gate title={unreached.words} why={unreached.why}>
+        <button type="button" className="cms-btn cms-btn--big cms-btn--primary" onClick={enter}>
+          Try again
+        </button>
+      </Gate>
+    );
+  } else if (access === undefined || two === undefined) screen = <Gate title="Site editor">{<p className="cms-hint">Opening…</p>}</Gate>;
   else if (!access?.sites.length) {
     screen = (
       <Gate title="Not on the list" why="Ask an owner of the website to add this address, then sign in again.">

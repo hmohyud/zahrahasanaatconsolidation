@@ -7,7 +7,7 @@ import { Outward } from './icons';
 import { link } from '../lib/url';
 
 export default function SiteLink({ href, children, ...rest }: React.ComponentProps<'a'>) {
-  const away = /^https?:\/\//.test(href || '');
+  const away = /^https?:\/\//i.test(href || '');
   return (
     <a href={link(href)} {...(away ? { target: '_blank', rel: 'noopener noreferrer' } : {})} {...rest}>
       {children}

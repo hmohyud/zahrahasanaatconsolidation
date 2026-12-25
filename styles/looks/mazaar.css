@@ -29,6 +29,7 @@
 }
 /* a dome over its ring of windows, seen from below; on a phone only the windows, along the top */
 .art--ribbed-dome { --drawing: url('../art/ribbed-dome-phone.svg'); --place: calc(100% + 180px) 0 / 630px 160px; --strong: 0.7; --room-above: 7.6rem; }
+@media (max-width: 959px) { .part.art--ribbed-dome:has(> .part--headed) { --room-above: 8.25rem; } }   /* a long heading passes under its rim */
 /* the courtyard's floor of inlaid marble, running away from the reader */
 .art--paving { --drawing: url('../art/paving-phone.svg'); --place: 100% 100% / 430px 190px; --fade: radial-gradient(430px 190px at 100% 100%, #000 35%, transparent 95%); --room-below: 8.5rem; }
 /* a lighthouse, its light over the sea */
@@ -42,5 +43,7 @@
   .art--paving { --drawing: url('../art/paving.svg'); --wide: min(51vw, 62rem); --place: 100% 100% / var(--wide) auto; --fade: radial-gradient(var(--wide) calc(0.84 * var(--wide)) at 100% 100%, #000 42%, transparent); --room-below: 0rem; }
   .art--lighthouse { --drawing: url('../art/lighthouse.svg'); --place: 100% 100% / auto min(94%, 29rem); --fade: linear-gradient(to left, #000 50%, transparent); --room-below: 0rem; }
   .art--night-sky { --drawing: url('../art/night-sky.svg'); --wide: clamp(50rem, 56vw, 88rem); --place: 100% 0 / var(--wide) auto; --fade: linear-gradient(to left, #000 min(55%, 0.5 * var(--wide)), transparent min(100%, 0.97 * var(--wide))); --room-above: 0rem; }
+  .art--night-sky:has(> .part-words p:nth-of-type(2)) { --drawing: url('../art/night-sky-faint.svg'); }   /* beside longer words its farthest stars grow faint before the sheet ends */
   .art:is(.art--ribbed-dome, .art--paving, .art--lighthouse, .art--night-sky)::before { left: calc(-1 * clamp(3.5rem, 7vw, 6.5rem)); } /* into the gap beside the words */
+  .part--right:is(.art--ribbed-dome, .art--paving, .art--lighthouse, .art--night-sky)::before { left: 0; right: calc(-1 * clamp(3.5rem, 7vw, 6.5rem)); scale: -1 1; }
 }

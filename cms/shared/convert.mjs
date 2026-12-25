@@ -615,8 +615,8 @@ function fromCustomBlock(n) {
         };
       } else if (def.buttons) {
         const links = (attrs.buttons || [])
-          .filter((b) => b && isSet(b.url) && isSet(b.label))
-          .map((b) => ({ type: 'a', url: b.url, title: isSet(b.title) ? b.title : null, children: [{ type: 'text', text: b.label }] }));
+          .filter((b) => b && isSet(b.label)) // (one without a link is refused when the page is checked, and not lost)
+          .map((b) => ({ type: 'a', url: isSet(b.url) ? b.url : '', title: isSet(b.title) ? b.title : null, children: [{ type: 'text', text: b.label }] }));
         if (attrs.oneLine && links.length > 1) {
           const line = [];
           links.forEach((a, i) => {

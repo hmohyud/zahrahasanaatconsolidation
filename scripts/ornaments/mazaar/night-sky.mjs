@@ -10,8 +10,9 @@ const chance = (seed) => () => (seed = (seed * 1103515245 + 12345) % 2147483648)
 /** A star of eight points, every second one shorter */
 const star = (size, turn, [x, y]) => line(Array.from({ length: 16 }, (_, i) => at(size * (i % 2 ? 0.24 : i % 4 ? 0.62 : 1), turn + i * 22.5, x, y)), true);
 
-/** `still`: where the still star stands; `turned`: how far the others have gone, in degrees; `radii`: from, to, how many */
-export function nightSky({ box, still, turned, radii: [from, to, count], seed }) {
+/** `still`: where the still star stands; `turned`: how far the others have gone, in degrees; `radii`: from, to, how many;
+ *  `faint`: how far from the still star the others begin to grow faint, and where the last are gone */
+export function nightSky({ box, still, turned, radii: [from, to, count], seed, faint }) {
   const next = chance(seed);
   const [trails, stars, rings] = [[], [], []];
   const inside = ([x, y]) => x > box[0] - 4 && x < box[0] + box[2] + 4 && y > box[1] - 4 && y < box[1] + box[3] + 4;
@@ -34,9 +35,11 @@ export function nightSky({ box, still, turned, radii: [from, to, count], seed })
     }
   }
   const rays = Array.from({ length: 16 }, (_, i) => line([at(i % 2 ? 17 : 21, i * 22.5, ...still), at(i % 2 ? 22 : i % 4 ? 31 : 44, i * 22.5, ...still)])).join('');
+  const [cx, cy] = still;
+  const inFade = (sky) => (faint ? `<radialGradient id='g' gradientUnits='userSpaceOnUse' cx='${cx}' cy='${cy}' r='${faint[1]}'><stop offset='${faint[0] / faint[1]}' stop-color='#fff'/><stop offset='1' stop-color='#fff' stop-opacity='0'/></radialGradient><mask id='m' maskUnits='userSpaceOnUse' x='${box[0]}' y='${box[1]}' width='${box[2]}' height='${box[3]}'><rect width='${box[2]}' height='${box[3]}' fill='url(#g)'/></mask><g mask='url(#m)'>${sky}</g>` : sky);
   return svg(
     box,
     // two paths: they run round in opposite directions, so that in one a star would be cut open where its trail ends
-    `<path d='${trails.join('')}'/><path d='${stars.join('')}${star(15, -90, still)}'/><path fill='none' stroke='#000' stroke-width='.8' stroke-linecap='round' d='${rings.join('')}${rays}'/>`,
+    inFade(`<path d='${trails.join('')}'/><path d='${stars.join('')}${star(15, -90, still)}'/><path fill='none' stroke='#000' stroke-width='.8' stroke-linecap='round' d='${rings.join('')}${rays}'/>`),
   );
 }

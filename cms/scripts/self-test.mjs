@@ -243,6 +243,7 @@ await section('hosting settings', async () => {
   const editorPolicy = policy(editor, '/cms.html');
   check(editorPolicy.length === 1 && part(editorPolicy[0], 'script-src').startsWith("'self'") && part(editorPolicy[0], 'default-src') === "'none'" && part(editorPolicy[0], 'frame-ancestors') === "'none'", 'the editor page keeps its own policy');
   check(part(editorPolicy[0] || '', 'frame-src').includes('https://demo-zh-frame.web.app') && part(editorPolicy[0] || '', 'img-src').includes('https://www.example.org'), 'the editor may frame its page frame and show pictures from the website');
+  check(part(editorPolicy[0] || '', 'script-src') === "'self' https://apis.google.com https://www.google.com/recaptcha/enterprise.js https://www.gstatic.com/recaptcha/", `besides its own code it runs Google's for signing in and for App Check, no whole host that holds more (${part(editorPolicy[0] || '', 'script-src')})`);
   check(same(sent(editor, '/cms.html', 'X-Frame-Options'), ['DENY']), 'the editor page cannot be framed');
   const elsewhere = ['/', '/index.html', '/contribute.html', '/404.html', '/search.html', '/cms-frame.html', '/cms.htm', '/cms.html.bak', '/cms.htmlx', '/CMS.HTML', '/x/cms.html', '//cms.html', '/cms', '/cms.', '/site.js', '/admin/', '/admin/index.html', '/cms-data/hek/site/index.html', '/cms-data/zh/index.json', '/_next/static/chunks/main-1.js', '/__', '/__x', '/cms%2Ehtml'];
   for (const address of elsewhere) check(same(policy(editor, address), [INERT]), `at the editor address, ${address} is answered with the "nothing runs" policy (${policy(editor, address).length} policies)`);
@@ -273,6 +274,10 @@ await section('hosting settings', async () => {
     `the page frame runs scripts from its own address only, never another site's (${part(framePolicy[0] || '', 'script-src')})`,
   );
   check(part(policy(frame, '/cms-data/hek/site/index.html')[0] || '', 'script-src') === "'self'", 'and so does the Humrahe Khair working copy');
+  for (const [address, fonts] of [['/cms-frame.html', 'https://fonts.gstatic.com'], ['/cms-data/hek/site/index.html', 'https://fonts.gstatic.com https://cdnjs.cloudflare.com']]) {
+    const p = policy(frame, address)[0] || '';
+    check(part(p, 'default-src') === "'none'" && part(p, 'font-src') === fonts, `what is not named is not loaded, and lettering comes from the known services only (${address}: ${part(p, 'default-src')}, ${part(p, 'font-src')})`);
+  }
   for (const address of ['/cms-data/hek/site/index.html', '/cms-data/hek/site/atlas.html', '/cms-data/hek/site/images/a.webp']) {
     const p = policy(frame, address);
     check(p.length === 1 && part(p[0], 'frame-ancestors') === 'https://demo-zh-editor.web.app' && part(p[0], 'img-src') === own && part(p[0], 'frame-src') === 'https://player.vimeo.com', `the Humrahe Khair working copy has the frame policy, with only its own film framed (${address})`);

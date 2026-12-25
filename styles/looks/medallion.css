@@ -21,7 +21,7 @@
   --widest: calc(var(--stones) * 1.24);
   --sign: calc(var(--stones) * 0.94);
   --between: calc(0.9rem * var(--drawings));
-  --field: calc(clamp(6.5rem, 26cqi, 9.5rem) * var(--drawings));   /* of the grains that nobody can count */
+  --field: calc(clamp(6.5rem, 26cqi, 7rem) * var(--drawings));   /* of the grains that nobody can count: no larger, or it would lie over the sign below it */
   --clear: max(0rem, var(--field) + 0.75rem - var(--right) - var(--stones) - var(--between));
   --air: 1.35rem;
   --up: 0rem;
@@ -36,6 +36,7 @@
 .beads .fact::before { content: ''; position: absolute; z-index: -1; inset: 0 calc(var(--stones) / 2) calc(var(--air) * -1) auto; border-right: 1px solid var(--gold-2); opacity: calc(var(--drawings) * 0.7); }
 .beads .fact:last-child::before { bottom: 50%; }
 .beads .thread { display: none; }
+.beads .thread path { vector-effect: non-scaling-stroke; }
 
 .stone--count { --w: 10px; margin-block: -0.75rem; width: calc(min(0.5rem, var(--widest) / var(--largest)) * var(--size)); }
 .stone--bead { width: calc(var(--stones) * 0.2); }
@@ -76,9 +77,8 @@
 }
 
 /* ---------- a tablet: the other facts in two columns ----------
-   With a field of grains among them they stay in one, and the field is as small as on a phone, clear of its neighbours */
+   With a field of grains among them they stay in one */
 @container card (min-width: 40rem) and (max-width: 55.99rem) {
-  .beads:has(.fact:nth-child(5)) { --field: calc(7rem * var(--drawings)); }
   .beads--many { --column: calc(50cqi - 1rem - var(--stones) - var(--between)); }
   .beads--many > :is(ul, ol) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; }
   .beads--many .lead, .beads--many .fact:last-child:nth-child(even) { grid-column: 1 / -1; }
@@ -89,6 +89,15 @@
   .beads--many .lead::before { content: none; }
   .beads--many .fact:nth-child(-n + 3)::before { top: 50%; }
   .beads--many .fact:nth-last-child(-n + 2)::before { bottom: 50%; }
+  /* from a whole round a branch leads over the words to the first stone of the right column */
+  .beads--round.beads--many .thread--stalk { display: block; position: absolute; z-index: -1; top: calc(100% - var(--fan) * 0.3); left: calc(50% + 1rem + var(--stones) / 2); width: calc(50% - 1rem - var(--stones) / 2 - var(--fan)); height: calc(var(--fan) * 0.3 + var(--air) + 1.75rem); overflow: visible; fill: none; stroke: var(--gold-2); stroke-opacity: 0.7; }
+  .stalk--wide { display: none; }
+}
+
+/* A field of grains further down is higher than the words beside it: its row is as high, or it would lie over the flower before it */
+@container card (max-width: 55.99rem) {
+  .beads .fact--many:not(.lead, :nth-child(2)) { min-height: calc(var(--field) * 1.05); }
+  .beads .fact--many:not(.lead, :nth-child(2)) .sign--many { top: 50%; translate: 0 -50%; }
 }
 
 /* ---------- wide: the medallion to the left, and the others beside it on a thread that swings out ---------- */
@@ -118,9 +127,9 @@
   .beads :is(.stone--bead, .sign--names) { rotate: var(--lean); }
   .beads .fact::before { content: none; }
   .beads .thread { display: block; position: absolute; z-index: -1; top: 0; left: calc(var(--stones) / 2); width: var(--sway); height: 100%; overflow: visible; fill: none; stroke: var(--gold-2); stroke-opacity: 0.7; }
-  .beads .thread path { vector-effect: non-scaling-stroke; }
   .beads .thread--in { top: calc(var(--long) * -1); height: var(--long); }
   .beads .thread--out { top: 100%; height: var(--long); }
+  .beads:has(> .highlight-rest > :is(p, ul, ol)) :is(.thread--out, .thread--stalk) { display: none; }   /* it would run through words that follow */
   .beads .fact--many .stone--bead { visibility: visible; }
 
   .beads .lead { position: static; grid-area: 1 / 1 / -1 / 2; grid-template-columns: minmax(0, 1fr); align-self: center; min-height: 0; padding: var(--shift) 0 0 var(--begin); font-size: clamp(1.35rem, 2cqi, 1.6rem); }
@@ -137,14 +146,28 @@
   .beads--foot .lead > .fact-words { max-width: var(--text); }
   .beads--foot .medallion { --lit: 0.17; --lit-y: -0.15; top: 100%; left: calc(var(--left) + var(--text) + var(--fan) * 0.77); transform-origin: 0 50%; rotate: -90deg; }
   /* a whole round, to the right of the words */
-  .beads--round { --fan: calc(min(12cqi, 9.5rem) * var(--drawings)); --begin: 0rem; --sway: calc(min(4.5cqi, 3.5rem) * var(--drawings)); }
+  .beads--round { --fan: calc(min(12cqi, 9.5rem) * var(--drawings)); --begin: 0rem; --sway: calc(min(4.5cqi, 3.5rem) * var(--drawings)); --column: calc(100cqi - max(43cqi, var(--text) + var(--fan) * 2.4) - 2rem - var(--sway) - var(--stones) - var(--between)); }
   .beads--round > :is(ul, ol) { grid-template-columns: max(43%, var(--text) + var(--fan) * 2.4) minmax(0, 1fr); }
   .beads--round .lead > .fact-words { max-width: var(--text); }
   .beads--round .lead .fact-figure { --large: clamp(5rem, 8cqi, 7rem); --column: var(--text); }
   .beads--round .lead > :is(.medallion, .sign) { top: var(--middle); right: auto; left: calc(var(--left) + var(--text)); translate: 0 -50%; }
+  .beads .thread--stalk {
+    top: calc(var(--middle) + var(--fan) * 0.7);
+    left: calc(var(--left) + var(--text) + var(--fan) * 1.16);
+    width: calc(max(43cqi, var(--text) + var(--fan) * 2.4) + 2rem + var(--stones) / 2 + var(--sway) * var(--foot) + 10px - var(--text) - var(--fan) * 1.16);
+    height: calc(100% - var(--middle) - var(--fan) * 0.7);
+  }
+  .stalk--tablet { display: none; }
   /* a quarter rises from the corner below the words */
   .beads--corner { --fan: calc(min(22cqi, 17rem) * var(--drawings)); --begin: 0rem; }
   .beads--corner .lead { align-self: start; padding: calc(var(--above) * 1rem) 0 calc(var(--fan) * 1.1); }
   .beads--corner .lead > .fact-words { margin: 0; }
   .beads--corner .medallion { --lit-y: 0.17; top: auto; bottom: 0; scale: 1 -1; }
+}
+
+/* beside a drawing, on a wide window: the column grows with it and the signs keep to its far edge, so the letters grow as well */
+@media (min-width: 1200px) {
+  .part-words > .fact-box:not(.in-type) > .beads .fact { font-size: clamp(1.4rem, 0.45rem + 1.25vw, 2rem); }
+  .part-words > .fact-box:not(.in-type) > .beads .lead { font-size: clamp(1.6rem, 0.65rem + 1.25vw, 2.2rem); }
+  .part-words > .fact-box:not(.in-type) > .beads .fact:not(.lead) > .fact-words { max-width: 44rem; }
 }

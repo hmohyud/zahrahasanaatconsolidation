@@ -330,9 +330,10 @@ html:not(.js) .reveal { animation: showAnyway 0.6s ease 3s forwards; }
 
 /* one-off, al-Mutlaq (lib/words.tsx) */
 @media (min-width: 22em) { .one-word { white-space: nowrap; } }
+.dash::after { content: '\2060'; }   /* a sign without width that joins it to the word after it */
 :is(h1, h2, h3, h4) .one-word { display: inline-block; white-space: normal; } /* so large, it may break after all where it fills the line */
 /* what is a row itself (its words, and an arrow or a number) takes each element in it for a thing of its own: there it is no box, or the words around it would lose their spaces */
-:is(.btn, .btn-row a, .contents a, .art--rope li) > .one-word { display: contents; }
+:is(.btn, .btn-row a, .contents a, .art--rope li) > :is(.one-word, .dash) { display: contents; }
 
 .sr-only {
   position: absolute;
@@ -498,10 +499,10 @@ html:not(.js) .reveal { animation: showAnyway 0.6s ease 3s forwards; }
   .section { padding-block: 3rem; }
 }
 
-/* Very small phones (≤ 360px): trim oversized type a hair */
+/* Very small phones (≤ 360px): trim oversized type a hair, and the margin of everything */
 @media (max-width: 360px) {
+  :root { --gutter: 1rem; }
   .hero h1 { font-size: 2rem; }
-  .container { padding-inline: 1rem; }
 }
 
 /* ========================================================================
@@ -571,3 +572,8 @@ html:not(.js) .reveal { animation: showAnyway 0.6s ease 3s forwards; }
 @media (max-width: 767px) {
   .hero-inner > :is(p, .btn-group) { padding-inline: 1rem; }
 }
+
+/* Even figures everywhere. The display font would set old-style ones, whose 1 looks like an I and whose 0 like an o, and every
+   `font:` puts them back, hence !important. The homepage's large figures are drawn into their gold as they are */
+:not(.carousel-count, .cell-figure) { font-variant-numeric: lining-nums !important; }
+.home-figures * { font-variant-numeric: normal !important; }

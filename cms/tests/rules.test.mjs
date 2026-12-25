@@ -16,7 +16,7 @@ import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebas
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Bytes, collection, deleteDoc, doc, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, writeBatch, Timestamp } from 'firebase/firestore';
-import { followDelivery, tellEveryone } from '../functions/mail.js';
+import { followDelivery, tellEveryone, tellOfAccess } from '../functions/mail.js';
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-zh-editor',
@@ -1345,7 +1345,7 @@ await reset();
   let [letter, ...more] = await letters();
   await truth('one publish is one email, named after it', !!letter && !more.length && letter.id === id && id === `zh.1.${first.at.toMillis()}`, id);
   await truth('it goes to everyone on the list', !!letter && [...letter.to].sort().join() === EVERYONE, letter && letter.to);
-  await truth('it is in the form the extension reads, and holds nothing else', !!letter && Object.keys(letter).sort().join() === 'id,message,to' && Object.keys(letter.message).sort().join() === 'html,subject,text');
+  await truth('it is in the form the extension reads, and holds nothing else', !!letter && Object.keys(letter).sort().join() === 'id,message,replyTo,to' && letter.replyTo === [OWNER1, OWNER2, OWNER3].sort().join(', ') && Object.keys(letter.message).sort().join() === 'html,subject,text');
   await truth('it says who, which website and which page', !!letter && letter.message.text.startsWith(`${EDITOR} published "<img src=x onerror=alert(1)> & "us"" (about.html) on the Zahra Hasanaat website.`), letter && letter.message.text);
   await truth('what the person typed is only ever text in it', !!letter && !letter.message.html.includes('<img') && letter.message.html.includes('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;us&quot;'), letter && letter.message.html);
   await truth('the same change announced twice is still one email', (await tell()) === null && (await letters()).length === 1);
@@ -1449,6 +1449,43 @@ await reset();
     await truth('an email added by hand, to try the extension, is no news either', (await delivered('ERROR', 1, 'a-try')) === null && (await stateOf('a-try')) === 'ERROR' && (await noticeNow()).state === 'written');
   }
 
+  // a change to the People list: an email to everyone on it, and to the person concerned, wherever the change was made
+  const NEW = 'new.person@example.org';
+  const entry = async () => (await server.doc(`editors/${NEW}`).get()).data();
+  {
+    let count = 0;
+    /** Makes one change to that person's entry, and tells of it as the function does; answers the email. */
+    const changed = async (how) => {
+      const was = await entry();
+      await how();
+      const change = { person: NEW, was, is: await entry(), at: Date.now(), id: `change/${++count}`, editor: 'https://editor.example.org' };
+      const id = await tellOfAccess(server, change);
+      await truth('the same change announced twice is still one email', (await tellOfAccess(server, change)) === null);
+      return id && (await server.doc(`mail/${id}`).get()).data();
+    };
+    const [o1, o2] = [as(OWNER1), as(OWNER2)];
+    const approved = (body) => async () => {
+      await askPerson(o1, OWNER1, NEW, body);
+      await approvePerson(o2, OWNER2, NEW);
+    };
+    let it = await changed(approved());
+    await truth('someone added is an email to everyone, and to them', it.to.slice().sort().join() === [...EVERYONE.split(','), NEW].sort().join() && it.replyTo === [OWNER1, OWNER2, OWNER3].sort().join(', '), JSON.stringify(it));
+    await truth('which says who did it, and at whose wish', it.message.text.startsWith(`${OWNER2} added ${NEW} as an editor of Zahra Hasanaat, as ${OWNER1} had asked.`), it.message.text);
+    it = await changed(approved({ role: 'owner', sites: ['zh', 'hek'] }));
+    await truth('so is someone given other rights', it.message.text.startsWith(`${OWNER2} made ${NEW} an owner`), it.message.text);
+    await truth('a new name alone is no news', (await changed(approved({ role: 'owner', sites: ['zh', 'hek'], name: 'Another name' }))) === null);
+    it = await changed(() => server.doc(`editors/${NEW}`).update({ role: 'editor', sites: ['hek'] }));
+    await truth('a change made in the console, soon after one in the editor, is said to be that', it.message.text.startsWith(`${NEW} was made an editor of Humrahe Khair. This was not done in the editor`), it.message.text);
+    it = await changed(approved({ action: 'remove', sites: ['hek'] }));
+    await truth('someone taken off hears of it as well', it.to.includes(NEW) && it.message.text.startsWith(`${OWNER2} took ${NEW} off the list, as ${OWNER1} had asked.`), JSON.stringify(it));
+    const [last] = (await letters()).filter((l) => l.id.startsWith('people.')).slice(-1);
+    const before = await noticeNow();
+    await server.doc(`mail/${last.id}`).update({ delivery: { state: 'ERROR', attempts: 1 } });
+    const waited = [];
+    await truth('and such an email is tried again too', (await followDelivery(server, last.id, async (ms) => waited.push(ms))) === 'failed' && waited.join() === '60000' && (await server.doc(`mail/${last.id}`).get()).data().delivery.state === 'RETRY');
+    await truth('without a word about the websites', JSON.stringify(await noticeNow()) === JSON.stringify(before));
+  }
+
   // the functions themselves, with GitHub played by the test
   if (fs.existsSync('cms/functions/node_modules/firebase-functions/package.json')) {
     const log = [];
@@ -1456,7 +1493,7 @@ await reset();
     console.info = console.error = (...line) => log.push(line.join(' '));
     const TOKEN = 'only_a_test_0123456789';
     process.env.GITHUB_PUBLISH_TOKEN = TOKEN;
-    const { followEmail, startPublish, tellPeople } = await import('../functions/index.js');
+    const { followEmail, startPublish, tellOfAccess: onAccess, tellPeople } = await import('../functions/index.js');
     Object.assign(console, { info: real.info, error: real.error });
     let asked = [];
     let github = () => new Response(null, { status: 204 });
@@ -1469,7 +1506,7 @@ await reset();
     /** A document in the database's own form, as Google puts it in an announcement. */
     const now = async (path) => (await real.fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/${FILES}/${path}`, { headers: { Authorization: 'Bearer owner' } })).json();
     /** Announces one change to a document to one function, as Google does. */
-    const announce = (to, document, value) =>
+    const announce = (to, document, value, oldValue) =>
       to({
         specversion: '1.0',
         id: 'a-test',
@@ -1483,7 +1520,7 @@ await reset();
         database: '(default)',
         namespace: '(default)',
         document,
-        data: value ? { value } : { oldValue: { name: `${FILES}/${document}`, fields: {} } },
+        data: value ? { value, ...(oldValue && { oldValue }) } : { oldValue: oldValue || { name: `${FILES}/${document}`, fields: {} } },
       });
     /** Tells both of them of one change to the publish counter; answers what GitHub was asked, and the emails there are then. */
     const published = async (site, value) => {
@@ -1505,8 +1542,8 @@ await reset();
       asked = [];
       await announce(tellPeople, 'sites/zh/state/publish', counted);
       await truth('and the other writes the email', !asked.length && (await letters()).length === 1);
-      const how = [startPublish, tellPeople, followEmail].map(({ __endpoint: e }) => `${e.eventTrigger.retry} ${(e.secretEnvironmentVariables || []).map((s) => s.key).join()} ${e.region}`);
-      await truth('Google runs the ones about the email again when they fail, and only the first is given the GitHub token', how.join('; ') === 'false GITHUB_PUBLISH_TOKEN asia-south1; true  asia-south1; true  asia-south1', how.join('; '));
+      const how = [startPublish, tellPeople, onAccess, followEmail].map(({ __endpoint: e }) => `${e.eventTrigger.retry} ${(e.secretEnvironmentVariables || []).map((s) => s.key).join()} ${e.region}`);
+      await truth('Google runs the ones about the email again when they fail, and only the first is given the GitHub token', how.join('; ') === 'false GITHUB_PUBLISH_TOKEN asia-south1; true  asia-south1; true  asia-south1; true  asia-south1', how.join('; '));
 
       github = () => {
         throw new Error(`GitHub cannot be reached with ${TOKEN}`);
@@ -1543,6 +1580,23 @@ await reset();
       done = await published('hek', await now('sites/hek/state/publish'));
       await truth('a Humrahe Khair change only writes its email (that website is published another way)', done.asked === '[]' && done.letters.length === 1 && done.letters[0].message.text.includes('(atlas.html) on the Humrahe Khair website.'), JSON.stringify(done));
       await truth('each website has its own word about its last email', (await noticeNow('hek')).state === 'written' && (await noticeNow()).state === 'sent');
+
+      await noLetters();
+      await server.doc(`editors/${NEW}`).set({ name: 'x', role: 'editor', sites: ['zh'] });
+      const added = await now(`editors/${NEW}`);
+      for (let i = 0; i < 2; i++) await announce(onAccess, `editors/${NEW}`, added);
+      let [note, ...others] = await letters();
+      await truth('someone put on the list in the console is one email, which leads to the editor', !!note && !others.length && note.message.subject === `Site editor: ${NEW} was added` && note.message.text.includes('https://demo-zh-editor.web.app') && !asked.length, JSON.stringify(note));
+      await noLetters();
+      await server.doc(`editors/${NEW}`).update({ role: 'owner' });
+      await announce(onAccess, `editors/${NEW}`, await now(`editors/${NEW}`), added);
+      [note] = await letters();
+      await truth('and so is one made an owner there', !!note && note.message.subject === `Site editor: ${NEW} was given other rights`, JSON.stringify(note));
+      await noLetters();
+      await server.doc(`editors/${NEW}`).delete();
+      await announce(onAccess, `editors/${NEW}`, null, added);
+      [note] = await letters();
+      await truth('and one taken off there', !!note && note.message.subject === `Site editor: ${NEW} was taken off the list` && note.to.includes(NEW), JSON.stringify(note));
 
       done = await published('zh-rehearsal', { ...counted, name: `${FILES}/sites/zh-rehearsal/state/publish` });
       await truth('a rehearsal asks GitHub for a rehearsal, and tells nobody', done.asked === '[{"ref":"main","inputs":{"rehearse":"true"}}]' && !done.letters.length, JSON.stringify(done));

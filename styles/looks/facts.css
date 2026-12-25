@@ -71,14 +71,14 @@
 .facts > .highlight-rest > :last-child { margin-bottom: 0; }
 .facts > :is(ul, ol) { margin: 0; padding: 0; list-style: none; }
 .facts .fact { position: relative; margin: 0; font: 500 clamp(1.2rem, 1.1rem + 0.35vw, 1.4rem) / 1.26 var(--font-display); font-variant-numeric: lining-nums; text-wrap: balance; }
-/* what is set large: --large is its size, --column the width it has to fit into. With these line heights the space over
+/* what is set large: --large is its size, --column the width it has to fit into, --ems how wide it is. With these line heights the space over
    and under a line looks the same with and without large words in it */
-.fact-figure { --large: 2em; --letter: 0.46; font-weight: 500; font-size: clamp(1em, var(--column, 100cqi) / (var(--letters) * var(--letter)), var(--large)); line-height: 0.9; color: var(--color-secondary); white-space: nowrap; }
-.fact-figure.in-words { --letter: 0.5; }
+.fact-figure { --large: 2em; font-weight: 500; font-size: clamp(1em, var(--column, 100cqi) / var(--ems), var(--large)); line-height: 0.9; color: var(--color-secondary); white-space: nowrap; }
 .fact-figure.deep { line-height: 1.15; }   /* letters in it hang below the line */
 .fact-figure strong { font-weight: inherit; color: inherit; }
 .unbroken { white-space: nowrap; }
-@container card (max-width: 16rem) { .fact-figure, .unbroken { white-space: normal; } }
+@container card (max-width: 16rem) { .unbroken { white-space: normal; } }
+@container card (max-width: 12rem) { .fact-figure { white-space: normal; } }   /* up to there it grows smaller with the card */
 
 /* ---------- the gold of the drawings ----------
    A grain is light, middle and deep gold; the edge of a petal shimmers between three others (--sheen, set by facts.tsx);

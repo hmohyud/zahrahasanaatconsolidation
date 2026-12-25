@@ -9,7 +9,6 @@ const BOX = [0, 0, 1280, 512];
 const AXIS = 90; // the height of the beam
 const PIVOT = 985;
 const HOOK = 1118;
-const POISE = 432;
 
 /** Beads around a circle */
 const granules = (r, n, size, x = 0, y = 0) => `<circle cx='${f(x)}' cy='${f(y)}' r='${f(r)}' stroke-width='${size}' stroke-dasharray='0 ${((2 * Math.PI * r) / n).toFixed(3)}'/>`;
@@ -22,7 +21,7 @@ const chain = (id, d, k = 1) =>
 /** The beam in pieces of even thickness, a collar where one goes into the next: [where it begins, half its height] */
 const PIECES = [[40, 3.6], [296, 4.8], [566, 6.2], [806, 7.6], [PIVOT, 8.8]];
 const END = HOOK + 18;
-function beam() {
+function beam(weight) {
   const half = (x) => PIECES.findLast(([from]) => x >= from)[1];
   const each = PIECES.map(([from, h], i) => [from, PIECES[i + 1]?.[0] ?? END, h]);
   const block = (x, y, w, h) => `M${f(x)} ${f(y)}H${f(x + w)}V${f(y + h)}H${f(x)}Z`;
@@ -31,7 +30,7 @@ function beam() {
   let studs = '';
   for (let i = 1; PIVOT - 34 - i * 15 > PIECES[0][0] + 8; i++) {
     const x = PIVOT - 34 - i * 15;
-    if (Math.abs(x - POISE) < 14 || PIECES.some(([from]) => Math.abs(x - from) < 9)) continue;
+    if (Math.abs(x - weight) < 14 || PIECES.some(([from]) => Math.abs(x - from) < 9)) continue;
     marks[i % 5 ? 0 : 1].push(`M${x} ${f(AXIS - half(x))}V${f(AXIS + (i % 5 ? 0 : half(x)))}`);
     if (i % 10 === 5) studs += dot(x - 7.5, AXIS + half(x) / 2, 1.3) + dot(x + 7.5, AXIS + half(x) / 2, 1.3);
   }
@@ -74,14 +73,14 @@ const pivot = () =>
   );
 
 /** The weight: an almond on a hook over the beam */
-function poise() {
+function poise(at) {
   const almond = (h, w) => `M0 ${-h}C${f(w * 0.5)} ${f(-h * 0.72)} ${w} ${f(-h * 0.36)} ${w} ${f(h * 0.1)}C${w} ${f(h * 0.62)} ${f(w * 0.5)} ${f(h * 0.86)} 0 ${h}C${f(-w * 0.5)} ${f(h * 0.86)} ${-w} ${f(h * 0.62)} ${-w} ${f(h * 0.1)}C${-w} ${f(-h * 0.36)} ${f(-w * 0.5)} ${f(-h * 0.72)} 0 ${-h}Z`;
   const leaf = 'M0 0C1-6 5-10 12-11C11-4 7 1 0 0Z';
   return place(
     // a saddle that rides on the beam
     body('M-7-10H7V10H-7Z', 0.3, 1.2) + pen('M-3.500-10V10M3.500-10V10', 0.7) + ring(0, 14, 5, 1.2) + ring(0, 22, 4, 1.1) +
       place(body(almond(27, 18), 0.12, 1.4) + pen(almond(22.5, 14.2), 0.7) + pen('M0 16V-9', 0.9) + pair(place(body(leaf, 0.24, 0.8), 0, 12, 0, 0.72) + place(body(leaf, 0.24, 0.8), 0, 3, 0, 0.9)) + body('M0-7C-3.500-10-3-14 0-18C3-14 3.500-10 0-7Z', 0.24, 0.8) + pen('M0 27V31', 1) + dot(0, 33.4, 1.8), 0, 53),
-    POISE,
+    at,
     AXIS,
   );
 }
@@ -176,12 +175,13 @@ function scales() {
 }
 const saddle = (x, w) => `M${x - w} ${AXIS - 10}H${x + w}V${AXIS + 10}H${x - w}Z`;
 const CHEEK = 'M-25 100V50H-19V100ZM25 100V50H19V100Z';
-export const steelyard = () =>
+/** `weight`: where the small weight hangs. At 432 it is beside a short heading, at 760 between the words and the pan */
+export const steelyard = (weight = 432) =>
   drawing(
     BOX,
     layers('b', BOX, [
-      { draw: beam() },
-      { outline: saddle(POISE, 7), draw: poise() },
+      { draw: beam(weight) },
+      { outline: saddle(weight, 7), draw: poise(weight) },
       { outline: saddle(HOOK, 6), draw: '' },
       { outline: mapped(CHEEK, set(PIVOT, 0)), draw: handle() },
       { outline: `M${PIVOT - 15.5} ${AXIS}A15.5 15.5 0 0 0 ${PIVOT + 15.5} ${AXIS}A15.5 15.5 0 0 0 ${PIVOT - 15.5} ${AXIS}Z`, draw: pivot() },

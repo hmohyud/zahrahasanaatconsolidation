@@ -321,6 +321,15 @@ function Thread({ sway, a, b, name = '', beside }: { sway: (t: number) => number
   );
 }
 
+/** The stalk of a whole round, which stands free beside its words: from the foot of the thread up to its lowest petal. On a
+ *  tablet a branch, from the flower to the first stone of the right column */
+const Stalk = () => (
+  <svg className="thread thread--stalk" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path className="stalk--wide" d="M0 0C0 62 34 74 100 100" />
+    <path className="stalk--tablet" d="M100 0C100 44 74 47 50 47S0 52 0 100" />
+  </svg>
+);
+
 export function Medallion(card: Card) {
   const points = pointsOf(card.list);
   const [lead, ...others] = points;
@@ -356,7 +365,19 @@ export function Medallion(card: Card) {
       name={`beads beads--${shape}${others.length > 3 && !others.some(isMany) ? ' beads--many' : ''}`}
       style={{ '--rows': others.length || 1, '--largest': Math.max(4.4, ...sizes), '--above': above } as React.CSSProperties}
       place={(point, i) => {
-        if (!i) return { name: 'lead', drawing: petals ? <Lead count={petals} shape={shape} /> : <Sign drawing={drawing} /> };
+        if (!i) {
+          return {
+            name: 'lead',
+            // how far the thread has swung back where the edge of the section cuts it: there the stalk begins
+            style: shape === 'round' ? ({ '--foot': short(sway(1 + 88 / whole)) } as React.CSSProperties) : undefined,
+            drawing: (
+              <>
+                {shape === 'round' && others.length > 0 && <Stalk />}
+                {petals ? <Lead count={petals} shape={shape} /> : <Sign drawing={drawing} />}
+              </>
+            ),
+          };
+        }
         const [a, b] = [starts[i - 1], starts[i]];
         const count = counts[i - 1];
         const { kind } = point.fact.drawing;

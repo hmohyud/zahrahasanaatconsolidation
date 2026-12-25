@@ -91,11 +91,15 @@ export function Words({ of: { words, text }, from = 0, to = text.length }: { of:
   );
 }
 
+/** How wide the letters of the display type are, in em: an M is more than three times as wide as an i */
+const WIDTHS: [RegExp, number][] = [[/[ ,.'’]/, 0.24], [/[ijl]/, 0.27], [/[frstIJ-]/, 0.35], [/[ace]/, 0.42], [/[gvxyz0-9]/, 0.46], [/[MW]/, 0.92], [/[mGHNOQ]/, 0.77], [/[wA-Z]/, 0.7]];
+const widthOf = (said: string): number => Math.round(Array.from(said).reduce((sum, letter) => sum + (WIDTHS.find(([of]) => of.test(letter))?.[1] ?? 0.51), 0) * 100) / 100;
+
 /** Its number, set large; styles/looks/facts.css fits it into the column */
 export function Figure({ of: { words, text }, from, to }: { of: Point; from: number; to: number }) {
   const said = text.slice(from, to);
   return (
-    <b className={`fact-figure${/\d/.test(said) ? '' : ' in-words'}${/[gjpqy,;]/.test(said) ? ' deep' : ''}`} style={{ '--letters': said.length } as React.CSSProperties}>
+    <b className={`fact-figure${/[gjpqy,;]/.test(said) ? ' deep' : ''}`} style={{ '--ems': widthOf(said) } as React.CSSProperties}>
       <RichText content={cut(words, from, to)} />
     </b>
   );

@@ -30,13 +30,31 @@ goes live.
 
 ## Going live on its own domain
 
-In GitHub, under Settings > Secrets and variables > Actions > Variables, set:
+Whoever can change the domain's DNS records can put a page of their own at the
+charity's address, also where its giving links lead, without this repository or
+the editor. So the first two steps are worth doing long before the rest, with
+whoever looks after the domain.
 
-| Variable | Value |
-| --- | --- |
-| `SITE_BASE_PATH` | `/` |
-| `SITE_URL` | the full address, such as `https://zahrahasanaat.org` |
-| `SITE_INDEXABLE` | `1` lets search engines list the site |
+1. Find out who holds the domain and its DNS. Change that password and switch on
+   two-step sign-in there. If it is the old web host, move the domain to an
+   account of its own.
+2. Write down every DNS record, then delete those nobody needs, above all those
+   of the old website. (One deleted by mistake can take the giving page or the
+   organisation's email offline.)
+3. Prove the domain to GitHub before pointing it there: your account's
+   Settings > Pages > Add a domain. Then enter it in the repository under
+   Settings > Pages, set the DNS records GitHub asks for, and tick
+   "Enforce HTTPS".
+4. In the repository, under Settings > Secrets and variables > Actions >
+   Variables, set:
+
+   | Variable | Value |
+   | --- | --- |
+   | `SITE_BASE_PATH` | `/` |
+   | `SITE_URL` | the full address, such as `https://zahrahasanaat.org` |
+   | `SITE_INDEXABLE` | `1` lets search engines list the site |
+5. Tell the editor the new address: `--public-site`, in
+   [CMS-SETUP.md](CMS-SETUP.md) under "Moving the websites to another host".
 
 Every page address of the old WordPress site leads to the page that replaced it.
 The list is `scripts/old-addresses.json`; `scripts/finish-build.mjs` turns it into

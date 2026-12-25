@@ -107,6 +107,8 @@ ${shared}
 .cms-tools { flex:none; display:flex; align-items:center; gap:8px; }
 .cms-avatar { flex:none; display:inline-flex; align-items:center; justify-content:center; width:var(--c-tap); height:var(--c-tap); padding:0; border:0; border-radius:50%; background:var(--c-accent); color:#fff; font-weight:700; }
 .cms-avatar:hover { background:#174537; }
+.cms-avatar--asked { position:relative; }
+.cms-avatar--asked::after { content:""; position:absolute; top:-2px; right:-2px; width:12px; height:12px; border:2px solid var(--c-card); border-radius:50%; background:#d8761a; }
 /* folded away: a thin strip above the page, so it covers none of it */
 .cms-tag { flex:none; display:flex; align-items:center; justify-content:center; width:100%; height:17px; padding:0; border:0; border-bottom:1px solid var(--c-line); background:var(--c-card); color:var(--c-soft); }
 .cms-tag span { display:flex; align-items:center; justify-content:center; width:44px; height:13px; border-radius:999px; background:var(--c-hover); }
@@ -228,15 +230,23 @@ ${shared}
 .cms-diff-line--gap { background:var(--c-hover); color:var(--c-soft); }
 .cms-hidden { display:flex; flex-direction:column; gap:6px; max-height:50vh; margin:0; padding-left:18px; overflow:auto; list-style:disc; overflow-wrap:anywhere; }
 .cms-log { margin:0; padding:0; list-style:none; }
-.cms-log li { display:flex; gap:12px; padding:7px 0; border-bottom:1px solid var(--c-line); }
-.cms-log li > span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; }
-.cms-log time { flex:none; min-width:64px; color:var(--c-soft); font-size:13px; line-height:20px; white-space:nowrap; }
-.cms-log .cms-log-day { padding-top:14px; font-weight:600; }
+.cms-log li { display:grid; grid-template-columns:68px 1fr minmax(0, 30%); align-items:baseline; gap:0 12px; padding:7px 0; border-bottom:1px solid var(--c-line); }
+.cms-log li > * { min-width:0; overflow-wrap:break-word; }
+.cms-log time { color:var(--c-soft); font-size:13px; white-space:nowrap; }
+.cms-log-what { padding:0; border:0; background:none; color:inherit; text-align:left; }
+button.cms-log-what:hover b { text-decoration:underline; text-underline-offset:2px; }
+.cms-log-all { margin:-6px 0 0; color:var(--c-soft); font-size:13px; }
+.cms-more { align-self:center; }
+/* who did it stands below what was done */
+@media (max-width: 639px) { .cms-log li { grid-template-columns:68px 1fr; } .cms-log li > .cms-hint { grid-column:2; } }
+.cms-log .cms-log-day { display:block; padding-top:14px; font-weight:600; }
 .cms-log-day:first-child { padding-top:0; }
 .cms-add-person { flex-flow:row wrap !important; align-items:center !important; gap:8px 14px !important; padding-top:6px; }
 .cms-add-person > .cms-input { flex:1 1 180px; width:auto; }
-.cms-add-person > .cms-check { margin:0; }
+.cms-add-person > .cms-check { margin:0; white-space:nowrap; }
 .cms-add-person > .cms-btn { margin-left:auto; }
+/* (the bin stands below the cross of the window) */
+.cms-item > .cms-icon:last-child { margin-right:-8px; }
 .cms-input--title { height:44px; font-size:18px; font-weight:600; }
 /* a box only for whoever wants another one */
 .cms-new-photos { display:grid; grid-template-columns:repeat(auto-fill, minmax(76px, 1fr)); gap:6px; width:100%; }

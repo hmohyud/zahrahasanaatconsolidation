@@ -65,6 +65,7 @@
   .art--stardome:is(.part--left, .part--right)::before { margin-block: auto; }
   /* the screen is higher than the section, which shows as much of it as it has room for */
   .art--screen:is(.part--left, .part--right) { --size: min(100%, 42rem) auto; --place: right center; }
+  .art--screen:is(.part--left, .part--right)::before { -webkit-mask-repeat: repeat-y; mask-repeat: repeat-y; }
 }
 /* the knots go on growing with the window: from here on the one paragraph beside them is a statement, in the letters of a lead */
 @media (min-width: 1500px) {

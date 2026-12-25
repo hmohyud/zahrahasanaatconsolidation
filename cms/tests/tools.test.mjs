@@ -21,7 +21,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { PUBLISHES_AN_HOUR, PUBLISH_HOURS, REMEMBER_DAYS } from '../backend/types';
 import { SHOWN, whatIsNew } from '../functions/changes.js';
 import { startWorkflow } from '../functions/github.js';
-import { escapeHtml, publishMail, titleLine } from '../functions/mail.js';
+import { accessMail, escapeHtml, publishMail, titleLine } from '../functions/mail.js';
 import { describeDoc, diffLines, summariseDiff } from '../shared/describe.mjs';
 import { readBack } from '../shared/format';
 import { BLOCKS, KINDS, LIMITS } from '../shared/schema.mjs';
@@ -195,9 +195,17 @@ check(message.subject === 'Zahra Hasanaat website: "About us" was published', `i
 for (const part of [message.text, message.html.replace(/&quot;/g, '"').replace(/<[^>]+>/g, '')]) {
   check(part.includes('someone@example.org published "About us" (about.html) on the Zahra Hasanaat website.'), 'it says who changed which page on which website');
   check(part.includes('Friday, 25 December 2026, 14:05 UTC (19:35 in India)'), 'it says when');
-  check(part.includes('If you did not expect this change, contact the site owner straight away.'), 'it says what to do when the change was not expected');
+  check(part.includes('If you did not expect this change, reply to this email: it goes to the owners of the list.'), 'it says what to do when the change was not expected');
 }
-check(message.text.includes(`${LF}${EDITOR_AT}${LF}`) && message.html.includes(`<a href="${EDITOR_AT}">`), 'it leads to the editor');
+check(mail({ owners: ['one@example.org', 'three@example.org'] }).replyTo === 'one@example.org, three@example.org', 'and the answers do go to the owners');
+check(message.text.includes(`${LF}${EDITOR_AT}/#about${LF}`) && message.html.includes(`<a href="${EDITOR_AT}/#about">`), 'it leads to the page in the editor');
+for (const [more, place] of [
+  [{ doc: 'settings.home' }, '/#index'],
+  [{ doc: 'settings.site' }, '/#menus/index'],
+  [{ doc: 'story.story-camp' }, '/#story-camp'],
+  [{ site: 'hek', doc: 'page.atlas' }, '/#hek/atlas'],
+  [{ doc: 'page.call-9820000000' }, ''],
+]) check(mail(more).message.text.includes(`${LF}${EDITOR_AT}${place}${LF}`), `and so it does for "${more.doc}" (${mail(more).message.text})`);
 check(!/<(img|script|style|link|iframe)/i.test(message.html) && message.html.split('href=').length === 2, 'it loads nothing from anywhere, and has that one link only');
 check(mail({ action: 'remove' }).message.text.includes('took "About us" (about.html) off the Zahra Hasanaat website.'), 'taking a page off the website is said as such');
 check(mail({ action: 'restore' }).message.text.includes('put "About us" (about.html) back on the Zahra Hasanaat website.'), 'and so is putting it back');
@@ -209,7 +217,7 @@ const TAB = String.fromCharCode(9);
 const TURNED = String.fromCharCode(0x202e); // writes what follows it from right to left
 const nasty = mail({ title: `</strong><script>alert("1")</script> & 'more'`, by: '"><img src=x>@example.org', editor: 'https://editor.example.org/"><b>' });
 check(!/<(script|img|b)[ >]/i.test(nasty.message.html) && nasty.message.html.includes('&lt;script&gt;alert(&quot;1&quot;)&lt;/script&gt; &amp; &#39;more&#39;'), `HTML in a title, a name or an address is only ever shown as text (${nasty.message.html})`);
-check(nasty.message.html.includes('&quot;&gt;&lt;img src=x&gt;@example.org') && nasty.message.html.includes('href="https://editor.example.org/&quot;&gt;&lt;b&gt;"'), 'also where it could end a link early');
+check(nasty.message.html.includes('&quot;&gt;&lt;img src=x&gt;@example.org') && nasty.message.html.includes('href="https://editor.example.org/&quot;&gt;&lt;b&gt;/#about"'), 'also where it could end a link early');
 check(escapeHtml(`&<>"'`) === '&amp;&lt;&gt;&quot;&#39;', 'every character that means something in HTML is escaped');
 const lines = mail({ title: `About us${CRLF}Bcc: someone@else` }).message;
 check(!lines.subject.includes(LF) && !lines.subject.includes(CRLF[0]) && !lines.text.includes('Bcc'), 'a line end in a title cannot add a line to the subject');
@@ -227,11 +235,11 @@ for (const title of ['Day 1. The start (part 2)', 'What next...', 'Annual report
 
 // what is new in the page: found however it is written, and shown so that nothing in the email can be clicked
 const typed = (text) => ({ type: 'text', text });
-const link = (url) => ({ type: 'a', url, children: [typed('here')] });
+const link = (url) => ({ type: 'a', url, children: [typed(' here ')] });
 const embed = (url) => ({ type: 'mdxJsxFlowElement', name: 'Embed', props: { url, title: 'A film' }, children: [] });
 const page = (...pieces) => ({ title: 'About us', body: { type: 'root', children: pieces } });
 const listed = (...pieces) => Object.fromEntries(whatIsNew(page(...pieces), page()));
-const NEW = { link: 'New links to other websites', shown: 'New: other websites shown inside the page', mail: 'New email addresses', number: 'New long numbers, such as a phone or account number' };
+const NEW = { link: 'New links to other websites', shown: 'New: other websites shown inside the page', mail: 'New email addresses', payment: 'New addresses for payments', number: 'New long numbers, such as a phone or account number', picture: 'New pictures' };
 const BACK = String.fromCharCode(92);
 for (const [written, shown] of [
   ['https://evil.example/pay?to=1', 'evil[.]example/pay?to=1'],
@@ -261,8 +269,53 @@ for (const [written, shown] of [
 ]) {
   check(listed(link(written))[NEW.mail]?.join() === shown && listed(typed(written))[NEW.mail]?.join() === shown, `an email address is listed: "${written}" (${JSON.stringify(listed(typed(written)))})`);
 }
-for (const number of ['+91 98200 00000', 'tel:+91-98200-00000', 'Account 1234 5678 9012', '٠٢٢ ١٢٣٤ ٥٦٧٨']) check(listed(typed(number))[NEW.number]?.join() === '1 (not repeated here: look at the page)', `a long number is counted, and not repeated ("${number}")`);
-check(!whatIsNew(page(typed('In 2025-26 it was 1,20,000 people, from 12/12/2025.'), { type: 'img', url: `/assets/uploads/cms/${'1234567890'.repeat(4)}.webp` }), null).length, 'years, dates, amounts and the names of pictures are none');
+const ONE = '1 (not repeated here: look at the page)';
+const bold = (text) => ({ ...typed(text), bold: true });
+const [NOT_SEEN, SOFT, JOINED] = [0x200b, 0xad, 0x200d].map((c) => String.fromCharCode(c));
+for (const [how, ...pieces] of [
+  ['with spaces', typed('+91 98200 00000')],
+  ['as a link', typed('tel:+91-98200-00000')],
+  ['after a word', typed('Account 1234 5678 9012')],
+  ['in other digits', typed('٠٢٢ ١٢٣٤ ٥٦٧٨')],
+  ['with long dashes', typed('Account 1234–5678—9012')],
+  ['with slashes', typed('1234/5678/9012')],
+  ['with commas and dots', typed('1234, 5678 ... 9012')],
+  ['with signs that are not seen', typed(`12${NOT_SEEN}34${SOFT}56${JOINED}78${NOT_SEEN}9012`)],
+  ['straight after letters', typed('HDFC0001234A/c50100123456789')],
+  ['with some of it in bold', typed('A/c 1234'), bold('56'), bold('78'), typed('9012')],
+  ['with some of it in a link', typed('A/c 1234'), { type: 'a', url: 'education.html', children: [typed('5678')] }, typed('9012')],
+  ['over three lines', typed('1234'), { type: 'break' }, typed('5678'), { type: 'break' }, typed('9012')],
+  ['with a part that could be a year', typed('Phone 022 2026 3456')],
+]) check(listed({ type: 'p', children: pieces })[NEW.number]?.join() === ONE, `a long number is counted, and not repeated: ${how} (${JSON.stringify(listed({ type: 'p', children: pieces }))})`);
+for (const harmless of ['In 2025-26 it was 1,20,000 people, from 12/12/2025.', '12/01/2026 - 14/01/2026', '2021–22, 2022–23, 2023–24', '10:30 - 12:30, 14:30 - 16:30', '2016 / 2017 / 2018', '14, 15, 16 and 17 February 2027', '10,00,000 meals', 'Quran 2:255, 3:134']) {
+  check(!whatIsNew(page(typed(harmless)), null).length, `years, dates, times and amounts are none ("${harmless}": ${JSON.stringify(whatIsNew(page(typed(harmless)), null))})`);
+}
+for (const [written, shown] of [
+  ['Give by UPI: zahrahasanaat.fund@okaxis', 'zahrahasanaat[.]fund(at)okaxis'],
+  ['9820000000@upi', '(number)(at)upi'],
+  ['Name＠OkAxis.', 'name(at)okaxis'],
+]) check(listed(typed(written))[NEW.payment]?.join() === shown && !listed(typed(written))[NEW.mail], `an address for payments is listed: "${written}" (${JSON.stringify(listed(typed(written)))})`);
+check(!listed(typed('info@mail-host.org, @zahra.hasanaat, 5 @ 20'))[NEW.payment], 'and an email address or a name with an @ is none');
+
+// a website is named without "https://", too
+for (const [written, shown] of [
+  ['Give at zahra-giving.example/donate', 'zahra-giving[.]example/donate'],
+  ['EVIL.EXAMPLE', 'evil[.]example'],
+  ['Evil.Com', 'evil[.]com'],
+  ['(uk.evil.example)', 'uk[.]evil[.]example'],
+  ['t.me/evil', 't[.]me/evil'],
+  ['here:https://evil.example/x', 'evil[.]example/x'],
+]) check(listed(typed(written))[NEW.link]?.join() === shown, `a website is listed however it is written: "${written}" (${JSON.stringify(listed(typed(written)))})`);
+check(listed({ type: 'p', children: [typed('zahra-'), bold('giving'), typed('.example/donate')] })[NEW.link]?.join() === 'zahra-giving[.]example/donate', 'also with some of it in bold');
+for (const harmless of ['See education.html or report.pdf', 'The school.The pupils', 'B.Com, Ph.D. and M.Sc.', 'e.g. at 9 a.m. or 12.30', 'zahrahasanaat.org', 'www.zahrahasanaat.org/education.html', 'Rs.500 to Dr.Ahmed']) check(!listed(typed(harmless))[NEW.link], `"${harmless}" names none (${JSON.stringify(listed(typed(harmless)))})`);
+
+// pictures: nobody can tell from here what one says
+const picture = (letter) => ({ type: 'img', url: `/assets/uploads/cms/${`${letter}123456789`.repeat(4)}.webp`, alt: 'x', children: [typed('')] });
+check(JSON.stringify(whatIsNew(page(picture('a'), picture('b'), picture('c')), page(picture('a')))) === JSON.stringify([[NEW.picture, ['2 (one can hold a code to pay with: look at the page)']]]), `new pictures are counted, and their names are no numbers (${JSON.stringify(whatIsNew(page(picture('a'), picture('b'), picture('c')), page(picture('a'))))})`);
+
+// a Humrahe Khair page keeps its words and pictures another way
+const hekPage = { text: { 't-0123456789': [{ t: 'text', v: 'A/c 1234' }, { t: 'b', c: [{ t: 'text', v: '5678' }] }, { t: 'br' }, { t: 'text', v: '9012' }] }, images: { 'i-0123456789': { src: `images/cms/${'1234567890'.repeat(4)}.webp` } }, base: '1234567890abcdef'.repeat(4) };
+check(JSON.stringify(whatIsNew(hekPage, { base: hekPage.base })) === JSON.stringify([[NEW.number, [ONE]], [NEW.picture, ['1 (one can hold a code to pay with: look at the page)']]]), `and is read just the same (${JSON.stringify(whatIsNew(hekPage, null))})`);
 const known = [link('https://old.example/a'), embed('https://www.youtube.com/embed/abc'), typed('old@old.example, +91 98200 00000')];
 check(!whatIsNew(page(...known, typed('Nothing to see here')), page(...known)).length, 'what the page had before is not listed again');
 check(JSON.stringify(whatIsNew(page(link('https://old.example/b'), ...known), page(...known))) === JSON.stringify([[NEW.link, ['old[.]example/b']]]), 'a new address on a website it already led to is');
@@ -285,14 +338,42 @@ const plain = told.html.replace(/<[^>]+>/g, ' ');
 for (const part of [told.text.replace(EDITOR_AT, ''), plain]) check(!/:[/][/]|evil[.]example|film[.]example|98200/.test(part) && part.includes('evil[.]example/pay') && part.split('@').length === 2, 'and nothing it lists can be clicked or called');
 check(told.html.split('href=').length === 2 && told.html.includes('<li>evil[.]example/pay</li>'), 'in either form of the email');
 check(mail({ news: [[NEW.link, ['<img src=x>']]] }).message.html.includes('<li>&lt;img src=x&gt;</li>'), 'and it is escaped like everything else');
-check(mail({ news: [] }).message.text.includes('It has no new links to other websites, email addresses or long numbers.'), 'when nothing of the kind is new, it says so');
-check(mail({ news, first: true }).message.text.includes('This is its first version from the editor, so all of it counts as new.') && mail({ news: [], first: true }).message.text.includes('so all of it counts as new. It has no links'), 'when there was no version before, it says that');
-check([mail({ news: null }).message.text, mail({ news: null }).message.html].every((part) => part.includes('What is new in it could not be listed. Look at it in the editor.')), 'and when it could not be worked out');
-check(!/new|could not/i.test(mail({ action: 'remove' }).message.text), 'taking a page off adds no words, so nothing is said of any');
+const LOOK = 'This email cannot tell whether the words and pictures are right, so please look at the page.';
+for (const what of [{ news: [] }, { news }, { news: [], first: true }, { news: null }]) for (const part of [mail(what).message.text, mail(what).message.html]) check(part.includes(LOOK) && !/no (new )?links|nothing/i.test(part), `it never says that all is well, but asks to look at the page (${part})`);
+check([{ news }, { news: [] }].every((what) => mail({ ...what, first: true }).message.text.includes('This is its first version from the editor, so all of it counts as new.')), 'when there was no version before, it says that');
+check([mail({ news: null }).message.text, mail({ news: null }).message.html].every((part) => part.includes('What is new in it could not be listed.')), 'and when it could not be worked out');
+check(!/new|could not|look at the page/i.test(mail({ action: 'remove' }).message.text), 'taking a page off adds no words, so nothing is said of any');
+
+// the email about a change to the People list
+const access = (over = {}) => accessMail({ to: ['one@example.org'], owners: ['one@example.org'], person: 'new@example.org', at: Date.UTC(2026, 11, 25, 14, 5), editor: EDITOR_AT, ...over });
+const LINE = { by: 'two@example.org', detail: 'add new@example.org as editor for zh, hek, asked for by one@example.org' };
+const AN_EDITOR = { role: 'editor', sites: ['zh', 'hek'] };
+for (const [what, subject, sentence] of [
+  [{ is: AN_EDITOR, line: LINE }, 'was added', 'two@example.org added new@example.org as an editor of Zahra Hasanaat and Humrahe Khair, as one@example.org had asked.'],
+  [{ was: AN_EDITOR, is: { role: 'owner', sites: ['zh'] }, line: LINE }, 'was given other rights', 'two@example.org made new@example.org an owner, who may change everything, as one@example.org had asked.'],
+  [{ was: AN_EDITOR, line: LINE }, 'was taken off the list', 'two@example.org took new@example.org off the list, as one@example.org had asked.'],
+  [{ is: { role: 'owner' } }, 'was added', 'new@example.org was added as an owner, who may change everything. This was not done in the editor, but in the Google project behind it.'],
+  [{ was: AN_EDITOR }, 'was taken off the list', 'new@example.org was taken off the list. This was not done in the editor, but in the Google project behind it.'],
+]) {
+  const { replyTo, message: said } = access(what);
+  check(said.subject === `Site editor: new@example.org ${subject}` && replyTo === 'one@example.org', `a change to the People list has an email of its own (${said.subject})`);
+  for (const part of [said.text, said.html]) check(part.includes(sentence) && part.includes('14:05 UTC') && part.includes('If you did not expect this, ring an owner you know at once.'), `it says what was done, by whom, and what to do (${part})`);
+  check(said.text.includes('new@example.org: please sign in today and link your authenticator app.') === !what.was, 'and asks somebody new to finish signing up at once');
+}
+const odd = access({ person: '<b>98200 00000', is: { role: 'owner' } }).message;
+check(!/98200|<b>/.test(`${odd.subject}${odd.text}${odd.html}`) && odd.subject === 'Site editor: an entry that is no address was added', `an entry that is no address cannot hand people a number to call (${odd.subject})`);
+check(!access({ is: { role: 'owner' }, line: { by: '<img src=x>', detail: '' } }).message.html.includes('<img'), 'and what it does show is escaped');
 
 // a page made to keep the email from being written, or to keep it waiting
+let layers = {};
+for (let i = 0; i < 200_000; i++) layers = { children: [typed('1'), layers] };
 const NASTY = {
   'nested without end': JSON.parse('['.repeat(400_000) + ']'.repeat(400_000)),
+  'a line within a line, without end': layers,
+  'one digit at a time': { a: '1....'.repeat(160_000) },
+  'names and names': { a: 'aa@bbb'.repeat(130_000) },
+  'a website that never ends': { a: `${'a.'.repeat(400_000)}aa@` },
+  'websites one after another': { a: 'abc.de '.repeat(110_000) },
   'one row of dots': { a: `${'.'.repeat(800_000)}a` },
   'one long word': { a: `${'a'.repeat(800_000)}@` },
   'one row of digits': { a: `${'1 '.repeat(400_000)}a` },

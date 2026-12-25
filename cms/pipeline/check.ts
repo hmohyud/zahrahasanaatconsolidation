@@ -17,7 +17,7 @@ import SearchView from '../../components/SearchView';
 import SitemapView, { sitemapColumns } from '../../components/SitemapView';
 import StoriesView from '../../components/StoriesView';
 import { bodyField } from '../../lib/blocks.mjs';
-import { cardOf } from '../../lib/content';
+import { cardOf } from '../../lib/stories';
 import { editorToStored, storedToEditor } from '../shared/convert.mjs';
 import { readBack, readBackProblems, render } from '../shared/format';
 import { KINDS } from '../shared/schema.mjs';

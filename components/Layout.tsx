@@ -3,7 +3,7 @@
  * every page loads as a whole and works without JavaScript; public/site.js opens the menu, styles/shell.css
  * draws it. The site editor finds the menu's items by their place in #mainNav's lists.
  */
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { useRouter } from 'next/compat/router';
 import QuickSearch from './QuickSearch';
 import SiteLink, { Email } from './SiteLink';
@@ -61,13 +61,19 @@ export type SiteSettings = {
 
 export const kidsOf = (item: NavItem) => item.children?.filter((c) => c && c.label) || [];
 
-/** Whether a menu item leads to this page ("page"), or stands over the item that does ("true") */
+/** Only the site editor says which page it shows: its own address is always the same */
+export const Here = createContext<string | undefined>(undefined);
+
+/** Pages that are not in the menu, and the one there that leads to them */
+const BELOW: Record<string, string> = { 'hek-2025': 'hek', 'taqreeb-2016-conference': 'interfaith', 'taqreeb-2017-conference': 'interfaith' };
+
+/** Whether a menu item leads to this page ("page"), or stands over the item that does, or over the page itself ("true") */
 function current(item: NavItem, here?: string): 'page' | 'true' | undefined {
   const kids = kidsOf(item);
   if (kids.some((kid) => current(kid, here))) return 'true';
   const page = /^[./]*([a-z0-9-]+)[.]html$/.exec(item.href || '')?.[1];
   if (page && page === here) return 'page';
-  return page === 'stories' && here?.startsWith('story-') ? 'true' : undefined;
+  return page && here && (page === BELOW[here] || (page === 'stories' && here.startsWith('story-'))) ? 'true' : undefined;
 }
 
 function NavList({ items, here, depth = 0 }: { items: NavItem[]; here?: string; depth?: number }) {
@@ -92,7 +98,8 @@ function NavList({ items, here, depth = 0 }: { items: NavItem[]; here?: string; 
 
 export function Header({ site }: { site: SiteSettings }) {
   const router = useRouter(); // none in the site editor's tests
-  const here = router ? String(router.query.slug || router.pathname.slice(1) || 'index') : undefined;
+  const shown = useContext(Here);
+  const here = shown || (router ? String(router.query.slug || router.pathname.slice(1) || 'index') : undefined);
   return (
     <header className="site-header">
       <div className="container">

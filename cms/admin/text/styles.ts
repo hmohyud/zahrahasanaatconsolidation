@@ -3,12 +3,13 @@ import { FINGER, NO_HOVER, WIDE } from './beside';
 /** Styles for editing a page's text, on top of the website's own. Nothing here changes where anything stands */
 export const textCss = `
 .cms-text { outline:none; }
+/* (in place of what ProseMirror asks for: lines break where they do on the site, and letters join as there) */
+.ProseMirror.cms-text { white-space:pre-wrap; font-variant-ligatures:inherit; font-feature-settings:inherit; }
 .cms-text .ProseMirror-selectednode { outline:3px solid #d89b2b; outline-offset:3px; }
 .cms-text .selectedCell { background:rgba(216,155,43,.18); }
 .cms-text .opening-art, .cms-text img, html:has(.cms-text) .page-hero { cursor:pointer; }
-/* (ProseMirror puts one beside a photo, for the cursor) */
-.cms-text .photo { font-size:0; line-height:0; }
-.cms-text img.ProseMirror-separator { width:0; min-width:0; height:0; min-height:0; margin:0; padding:0; border:0; outline:0; background:none; }
+/* what ProseMirror puts beside a photo that stands among words. On the site a photo is a line of its own */
+.cms-text :is(img.ProseMirror-separator, img + br.ProseMirror-trailingBreak) { display:none !important; }
 /* nothing is written yet */
 .cms-text .prose--first > p:first-child:has(> br.ProseMirror-trailingBreak:only-child) { position:relative; }
 .cms-text .prose--first > p:first-child:has(> br.ProseMirror-trailingBreak:only-child)::before { content:"Write here"; position:absolute; inset:0; opacity:.45; pointer-events:none; }
@@ -26,6 +27,9 @@ blockquote > cms-line:not(:only-child) { display:block; }
 /* a line in bold that the site sets as a small heading, no bolder than others */
 .cms-label strong { font-weight:inherit; }
 .cms-outside { display:flex; align-items:center; justify-content:center; width:100%; min-height:90px; padding:16px; background:#eef0ea; color:#5d6a63; font:14px/1.4 Inter,system-ui,sans-serif; text-align:center; }
+/* in an earlier version, what is another than in the one before it. (A border's picture takes no room and lies under the words) */
+[data-cms-changed] { border-image:linear-gradient(90deg, #d89b2b 0 3px, rgba(216,155,43,.16) 3px) fill 0 / 0 / 6px 14px; }
+:is(.part, .page-hero, .hero, .home)[data-cms-changed] { border-image-outset:0; }
 /* still to be written, or to be chosen */
 .cms-unfinished, cms-line.cms-unfinished > * { opacity:.6; }
 

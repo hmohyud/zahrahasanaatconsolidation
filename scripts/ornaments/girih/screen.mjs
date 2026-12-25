@@ -40,7 +40,7 @@ function turnedWood([, , w, h], { step, wood, edge, first = 0 }) {
     `<g fill-opacity='.12' stroke='#000' stroke-width='1.1'>${lay('row')}${lay((j) => `to${moves[j]}`, rows.slice(0, -1))}</g>`;
 }
 export function screen() {
-  const large = [0, 0, 672, 1300]; // higher than most sections: their edges cut it
+  const large = [0, 0, 672, 1296]; // higher than most sections: their edges cut it. 27 times two rows: beside very long words it goes on below itself
   const light = (y) => Math.max(60, -60 + Math.sqrt(Math.max(0, 380 ** 2 - (y - 690) ** 2)));
   return {
     'girih-screen': svg(large, turnedWood(large, { step: 24, wood: 19, edge: light })),

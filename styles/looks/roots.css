@@ -110,6 +110,7 @@
   /* in a smaller window it hangs further out: its light passes the words */
   .part--left.art--astrolabe { --piece: url('../art/astrolabe.svg'); --in: calc(100% - 53.75rem + max(0rem, 45.75rem - 50vw)); }
   .part--left.art--astrolabe::before { width: 61.25rem; aspect-ratio: 980 / 720; }
+  .page-content .part--left.art--astrolabe > .part-words > :first-child:not(.prose) { max-width: calc(100vw - 52.75rem + max(0rem, 45.75rem - 50vw) - var(--to-window)); }   /* a long heading ends before the star */
   :is(.part--left, .part--right).art--quarter::before { top: -2.5rem; width: 66.25rem; }
   :is(.part--left, .part--right).art--doors { --in: -43.75rem; }
   .part--left.art--doors { --room-below: 9rem; }

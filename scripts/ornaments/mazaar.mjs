@@ -48,5 +48,6 @@ export const files = {
     ],
   }),
   'night-sky': nightSky({ box: [0, 0, 800, 600], still: [540, 200], turned: 42, radii: [40, 660, 124], seed: 7 }),
+  'night-sky-faint': nightSky({ box: [0, 0, 800, 600], still: [540, 200], turned: 42, radii: [40, 660, 124], seed: 7, faint: [178, 396] }),
   'night-sky-phone': nightSky({ box: [0, 0, 430, 230], still: [292, 96], turned: 42, radii: [50, 330, 46], seed: 7 }),
 };

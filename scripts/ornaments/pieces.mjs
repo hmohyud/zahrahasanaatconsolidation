@@ -1,122 +1,56 @@
 /**
  * For the smaller pieces of a page: styles/looks/pieces.css says where each one stands.
  *
- * On the covers of videos without a picture, the play button in the middle:
- *   cover-lotus     an open lotus from above, in a ring of palmettes
- *   cover-binding   a roundel on a strap from edge to edge, gold-tooled like the cover of a book
- *   cover-petals    petals lying over each other, hanging from above like a canopy
+ *   cover-light     the cover of a film without a photo: a lantern throws its light into the dark, as the first films were shown
  *
  *   orn-strand      a lozenge between grains of gold,
  *   orn-twist       two threads twisted, that come to rest in one line, and
  *   orn-twig        two olive twigs: the three dividers
  *   orn-mark        the mark of a list, and orn-mark-open for a list inside another
  */
-import { f, GOLD, gold, svg, beads, bezier, curves, turned, tint } from './tools.mjs';
+import { rosette } from './girih.mjs';
+import { at, f, GOLD, gold, svg, beads, bezier, curves, line, turned, tint } from './tools.mjs';
 
-/* ------------------------------------------------------------------ shapes */
+/* ------------------------------------------------------------------ the cover of a film */
 
-/* A shape is a line of curves, given as its points and handles, or a closed one. It is drawn upright:
-   x across, y up from its foot. */
-const shape = ([start, ...rest], close) => ({ start, by: Array.from({ length: rest.length / 3 }, (_, i) => rest.slice(3 * i, 3 * i + 3).flat()), close });
-/** Every point of these shapes, and every handle, put somewhere else */
-const through = (put, list) => list.map(({ start, by, close }) => ({ start: put(...start), by: by.map((q) => [0, 2, 4].flatMap((i) => put(q[i], q[i + 1]))), close }));
-const moved = (dx, list) => through((x, y) => [x + dx, y], list);
-const both = (list) => list.flatMap((s) => [s, ...through((x, y) => [-x, y], [s])]);
-/** Closed from its left half, which runs from the top down */
-const whole = (half) => shape([...half, ...half.map(([x, y]) => [-x, y]).reverse().slice(1)], true);
+/**
+ * A pierced lantern, cut by the edge of the dark room it stands in. From every opening a beam goes out, and between the
+ * beams the light falls in rows of stars and grains, fainter the farther they are. The play button in the middle keeps
+ * its room, on a phone and in a low wide cover, and so does a title at the foot. A film as wide as 16 to 9 ends at 720;
+ * the beams go on until they have faded, for one that is higher.
+ */
+function light() {
+  const [bright, middle, deep] = GOLD.dark;
+  const [W, FOOT, H, FAR] = [1280, 720, 1240, 1080];
+  const [y0, r0, n] = [236, 306, 24]; // where it hangs on the edge, its size, and its openings
+  const isFree = ([x, y]) => x > 0 && x < W && y > 6 && Math.abs(y - FOOT) > 6 && Math.hypot(x - 640, y - 360) > 138 && Math.hypot(x - 768, y - 360) > 96 && (y < 590 || y > FOOT || Math.abs(x - 680) > 330);
+  const reach = (deg) => FAR * (0.3 + 0.7 * Math.max(0, Math.cos(((deg - 11) * Math.PI) / 180)) ** 2.4);
 
-const upright = (list) => curves(through((x, y) => [x, -y], list));
-/** Laid along a circle of radius r around 0 0, its foot towards the middle */
-const around = (r, list) => curves(through((x, y) => [r * Math.exp(y / r) * Math.sin(x / r), -r * Math.exp(y / r) * Math.cos(x / r)], list));
-
-const turn = ([x, y], deg) => {
-  const t = (deg * Math.PI) / 180;
-  return [x * Math.cos(t) + y * Math.sin(t), y * Math.cos(t) - x * Math.sin(t)];
-};
-/** A round-ended lobe from a foot, turned to one side, and bent further to it */
-const lobe = ([x, y], deg, long, wide, bend = 0) =>
-  through(
-    (a, b) => turn([a + bend * (b / long) ** 2, b], deg).map((v, i) => v + [x, y][i]),
-    [shape([[0, 0], [-wide * 0.35, long * 0.45], [-wide * 1.3, long], [0, long], [wide * 1.3, long], [wide * 0.35, long * 0.45], [0, 0]], true)],
-  )[0];
-
-/* ------------------------------------------------------------------ the covers of videos */
-
-const FINE = `stroke-width='1' stroke-opacity='.65'`;
-
-function lotus() {
-  const r = 372;
-  const n = 16;
-  const w = (Math.PI * r) / n; // half a palmette's width
-  // each palmette stands in a loop of stem that swells to its shoulder; a bud grows where two loops meet
-  const loop = both([
-    shape([[-w, 0], [-w + 15, 18], [-w + 2, 38], [-w + 8, 60], [-w + 18, 94], [-15, 82], [0, 114], [-13, 91], [-w + 29, 100], [-w + 16, 60], [-w + 9, 38], [-w + 22, 18], [-w, 0]], true),
-  ]);
-  const palmette = [lobe([0, 20], 0, 66, 11), ...both([lobe([0, 20], 26, 62, 10.6, 2), lobe([1, 19], 51, 54, 10, 4), lobe([2, 17], 76, 44, 8.6, 6)])];
-  const veins = [lobe([0, 42], 0, 36, 4.6), ...both([lobe([10, 39], 27, 34, 4.4, 1), lobe([17, 32], 53, 28, 4, 2)])];
-  const curls = both([shape([[0, 20], [-5, 9], [-16, 4], [-26, 6], [-35, 8], [-34, 19], [-26, 18], [-21, 17], [-22, 11], [-26, 12]])]);
-  const bud = moved(w, [whole([[0, 109], [-13, 92], [-13, 76], [0, 68]]), ...both([shape([[-2, 68], [-13, 70], [-24, 82], [-27, 97], [-17, 95], [-11, 90], [-9.4, 84]])])]);
-  const stalk = moved(w, [shape([[0, 4], [0, 25], [0, 46], [0, 66]]), shape([[0, 76], [0, 82], [0, 88], [0, 94]])]);
-
-  // the flower: eight pointed petals side by side, and the tips of eight more behind them
-  const petal = (foot, wide, belly, tip) => whole([[0, tip], [-wide * 0.26, tip - 26], [-wide, belly + 30], [-wide, belly], [-wide, belly - 22], [-wide * 0.62, foot + 4], [0, foot]]);
-  const from = bezier([[-46, 120], [-46, 150], [-12, 156], [0, 182]], 0.36);
-  const behind = shape([from, ...[[16, 172], [6, 180], [0, 198], [-6, 180], [-16, 172]].map((p) => turn(p, -22.5)), turn([-from[0], from[1]], -45)]);
-  return svg(
-    [-520, -520, 1040, 1040],
-    `<defs>${gold('g', 'dark')}` +
-      `<g id='p'><path d='${around(r, [...palmette, ...bud])}' ${tint('dark')}/><path d='${around(r, loop)}' ${tint('dark', 0.3)}/><path d='${around(r, [...stalk, ...curls])}'/><path d='${around(r, veins)}' ${FINE}/></g>` +
-      `<g id='q'><path d='${upright([petal(74, 46, 120, 182)])}' ${tint('dark', 0.08)}/><path d='${upright([petal(88, 34, 122, 166)])}M0-96V-146' ${FINE}/><path d='${upright([behind])}'/></g></defs>` +
-      `<g fill='none' stroke='url(#g)' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'>${turned(n, 'p')}${turned(8, 'q')}` +
-      `<g stroke='${GOLD.dark[1]}'><circle r='357'/><circle r='366'/><circle r='507'/><circle r='516'/></g><g stroke='${GOLD.dark[0]}'>${beads(348, 128, 3.4)}</g></g>`,
-  );
-}
-
-/** Two lines with beads between them, the inside filled with the small tools of a bookbinder: bars laid across each other */
-function binding() {
-  // the edge, drawn k further in: from the top of the roundel, along its lobes and the strap, and back below
-  const edge = (k) => {
-    const lobed = (x, y) => [-x * (1 - k / 165), y * (1 - k / 165)];
-    const arm = 57 - k;
-    const upper = [
-      lobed(0, 172), lobed(32, 172), lobed(56, 160), lobed(57, 139),
-      lobed(88, 166), lobed(166, 88), [k * 0.2 - 139, arm],
-      [-300, arm], [-500, arm], [-700, arm],
-      [-700, arm], [-700, 0], [-700, 0],
-    ];
-    return upright([whole([...upper, ...upper.map(([x, y]) => [x, -y]).reverse().slice(1)])]);
+  const rows = [];
+  for (let r = r0 + 34, i = 0; r < FAR; r *= 1.115, i++) {
+    const points = Array.from({ length: 2 * n }, (_, k) => (180 / n) * (k + (i % 2) / 2)).filter((deg) => r < reach(deg) && isFree(at(r, deg, 0, y0)));
+    const size = f(3.4 * (r / r0) ** 0.55);
+    const faint = Math.max(0.12, 1 - 1.05 * ((r - r0) / (FAR - r0)) ** 0.62);
+    rows.push(`<g opacity='${f(faint)}'>${points.map((deg) => `<use href='#${i % 3 ? 'n' : 's'}' transform='translate(${at(r, deg, 0, y0).map(f).join(' ')})rotate(${f(deg)})scale(${size})'/>`).join('')}</g>`);
+  }
+  const beams = Array.from({ length: n }, (_, k) => (360 / n) * k)
+    .filter((deg) => Math.cos((deg * Math.PI) / 180) > -0.01)
+    .map((deg) => line([at(r0, deg - 1.6), at(FAR, deg - 2.9), at(FAR, deg + 2.9), at(r0, deg + 1.6)], true));
+  const star = Array.from({ length: 16 }, (_, i) => at(i % 2 ? 1 : 1.75, 22.5 * i).map((v) => v.toFixed(2)).join(' ')).join('L');
+  /** An opening like a drop, its point outwards */
+  const hole = (from, to, wide) => {
+    const [a, b] = [0.2, 0.55].map((t) => f(from + (to - from) * t));
+    return `M${from} 0C${a}-${wide} ${b}-${wide} ${to} 0C${b} ${wide} ${a} ${wide} ${from} 0Z`;
   };
-  const ring = 'M88 0A88 88 0 1 0-88 0A88 88 0 1 0 88 0Z';
+  const ramp = (id, where, stops) => `<${where} gradientUnits='userSpaceOnUse' id='${id}'>${stops.map(([t, c, o = 1]) => `<stop offset='${+t.toFixed(3)}' stop-color='${c}'${o < 1 ? ` stop-opacity='${o}'` : ''}/>`).join('')}</${where.split(' ')[0]}>`;
   return svg(
-    [-512, -240, 1024, 480],
-    `<defs>${gold('g', 'dark')}<pattern id='t' width='28' height='28' patternUnits='userSpaceOnUse' patternTransform='rotate(45)' stroke-linecap='round'>` +
-      `<path d='M4 2V12M10 2V12M18 16V26M24 16V26M16 4H26M16 10H26M2 18H12M2 24H12' stroke='${GOLD.dark[1]}' stroke-width='1.3'/>` +
-      `<path d='M0 0h0M14 0h0M28 0h0M0 14h0M14 14h0M28 14h0M0 28h0M14 28h0M28 28h0' stroke='${GOLD.dark[0]}' stroke-width='3'/></pattern></defs>` +
-      `<g fill='none' stroke='url(#g)' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'><path d='${edge(16)}${ring}' fill='url(#t)' fill-rule='evenodd' stroke='none' opacity='.6'/>` +
-      `<path d='${edge(0)}'/><path d='${edge(16)}'/><path d='${edge(8)}' stroke-width='3' stroke-dasharray='0 9'/><path d='${ring}'/><circle r='80'/></g>`,
-  );
-}
-
-/* Petals over each other: the upper edge of each is the lower edge of the two that lie over it */
-const [R, STEP] = [44, 50];
-const under = (k) => [[-R * k, 0], [-R * k, -0.52 * STEP * k], [-0.42 * R * k, -0.74 * STEP * k], [0, -STEP * k]];
-const over = (k) => [[0, STEP * k], [0, 0.48 * STEP * k], [-0.58 * R * k, 0.26 * STEP * k], [-R * k, 0]];
-const EVEN = `vector-effect='non-scaling-stroke'`;   // as fine at any size
-/** `rest` says how many rows still follow below the petal in this row at x: the last ones thin out */
-function petals(ground, [x0, y0, w, h], rest) {
-  const bud = through((x, y) => [x, 24 - y], [lobe([0, 0], 0, 44, 6.4), ...both([lobe([0, 1], 30, 33, 5.6, 3)])]);
-  const all = [];
-  for (let row = 0; row * STEP < h; row++)
-    for (let x = (Math.floor(x0 / R / 2) * 2 + (row % 2)) * R; x < x0 + w + R; x += 2 * R) {
-      const more = rest(x, row);
-      const o = Math.min(1, 0.2 + more * 0.3);
-      if (more >= 0) all.push(`<use href='#${more < 1 ? 'c' : 'a'}' x='${f(x)}' y='${f(row * STEP + y0)}'${o < 1 ? ` opacity='${o.toFixed(2)}'` : ''}/>`);
-    }
-  return svg(
-    [x0, y0, w, h],
-    `<defs><path id='c' d='${upright(both([shape(under(1))]))}' ${EVEN}/>` +
-      `<g id='a'><path d='${upright([whole([...over(0.8), ...under(0.8).slice(1)])])}' ${tint(ground, 0.1)} ${FINE} ${EVEN}/><path d='${upright(bud)}' ${tint(ground, 0.22)} stroke-width='1' ${EVEN}/><use href='#c'/></g></defs>` +
-      `<g fill='none' stroke='${GOLD[ground][1]}' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'>${all.join('')}</g>`,
+    [0, 0, W, H],
+    `<defs>${gold('g', 'dark')}${ramp('o', "linearGradient x1='222' x2='292'", [[0, deep], [1, bright]])}${ramp('b', "radialGradient cx='0' cy='0' r='1000'", [[r0 / 1000, bright, 0.22], [0.6, bright, 0.06], [1, bright, 0]])}` +
+      `<path id='s' d='M${star}Z' fill='${bright}'/><path id='n' d='M-2 0Q0-1 2 0Q0 1-2 0Z' fill='${bright}'/><path id='p' d='${hole(222, 278, 19)}'/><path id='q' d='${hole(280, 296, 5)}'/></defs>` +
+      `<path d='${beams.join('')}' fill='url(#b)' transform='translate(0 ${y0})'/>${rows.join('')}` +
+      `<g transform='translate(0 ${y0})' fill='none' stroke='url(#g)' stroke-width='1.8' stroke-linejoin='round'><circle r='${r0}' fill='#000' fill-opacity='.3' stroke-width='3'/><circle r='${r0 - 6}'/>` +
+      `<g fill='url(#o)' stroke='none'>${turned(n, 'p')}${turned(n, 'q', 180 / n)}</g><circle r='214'/><circle r='200'/><g stroke='${bright}'>${beads(207, 96, 4.6)}</g>` +
+      `<g fill='${middle}'>${rosette({ n: 12, r: 122, rim: 190, width: 11, line: 2 }).replaceAll('#000', middle)}</g></g>`,
   );
 }
 
@@ -186,8 +120,4 @@ export const variables = {
   'orn-mark': mark(`fill='#b8923c'`),
   'orn-mark-open': mark(`fill='none' stroke='#b8923c'`),
 };
-export const files = {
-  'cover-lotus': lotus(),
-  'cover-binding': binding(),
-  'cover-petals': petals('dark', [-640, -300, 1280, 600], (x, row) => 1.7 + 7.2 * (Math.abs(x) / 640) ** 1.7 - row),
-};
+export const files = { 'cover-light': light() };

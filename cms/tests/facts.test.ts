@@ -247,7 +247,7 @@ const NOTHING = 'Work goes on';
 for (const [look, [first, other]] of Object.entries(DRAWINGS)) {
   const says = (sentence: string, gold: number, open = 0, places = [first, other]) => {
     for (const name of places) {
-      const got = counted(draw([listOf(name === first ? [sentence, NOTHING] : [NOTHING, sentence, NOTHING])], look), name);
+      const got = counted(draw([listOf(name === first ? [sentence, NOTHING] : [NOTHING, sentence])], look), name);
       check(got.gold === gold && got.open === open, `${look}, "${sentence}" as ${name}: ${got.gold} and ${got.open} open, not ${gold} and ${open}`);
     }
   };

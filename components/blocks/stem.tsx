@@ -84,7 +84,7 @@ function Lead({ fact, form, tree }: { fact: Drawing; form: Form; tree: boolean }
   return (
     <svg className="crown" viewBox="-200 -200 400 400" aria-hidden="true" focusable="false">
       <g className="to-trunk">
-        <Branch on={phone} widths={[...widths, 2.6]} className="to-trunk--phone" />
+        <Branch on={phone} widths={[...widths, 1.6]} className="to-trunk--phone" />
         <Branch on={two} widths={[...widths, 1.6]} className="to-trunk--two" />
         <g className="to-trunk--two">
           <Petals of={[petal(flame(-1), 26, 6, -46, [200, -150], 1.4), petal(KEEL, 38, 8.4, 5, [200, -159], 1.6)]} />

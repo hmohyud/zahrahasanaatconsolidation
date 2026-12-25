@@ -40,11 +40,9 @@
   justify-items: center;
   background: var(--ground);
 }
-.page-content .video-cover { color: var(--color-accent-pale); text-decoration: none; }
+.page-content a.video-cover { color: var(--color-accent-pale); text-decoration: none; }
 .video-cover:focus-visible { outline: 3px solid var(--color-accent-pale); outline-offset: -6px; }
-.video-cover--lotus { background: url('../art/cover-lotus.svg') center / 165cqmin no-repeat var(--ground); }
-.video-cover--binding { --ground: var(--color-dark); background: url('../art/cover-binding.svg') center / max(100cqw, 213.4cqh) no-repeat var(--ground); }
-.video-cover--petals { --ground: var(--ground-1); background: url('../art/cover-petals.svg') top center / clamp(100cqw, 213.4cqh, 160cqw) no-repeat var(--ground); }
+.video-cover--drawn { background: url('../art/cover-light.svg') 0 0 / auto min(172cqh, 107cqw) no-repeat var(--ground); }
 
 .page-content .video-cover img { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; object-fit: cover; object-position: 50% 25%; }
 .video-cover--photo { --ground: rgba(var(--wash), 0.5); }
@@ -171,8 +169,8 @@
 .related-links a:hover::after { transform: translateX(4px); }
 /* for names below their picture; unseen at every width, or it would flash up when a window grows wide */
 .related-label { text-decoration: underline transparent 1px; text-underline-offset: 0.2em; transition: text-decoration-color var(--transition); overflow-wrap: anywhere; }
-/* the picture gives way where a word 6.5rem wide would not fit beside it: longer ones are rare, and break */
-.tile { position: relative; flex: 0 0 min(116px, 100% - 8.6rem); align-self: stretch; margin: -0.75rem 0 -0.75rem -1.1rem; overflow: hidden; background: linear-gradient(140deg, var(--ground-2), var(--ground-5)); }
+/* the picture gives way where words 9rem wide would not fit beside it: longer ones are rare, and break */
+.tile { position: relative; flex: 0 0 min(116px, 100% - 11.4rem); align-self: stretch; margin: -0.75rem 0 -0.75rem -1.1rem; overflow: hidden; background: linear-gradient(140deg, var(--ground-2), var(--ground-5)); }
 .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 30%); scale: var(--zoom, none); transform-origin: var(--focus, 50% 30%); transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); }
 .related-links a:hover .tile img { transform: scale(1.04); }
 /* stories without a photo all have the vine: one after the other in a list, each shows another part of it */
@@ -220,6 +218,11 @@
   .related--tall .related-label { text-wrap: balance; }
   .related--tall a:hover .related-label { text-decoration-color: var(--color-accent); }
   .related--tall a::after { display: none; }
+}
+/* narrower pictures: the name keeps clear of the arrow, but takes no more lines than it must */
+@media (min-width: 45em) and (max-width: 74.99em) {
+  .related--tiles a::after { margin-right: 1.1rem; }
+  .related--tiles .related-label { padding-inline: 1.1rem 2.6rem; font-size: 1.3rem; }
 }
 @media (min-width: 60em) {
   .related { text-align: center; }
@@ -402,9 +405,10 @@
   .contents ol { columns: 2; column-gap: 3.5rem; padding-top: 0.6rem; -webkit-mask: none; mask: none; }
   .contents li { break-inside: avoid; }
   .contents a { align-items: last baseline; padding-block: 0.42rem; }
-  /* grains of gold lead from the last word of a name to its number: they stand where that word ends, and what is too long is cut off */
-  .contents a span { position: relative; flex: 1; padding-right: 1.5rem; overflow: hidden; }
-  .contents a span::after { content: ''; position: absolute; width: 100%; height: 3px; margin: 0.68em 0 0 0.6rem; background: radial-gradient(circle, var(--color-accent) 0.9px, transparent 1.3px) left / 8px 3px repeat-x; }
+  /* grains of gold lead from the last word of a name to its number. They stand in its last line like a word that takes no room there,
+     and what is too long is cut off */
+  .contents a > span { flex: 1; padding-right: 1.5rem; overflow: hidden; }
+  .contents a > span::after { content: ''; display: inline-block; box-sizing: border-box; width: 120%; height: 3px; margin-right: -120%; padding-left: 0.6rem; background: radial-gradient(circle, var(--color-accent) 0.9px, transparent 1.3px) left / 8px 3px repeat-x content-box; }
   .contents a::after { min-width: 1.6rem; text-align: right; }
 }
 @media (max-width: 959px) {

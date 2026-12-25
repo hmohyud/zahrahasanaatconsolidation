@@ -29,10 +29,10 @@
 .page-content .prose > :last-child { margin-bottom: 0; }
 .page-content .prose > h3:not(:first-child) { margin-top: 2.25rem; }
 
-/* The page's first words begin with a large letter, but not where they are a label ("Date: …") */
+/* The page's first words begin with a large letter, but not where they are a label ("Date: …") or a year is drawn before them (lists.css) */
 @media (max-width: 959px) { .prose--first { --initial: 2; } }
-.prose--first:is(.prose--columns, .prose--page), :is(.opening-words, .part-words) > .prose--first, .story-bar + .part > .media-row { --initial: 2; }
-.prose--first > p:first-child:not(:has(> strong:first-child))::first-letter,
+.prose--first:is(.prose--columns, .prose--page, .prose--timeline), :is(.opening-words, .part-words) > .prose--first, .story-bar + .part > .media-row { --initial: 2; }
+.prose--first > p:first-child:not(:has(> strong:first-child)):where(:not([data-year], [data-day]))::first-letter,
 .story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child::first-letter {
   -webkit-initial-letter: var(--initial);
   initial-letter: var(--initial);   /* as high as two lines, and it stands on the second */
@@ -43,7 +43,7 @@
 }
 /* Firefox doesn't know that yet: there the size is worked out from the text's own (--initial-size, for a lead) */
 @supports not ((initial-letter: 2) or (-webkit-initial-letter: 2)) {
-  .prose--first > p:first-child:not(:has(> strong:first-child))::first-letter,
+  .prose--first > p:first-child:not(:has(> strong:first-child)):where(:not([data-year], [data-day]))::first-letter,
   .story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child::first-letter {
     float: left;
     margin: 0.115em 0.12em 0 0;
@@ -97,8 +97,10 @@
   .part--tablet > .part-words { grid-area: 1 / 1; align-self: center; }
   .part--tablet.part--right > .part-words { grid-column: 2; }
   .part--tablet > .part-words ~ * { grid-column: 1 / -1; }
-  .part--tablet.part--left::before { grid-area: 1 / 2 / 2 / auto; }
-  .part--tablet.part--right::before { grid-area: 1 / auto / 2 / 2; }
+  /* the drawing reaches the section's edges, where they cut it; under it, too, if nothing follows the words */
+  .part--tablet.part--left::before { grid-area: auto / 2 / auto / auto; }
+  .part--tablet.part--right::before { grid-area: auto / auto / auto / 2; }
+  .part--tablet:has(> .part-words + *)::before { grid-row-end: 2; }
 }
 
 /* ---------- a wide screen ---------- */
@@ -142,13 +144,15 @@
   /* a paragraph that leads into a list stays whole; if the two are all there is, each has a column of its own */
   .prose--columns > p:has(+ :is(ul, ol)) { break-inside: avoid; }
   .prose--columns > :is(p:first-child, :is(h2, h3, h4):first-child + p) + :is(ul, ol):last-child:not(:has(> :nth-child(7))) { break-before: column; }
-  .prose--columns p:is(:has(> img), :has(> strong:only-child)) { break-after: avoid; }   /* a photo and its caption, a label and its text */
+  .prose--columns p:is(:has(> img), .label) { break-after: avoid; }   /* a photo and its caption, a label and its text (components/RichBody.tsx) */
   /* Safari and Firefox don't know "break-after: avoid". A heading and its short text are one box there (.kept),
      and any other heading reaches, unseen, over the first three lines of its text: a box isn't cut in two */
   .prose--columns :is(.kept, h2) { break-inside: avoid; }
   .prose--columns > :is(h2, h3, h4)::after { content: ''; display: block; height: 6.8rem; margin-bottom: -6.8rem; }
   .prose--centre, .prose--lead { max-width: 58rem; margin-inline: auto; text-align: center; font-size: 1.2rem; text-wrap: balance; }
   .prose--lead { font: 500 clamp(1.5rem, 1.1rem + 0.9vw, 1.85rem) / 1.5 var(--font-display); }
+  /* the marks of a list in the middle stay with its lines */
+  .page-content :is(.part > .prose--lead, .prose--centre:not(.part-words > *, .opening-words > *)) > :is(ul, ol) { width: fit-content; margin-inline: auto; text-align: left; }
   .prose--page { max-width: 44rem; margin-inline: auto; }
   .part:not(.part--opening) > :is(.prose--centre, .prose--lead).prose--first > p:first-child::first-letter { float: none; -webkit-initial-letter: normal; initial-letter: normal; margin: 0; font: inherit; color: inherit; }
   .page-content :is(.part) > .btn-row { justify-content: center; }
@@ -170,6 +174,51 @@
   :is(.part-words, .opening-words) > :first-child::before { margin-left: 0; }
   .part-words.ruled > :first-child::after { margin-left: 0; background: var(--orn-lozenge) left / 36px 12px no-repeat, linear-gradient(to right, var(--color-accent), transparent) right / 110px 1px no-repeat; }
 
+  /* What follows the words beside a drawing. Photos that end the section stand under the words, and the drawing runs on beside them
+     to its foot */
+  .part.art.part--left > .part-words + .gallery:last-child .img-gallery { max-width: calc((200% - 2.75rem) / 3); margin-inline: 0 auto; }
+  .part.art.part--right > .part-words + .gallery:last-child .img-gallery { max-width: calc((200% - 2.75rem) / 3); margin-inline: auto 0; }
+  .part.art:is(.part--left, .part--right):has(> .part-words + .gallery:last-child)::before { grid-row-end: auto; }
+  .part:is(.art--scroll, .art--meadow):has(> .part-words + .gallery:last-child)::before { opacity: 1; }
+  /* Anything else has the whole width, and the drawing ends over it. So the room that it asks for at its foot is under the words
+     there, and one that the section's edge would cut dissolves. (The caravan road ends by itself, and so does the trunk of a tree
+     beside many words that lead to photos) */
+  .part.art:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)):not(.art--road, .art--trunk:has(> .gallery)) { padding-bottom: var(--band); }
+  .part.art:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)):not(.art--road, .art--trunk:has(> .gallery)) > .part-words { margin-bottom: calc(var(--band) + var(--room-below, 0rem)); }
+  .part.art.part--right:has(> .part-words + :not(.gallery:last-child, .list--beside)):not(.art--road, .art--trunk) > .gallery .img-gallery { max-width: max(var(--all, 99) * 36rem, (var(--all, 99) * 36rem - 92%) * 999); margin-inline: auto; }   /* as after words on the left (photos.css) */
+  .part.art--streams:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask-image: linear-gradient(to top, transparent, #000 9rem); mask-image: linear-gradient(to top, transparent, #000 9rem); }
+  .part.art--shards:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --fade: linear-gradient(to top, transparent, #000 9rem); }
+  .part.art--pot:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --fade: linear-gradient(to top, transparent, #000 9rem, #000 84%, transparent); }
+  .part.art--ribbed-dome:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --fade: radial-gradient(130% 100% at 100% 0, #000 55%, transparent); }
+  .part.art--pond:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask: linear-gradient(to top, transparent, #000 9rem), var(--drawing) var(--lay); -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), var(--drawing) var(--lay); mask-composite: intersect; }
+  .part:is(.art--climber, .art--palm):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask: linear-gradient(to top, transparent, #000 7rem), var(--plant) var(--from) / contain no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 7rem), var(--plant) var(--from) / contain no-repeat; mask-composite: intersect; }
+  .part.art--screen:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) var(--place) / var(--size) repeat-y; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) var(--place) / var(--size) repeat-y; mask-composite: intersect; }
+  .part.art--table:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before {
+    --shown: linear-gradient(to right, transparent 25%, #000 46%), linear-gradient(to top, transparent calc(var(--w) * 0.1333 - 3.2rem), #000 calc(var(--w) * 0.1333 + 5.8rem));
+    -webkit-mask: var(--shown);
+    -webkit-mask-composite: source-in;
+    mask: var(--shown);
+    mask-composite: intersect;
+  }
+  .part.art--paving:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --fade: radial-gradient(var(--wide) calc(0.45 * var(--wide)) at 100% 35%, #000 25%, transparent 95%); }
+  .part.art--herbs:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { grid-row: 1 / 2; }
+  .part:is(.art--crystal, .art--ivory):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { bottom: 0; }
+  /* those as wide as the window need their height over it */
+  .part:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { min-height: 0; grid-template-rows: minmax(calc(var(--wide) * var(--high) / 1440 - var(--band)), auto); }
+  /* and the highest go only as far as the words */
+  .part:is(.art--astrolabe, .art--quarter):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { bottom: 0; aspect-ratio: auto; -webkit-mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 0 / 100% auto no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 0 / 100% auto no-repeat; mask-composite: intersect; }
+  .part.art--kites:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { inset-block: 0; aspect-ratio: auto; -webkit-mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 max(35% + min(9.975vw, 8.97rem), 100%) / 100% auto no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 max(35% + min(9.975vw, 8.97rem), 100%) / 100% auto no-repeat; mask-composite: intersect; }
+  .part.art--lustre:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --fade: linear-gradient(#000 calc(50% - 2rem), transparent calc(50% + 7rem)); }
+  .part.art--lustre:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { inset-block: auto 7rem; margin-bottom: -108%; transform: none; }   /* its middle 7rem over the words' foot */
+  .part.art--lustre.part--right:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { transform: scaleX(-1); }
+  .part.art--steelyard:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { grid-template-rows: minmax(calc(min(36vw, 36.5rem) + 1.5rem - var(--band-above, var(--band)) - var(--room-above)), auto); }   /* the pan hangs over what follows */
+  .part.art--rope:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { bottom: 0; height: auto; -webkit-mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 0 / 100% calc(var(--rows) * 4.5rem) no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 0 / 100% calc(var(--rows) * 4.5rem) no-repeat; mask-composite: intersect; }
+  /* plants from edge to edge stand on the ground that ends with the words */
+  .part:is(.art--scroll, .art--meadow):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --high: 41.7vw; --room-below: 0rem; min-height: 0; grid-template-rows: minmax(calc(var(--high) - var(--band)), auto); }
+  .part.art--meadow:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --high: min(35.5vw, 35.5rem); }
+  .part:is(.art--scroll, .art--meadow):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { grid-area: auto / auto / 2; opacity: 1; }
+  .part.art--meadow:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask: linear-gradient(to top, transparent, #000 5rem), var(--plant) right bottom / min(100%, 100rem) auto no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 5rem), var(--plant) right bottom / min(100%, 100rem) auto no-repeat; mask-composite: intersect; }
+
   /* the opening: words on one side, on the other the page's sections or a drawing that melts into the page */
   .part--opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(3.5rem, 7vw, 6.5rem); align-items: center; }
   .page-content .part--opening > * { margin: 0; }
@@ -184,4 +233,14 @@
   .page-content .part--opening > .opening-art--dome { margin: 0 calc(-1 * var(--to-window)) calc(-1 * var(--band)) 0; background-position: right bottom; }
   /* the round table is as high as the section, and comes in through the window's edge */
   .page-content .part--opening > .opening-art--table { --high: calc(21rem + 2 * var(--band)); min-height: var(--high); margin: calc(-1 * var(--band)) calc(-1 * var(--to-window)) calc(-1 * var(--band)) 0; background-position: right calc(-0.32 * var(--high)) top 50%; background-size: auto calc(1.06 * var(--high)); mask-image: linear-gradient(90deg, transparent, #000 6rem); }
+}
+/* the letter lies beside the words on a tablet, too */
+@media (min-width: 700px) and (max-width: 959px) {
+  .part--opening:has(> .opening-art--letter) { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); column-gap: 2.5rem; align-items: center; }
+  .page-content .part--opening:has(> .opening-art--letter) > * { margin: 0; }
+  .page-content .part--opening > .opening-art--letter { display: block; align-self: stretch; min-height: 21rem; margin: calc(-1 * var(--band)) calc(-1 * var(--to-window) - 6vw) calc(-1 * var(--band)) -3vw; background: right center / contain no-repeat; }
+}
+@media (min-width: 720px) {   /* these stand beside the words on a tablet, too */
+  .part:is(.art--trunk:not(:has(> .gallery)), .art--rays):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask-image: linear-gradient(to top, transparent, #000 9rem); mask-image: linear-gradient(to top, transparent, #000 9rem); }
+  .part.art--circles:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask: linear-gradient(to top, transparent, #000 9rem), linear-gradient(to right, transparent, #000 9rem); -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), linear-gradient(to right, transparent, #000 9rem); mask-composite: intersect; }
 }

@@ -32,6 +32,10 @@
   .art.art--meadow { --room-below: min(50vw, 17.5rem); }
   .part.art--grapes { --band-above: var(--band); --room-above: min(47vw, 16rem); }
 }
+/* on a tablet a call and its button, with no other words, have room beside the meadow: they stand on the ground that it grows from */
+@media (min-width: 640px) and (max-width: 959px) {
+  .part.art--meadow:has(> .part-words:last-child):not(:has(.prose > :not(.call))) { --room-below: 3.5rem; display: flex; flex-direction: column; justify-content: flex-end; min-height: 21rem; }
+}
 @media (min-width: 600px) and (max-width: 959px) {
   .art.art--scroll { --room-below: calc(41.7vw - 1.75rem); } /* the drawing is 41.7vw high */
   .art.art--scroll::before { -webkit-mask: var(--plant) bottom / 100% auto no-repeat; mask: var(--plant) bottom / 100% auto no-repeat; }
@@ -110,6 +114,7 @@
     text-align: left;
   }
   .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child { width: min-content; min-height: 0; font-size: calc(var(--unit) * min(1, 7.6 / var(--longest))); line-height: 0.92; overflow-wrap: normal; }
+  .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child:not(:has(+ .topics--list)) { line-height: 1.04; }   /* a y or a g in the first line keeps clear of the second */
   .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child::before { content: none; }
   @media (min-width: 960px) {
     :is(.art--sprig.part--headed, .art--sprig > .part--headed) {

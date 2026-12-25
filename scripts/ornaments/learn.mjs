@@ -11,6 +11,7 @@ export const files = {
   kites: kites(),
   'kites-s': kitesSmall(),
   steelyard: steelyard(),
+  'steelyard-far': steelyard(760),
   'steelyard-s': steelyardSmall(),
   painting: painting(),
   'painting-s': paintingSmall(),

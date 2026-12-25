@@ -30,15 +30,18 @@
 .crown { position: absolute; left: 0; top: 0; width: calc(400 * var(--u)); height: calc(400 * var(--u)); }
 .stem .fact--lead .fact-words { position: relative; display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; min-height: calc(var(--drawings) * 400 * var(--u)); padding-inline: calc(var(--drawings) * 84 * var(--u)); text-align: center; font-size: max(calc(var(--small) * var(--u)), 1rem); text-wrap: pretty; }
 .stem .fact--lead .fact-figure { --large: calc(var(--figure) * var(--u)); --column: calc(256 * var(--u)); }
-.stem .fact--lead .trunk { top: calc(444 * var(--u)); height: calc(100% - 444 * var(--u)); }
+.stem .fact--lead .trunk { top: calc(444 * var(--u)); height: calc(100% - 444 * var(--u)); clip-path: inset(0); }   /* Safari draws one without a height as high as its viewBox */
 .stem.form--arch .fact--lead .fact-words { justify-content: start; padding-top: calc(var(--drawings) * 126 * var(--u)); }
 .stem.has-lamp .fact--lead .fact-words { padding-top: calc(var(--drawings) * 160 * var(--u)); }
+/* words without a figure fill their lines: they stand where the arch is wide enough for them */
+.stem.form--arch .fact--lead:not(:has(.fact-figure)) .fact-words { padding-top: calc(var(--drawings) * 160 * var(--u)); padding-inline: calc(var(--drawings) * 105 * var(--u)); }
 .form--arch .fact--lead .fact-figure { --column: calc(236 * var(--u)); }
 
 /* ---------- the others, one under the other beside the trunk ---------- */
 .stem .fact:not(.fact--lead) { box-sizing: border-box; min-height: calc(var(--plant) + 1.6rem); padding-block: 0.875rem; padding-left: calc((1 - var(--s)) / 2 * var(--zone)); padding-right: calc((1 + var(--s)) / 2 * var(--zone)); align-content: center; }
 .trunk { position: absolute; top: 0; left: calc(50% + var(--s) * (50% + var(--edge)) - 12px); width: 24px; height: 100%; }
 .stem > :last-child > .fact:last-child .trunk { height: calc(100% + var(--under)); }   /* it grows out of the foot of the section */
+@container card (max-width: 36.99rem) { .stem .fact--lead .trunk { left: calc(100% - 12px); } }   /* the crown is wider than the words under it, by --edge on this side */
 .bloom { position: absolute; }
 .bloom--twig { left: calc(50% + var(--s) * (50% + var(--edge)) - var(--plant) / 2); top: calc(50% - 0.62 * var(--plant)); width: var(--plant); height: var(--plant); transform-origin: 50% 100%; rotate: calc(var(--s) * -42deg); }
 .bloom--head { --sign: calc(0.92 * var(--plant)); }
@@ -50,7 +53,7 @@
   .stem { --u: calc(100cqi / 860); --edge: 0px; --plant: calc(var(--drawings) * 7rem); --sign: calc(var(--drawings) * 5.6rem); --air: 1rem; }
   .stem > :is(ul, ol) { grid-template-columns: calc(392 * var(--u)) minmax(0, 1fr); }
   .stem .fact--lead { grid-row: 1 / span var(--beside); }
-  .stem .fact:not(.fact--lead) { --s: var(--two); --column: calc(392 * var(--u) - var(--zone)); }
+  .stem .fact:not(.fact--lead) { --s: var(--two); --column: calc((430 - 38 * var(--s)) * var(--u) - var(--zone)); }   /* the right one is wider */
   .stem .fact--lead .trunk, .to-trunk--phone { display: none; }
   .to-trunk--two { display: block; }
   .stem .fact:nth-child(2) .trunk { top: calc(38 * var(--u)); height: calc(100% - 38 * var(--u)); }
@@ -77,6 +80,7 @@
   .on-wave { display: grid; grid-template-rows: minmax(calc(166 * var(--u) + 3.6rem), auto) calc(100 * var(--u)) auto; }
   .on-wave > :is(ul, ol) { display: contents; }
   .on-wave > .highlight-head { grid-area: 1 / 1; margin: 0; }
+  .on-wave > .highlight-head:has(> p) { padding-bottom: calc(166 * var(--u)); }   /* words over the crown, not in it */
   .on-wave > .wave { display: block; grid-area: 2 / 1; width: 100%; height: 100%; }
   .on-wave :is(.trunk, .to-trunk, .shoot--side) { display: none; }
   .on-wave .shoot--wave { display: inline; }

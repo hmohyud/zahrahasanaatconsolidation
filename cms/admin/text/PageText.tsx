@@ -11,17 +11,20 @@ import Cogs from './Cogs';
 import { newStep, type Aim, type Change } from './Drawer';
 import type { PageInfo } from './drawing';
 import { PageEditing, STEP } from './editing';
-import { extensions } from './nodes';
+import { CHANGED, extensions } from './nodes';
 import PageDrawer, { linksOn, type Stand, type Subject } from './PageDrawer';
 import Toolbar from './Toolbar';
+import { placeIn, type Path } from './ways';
 
 type Props = {
   info: PageInfo;
   /** A new number says that the text was replaced from outside, as an undo does */
   stamp: number;
   readOnly: boolean;
-  /** A new number asks for the settings of the whole page, and for a part of them, if there is one */
-  asked: { n: number; first: string };
+  /** A new number asks for the settings of the whole page, for a part of them or for one, if it says so, or else for something in the text, by its way through the file */
+  asked: { n: number; first?: string; setting?: Path; way?: Path };
+  /** In an earlier version: what differs from the one before it */
+  changed?: Path[];
   /** Nothing is written yet, and whoever made the page is about to */
   isNew: boolean;
   stand: Stand;
@@ -33,7 +36,7 @@ type Props = {
   onChange: Change;
 };
 
-export default function PageText({ info, stamp, readOnly, asked, isNew, stand, dirty, onStand, onChange }: Props) {
+export default function PageText({ info, stamp, readOnly, asked, changed, isNew, stand, dirty, onStand, onChange }: Props) {
   const article = useRef<HTMLElement>(null);
   const [text, setText] = useState<PageEditing | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -88,8 +91,17 @@ export default function PageText({ info, stamp, readOnly, asked, isNew, stand, d
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, stamp, around]);
 
-  const show = useCallback((subject: Subject, first = '', tapped?: Element | null) => {
-    setAim({ first, tapped, n: ++taps.current });
+  useEffect(() => {
+    if (!text) return;
+    article.current!.querySelectorAll(`[${CHANGED}]`).forEach((el) => el.removeAttribute(CHANGED));
+    for (const [, , block] of (changed || []).filter(([field]) => field === 'body')) {
+      const spot = placeIn(text.text, [block]);
+      if (spot) (spot.isLook ? text.partOf(spot.from) : text.elementOf(spot.from))?.setAttribute(CHANGED, '');
+    }
+  }, [text, stamp, changed]);
+
+  const show = useCallback((subject: Subject, first = '', more: Pick<Aim, 'tapped' | 'setting'> = {}) => {
+    setAim({ first, ...more, n: ++taps.current });
     setOpen(subject);
   }, []);
   const close = useCallback(() => {
@@ -98,7 +110,7 @@ export default function PageText({ info, stamp, readOnly, asked, isNew, stand, d
   }, [text]);
   useEffect(() => {
     if (!text) return;
-    text.onThing = (thing, tapped) => (thing === 'drawing' ? show('page', 'drawing') : show('block', '', tapped));
+    text.onThing = (thing, tapped) => (thing === 'drawing' ? show('page', 'drawing') : show('block', '', { tapped }));
     text.onTools = (key) => {
       if (key === 'Escape' && open) return close();
       document.querySelector<HTMLElement>(open ? '.cms-drawer' : '.cms-toolbar [data-first]')?.focus();
@@ -113,11 +125,21 @@ export default function PageText({ info, stamp, readOnly, asked, isNew, stand, d
   }, []);
   const seen = useRef(asked.n);
   useEffect(() => {
-    if (seen.current === asked.n) return;
+    if (!text || seen.current === asked.n) return;
     seen.current = asked.n;
-    setAim({ first: asked.first });
-    setOpen((now) => (now === 'page' && !asked.first ? null : 'page'));
-  }, [asked]);
+    const { first = '', setting, way } = asked;
+    if (!way) {
+      setAim({ first, setting, n: ++taps.current });
+      return setOpen((now) => (now === 'page' && !first && !setting ? null : 'page'));
+    }
+    const spot = placeIn(text.text, way);
+    if (!spot) return;
+    if (spot.isLook) text.select(spot.from + 1);
+    else if (spot.setting || spot.isLink) text.select(spot.from, spot.to);
+    else text.select(spot.to);
+    if (spot.setting) show(spot.isLook ? 'section' : 'block', '', { setting: spot.setting });
+    else if (spot.isLink) text.onLink();
+  }, [asked, text, show]);
 
   return (
     <>

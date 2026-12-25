@@ -53,7 +53,7 @@
 :is(.gold--quiet, .gold--none) .index-page::before,
 :is(.gold--quiet, .gold--none) :is(.btn-row--panels a, .related--court .related-links)::before,
 :is(.gold--quiet, .gold--none) :is(.site-nav, .lost-page, .search-page .page-hero-bg, .sprig)::after { content: none; }
-:is(.gold--quiet, .gold--none) :is(.video-cover--lotus, .video-cover--binding, .video-cover--petals) { background-image: none; }
+:is(.gold--quiet, .gold--none) .video-cover--drawn { background-image: none; }
 :is(.gold--quiet, .gold--none) .sprig { padding: 0; }
 :is(.gold--quiet, .gold--none) .index-page { --band: 0px; }
 @media (min-width: 60em) { :is(.gold--quiet, .gold--none) .related--court .related-links { margin-top: 2.5rem; } }

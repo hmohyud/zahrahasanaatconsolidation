@@ -9,6 +9,7 @@
  * a few words (cms/shared/why.mjs explains them). An empty list means the
  * document is safe to store and publish.
  */
+import { EMAILS } from '../../lib/blocks.mjs';
 import { BLOCKS, LEAF_BLOCKS, KINDS, LIMITS, SLUG, RESERVED_SLUGS, STORY_PREFIX, HEK_INLINE, HEK_KEY, HEK_BASE } from './schema.mjs';
 import { emailProblem, urlProblem } from './urls.mjs';
 import { BAD_LINE_CHARS as CONTROL_LINE, BAD_TEXT_CHARS as CONTROL_TEXT } from './chars.mjs';
@@ -101,7 +102,11 @@ function checkField(field, v, path, r, depth) {
       }
       return;
     case 'text':
-      return checkLine(v, field.max || LIMITS.text, path, r, true);
+      checkLine(v, field.max || LIMITS.text, path, r, true);
+      if (field.emails && typeof v === 'string' && v.length <= LIMITS.text) {
+        for (const address of v.split(EMAILS).filter((_, i) => i % 2)) if (emailProblem(address)) r.add(path, `"${address.slice(0, 60)}" ${emailProblem(address)}`);
+      }
+      return;
     case 'link':
     case 'image':
     case 'video':

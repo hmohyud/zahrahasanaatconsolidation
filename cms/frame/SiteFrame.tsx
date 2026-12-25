@@ -21,12 +21,17 @@ import { createPortal } from 'react-dom';
 import type { StoryCard } from '../../components/StoriesView';
 import type { Tile } from '../../lib/content';
 import { siteClasses } from '../../lib/looks.mjs';
+import { cardOf } from '../../lib/stories';
+import { asset } from '../../lib/url';
 import { Forms, parted, type FormContext } from '../admin/FieldForm';
 import { frameCss } from '../admin/styles';
-import { is, WIDE } from '../admin/text/beside';
+import { is, isCalm, WIDE } from '../admin/text/beside';
+import { photoSizes, withNotes } from '../admin/text/drawing';
 import { newStep, type Change } from '../admin/text/Drawer';
 import type { Stand } from '../admin/text/PageDrawer';
+import { CHANGED } from '../admin/text/nodes';
 import PageText from '../admin/text/PageText';
+import type { Path } from '../admin/text/ways';
 import Tips from '../admin/Tip';
 import { destination, editorOrigin, historyKey, isSaving, reportActivity, slugOf } from '../admin/util';
 import { applyChange, fieldsAt, harmless, markDocument, valueAt } from '../shared/tagging.mjs';
@@ -51,6 +56,10 @@ type DocMessage = {
   menus: boolean; // the menus and footer are what is being edited: a click on one of their links goes nowhere
   focus: string; // what is to be edited at once: with the menus its place in them (e.g. 'nav.2'), or LOOK; for a new page 'body'
   under: string; // with the menus: the page they were opened from, drawn beneath them
+  again: boolean; // someone comes back to it: it stands where it stood
+  phone: boolean; // it is shown as on a phone
+  changed: Path[] | null; // in an earlier version: what differs from the one before it
+  stories: Record<string, any> | null; // on the page that lists them: those published since the website was built, null for one taken off
   site: any | null;
   home: any | null;
   index: { id: string; kind: any; title: string }[];
@@ -88,10 +97,24 @@ function takeMedia(pending: any) {
   (window as any).__cmsMedia = media;
 }
 const object = (value: any) => (value && typeof value === 'object' ? value : null);
+/** What some settings of a page are seen at, besides those whose words are on it */
+const SEEN_AT: [setting: RegExp, holder: string][] = [
+  [/^look[.]drawing/, '.opening-art'],
+  [/^look[.]headings/, '.part--headed > :first-child'],
+  [/^look[.]ending/, '.page-content > .part:last-child'],
+  [/^(hero|look)/, '.page-hero'],
+  [/^related/, '.related'],
+];
+
 /** An undo can take away what the drawer is about */
 const isThere = (data: any, thing: string) => !/\d$/.test(thing) || valueAt(data, pathOf(thing)) !== undefined;
 
-export default function SiteFrame({ site: builtSite, home: builtHome, stories, tiles }: { site: any; home: any; stories: StoryCard[]; tiles: Record<string, Tile> }) {
+type Built = { site: any; home: any; stories: StoryCard[]; tiles: Record<string, Tile>; photos: Record<string, [w: number, h: number]> };
+export default function SiteFrame({ site: builtSite, home: builtHome, stories: builtStories, tiles: builtTiles, photos }: Built) {
+  const [stories, tiles] = useMemo(() => {
+    for (const [src, [w, h]] of Object.entries(photos)) photoSizes.set(asset(src)!, { w, h });
+    return [withNotes(builtStories), withNotes(builtTiles)] as [StoryCard[], Record<string, Tile>];
+  }, [builtStories, builtTiles, photos]);
   const editor = useMemo(() => editorOrigin(), []);
   const [doc, setDoc] = useState<DocMessage | null>(null);
   const docNow = useRef<DocMessage | null>(null);
@@ -102,11 +125,13 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
   const pickCount = useRef(0);
   const beneath = useRef<Beneath | null>(null);
   // the thing whose drawer is open, by its place in the document, and the part of its face that is seen at first
-  const [opened, setOpen] = useState<{ turn: number; at: string; first: string } | null>(null);
-  const show = useCallback((at: string, first = '') => setOpen({ turn: docNow.current!.turn, at, first }), []);
+  const [opened, setOpen] = useState<{ turn: number; at: string; first: string; setting?: Path; n?: number } | null>(null);
+  const shows = useRef(0);
+  const show = useCallback((at: string, first = '', setting?: Path) => setOpen({ turn: docNow.current!.turn, at, first, setting, n: ++shows.current }), []);
   const open = doc && !doc.locked && opened?.turn === doc.turn && isThere(doc.data, opened.at) ? opened : null;
   // the same for a page with a text, which has a drawer of its own: a new number asks for it
-  const [asked, setAsked] = useState({ n: 0, first: '' });
+  const [asked, setAsked] = useState<React.ComponentProps<typeof PageText>['asked']>({ n: 0 });
+  const ask = useCallback((what: Omit<typeof asked, 'n'> = {}) => setAsked(({ n }) => ({ n: n + 1, ...what })), []);
   // Changes are shown here at once and sent to the editor, which applies them
   // and sends the document back. Older copies still on their way are ignored.
   const localSeq = useRef(0);
@@ -166,6 +191,26 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
     [send],
   );
 
+  // A place in the document that the editor sends someone to: its words are typed where they stand, anything else is in a drawer
+  const came = useRef(0); // the document that arrived last
+  const [goal, setGoal] = useState<{ turn: number; path: Path } | null>(null);
+  useEffect(() => {
+    if (!goal || !doc || (goal.turn === doc.turn && doc.locked)) return;
+    setGoal(null);
+    const { turn, path } = goal;
+    if (turn !== doc.turn || !path.length) return;
+    typing.current?.end();
+    const at = path.join('.');
+    const [el] = places.current.get(at) || [];
+    const setting = path.filter((key) => typeof key === 'string').slice(-1);
+    el?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    if (type(el, at, 'end')) setOpen(null);
+    else if (doc.kind !== 'page' && doc.kind !== 'story') show(at in BANDS ? at : around(at), '', setting);
+    else if (path[0] === 'body') ask({ way: path.slice(2) });
+    else if (path[0] === 'related') ask({ first: `links${path[1]}`, setting: path.slice(2) });
+    else ask({ setting });
+  }, [goal, doc, type, show, ask]);
+
   // instructions come only from the editor's own address
   useEffect(() => {
     if (!editor || window.parent === window) return;
@@ -185,8 +230,9 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
         }
         if (before && before.kind !== 'site') beneath.current = { kind: before.kind, docId: before.docId, data: before.data };
         takeMedia(m.pending);
+        came.current = Number(m.turn) || 0;
         setDoc({
-          turn: Number(m.turn) || 0,
+          turn: came.current,
           kind: m.kind,
           docId: String(m.docId),
           data: m.data,
@@ -198,6 +244,10 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
           menus: !!m.menus,
           focus: typeof m.focus === 'string' ? m.focus : '',
           under: String(m.under || ''),
+          again: !!m.again,
+          phone: !!m.phone,
+          changed: Array.isArray(m.changed) ? m.changed : null,
+          stories: object(m.stories),
           site: object(m.site),
           home: object(m.home),
           index: Array.isArray(m.index) ? m.index : [],
@@ -209,8 +259,10 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
       } else if (m.type === 'settings') {
         const { kind, view, turn } = docNow.current || ({} as Partial<DocMessage>);
         const at = view ? VIEWS[view] : '';
-        if (kind === 'page' || kind === 'story') setAsked(({ n }) => ({ n: n + 1, first: '' }));
+        if (kind === 'page' || kind === 'story') ask();
         else setOpen((now) => (now?.at === at && now.turn === turn ? null : { turn: turn!, at, first: '' }));
+      } else if (m.type === 'go' && Array.isArray(m.path)) {
+        setGoal({ turn: came.current, path: m.path });
       } else if (m.type === 'picked') {
         const done = picks.current.get(m.id);
         if (!done) return;
@@ -222,7 +274,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
     window.addEventListener('message', onMessage);
     tell({ type: 'ready' });
     return () => window.removeEventListener('message', onMessage);
-  }, [editor, tell]);
+  }, [editor, tell, ask]);
 
   // The editor signs people out after a spell without any clicks or key
   // presses, and it cannot see the ones made here: input in this frame never
@@ -268,6 +320,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
       // the footer; their other words are changed in the settings of the site.
       if (bar ? !d.menus : link && !hit && !link.querySelector('[data-cms-f], [data-cms-img]')) {
         if (e.defaultPrevented) return; // the site's own script has opened a list of the menu with it
+        if (t.closest('.header-search')) return e.preventDefault(), post({ type: 'find' });
         if (t.closest('a, button')) e.preventDefault();
         const to = link && destination(link.getAttribute('href'), 'zh');
         const words = !to && bar?.matches('.site-footer') && placeOfWords(siteNow.current, t.closest('a, p, h2')?.textContent || '');
@@ -282,7 +335,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
       const [at] = (hit?.getAttribute('data-cms-f') || hit?.getAttribute('data-cms-img') || '').split(' ');
       const isText = d.kind === 'page' || d.kind === 'story';
       const typed = !!at && type(hit!, at, { x: e.clientX, y: e.clientY });
-      if (isText && at && !typed) setAsked(({ n }) => ({ n: n + 1, first: at.startsWith('related.') ? `links${pathOf(at)[1]}` : 'words' }));
+      if (isText && at && !typed) ask({ first: at.startsWith('related.') ? `links${pathOf(at)[1]}` : 'words' });
       if (isText) return;
       // the drawer goes along with whoever types; from below it would cover too much
       if (typed) return setOpen((now) => now && (is(WIDE) ? { ...now, at: around(at), first: '' } : null));
@@ -301,19 +354,26 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('submit', onSubmit, true);
     };
-  }, [post, type, openSite, show]);
+  }, [post, type, openSite, show, ask]);
 
   /** The page the menus were opened from: it stands beneath them, as it was last seen here */
   const below = doc?.kind === 'site' && doc.under && beneath.current?.docId === doc.under ? beneath.current : null;
   /** Which page is to be seen */
   const seen = !doc ? '' : below ? below.docId : `${doc.docId} ${doc.view}`.trim();
-  // another one is seen from its top
+  // another one is seen from its top, or where it stood when someone comes back to it; and the menu it was chosen in closes (public/site.js)
+  const stood = useRef(new Map<string, number>());
   useLayoutEffect(() => {
-    if (seen) window.scrollTo(0, 0);
+    if (!seen) return;
+    window.scrollTo(0, (doc!.again && stood.current.get(seen)) || 0);
+    window.dispatchEvent(new Event('hashchange'));
+    const onScroll = () => void stood.current.set(seen, window.scrollY);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seen]);
 
   const safe = useMemo(() => (doc ? harmless(doc.kind, doc.data, urlProblem) : null), [doc]);
-  const marked = useMemo(() => (doc && safe && !doc.locked ? markDocument(doc.kind, safe) : null), [doc, safe]);
+  const marked = useMemo(() => (doc && safe && (!doc.locked || doc.changed) ? markDocument(doc.kind, safe) : null), [doc, safe]);
   const shown = marked ? marked.data : safe;
   const belowShown = useMemo(() => below && harmless(below.kind, below.data, urlProblem), [below]);
   const photoAt = useCallback((href?: string) => tiles[href || '']?.photo || null, [tiles]);
@@ -352,11 +412,35 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
     if (isThing || !type(places.current.get(at)?.[0], at, 'all')) show(isThing ? at : around(at));
   }, [doc, type, show]);
 
+  // in an earlier version, what is another than before is marked, and the first of it is in sight
+  const changed = doc?.changed;
+  useEffect(() => {
+    const isText = doc?.kind === 'page' || doc?.kind === 'story';
+    const all = () => Array.from(document.querySelectorAll(`[${CHANGED}]`));
+    all().forEach((el) => el.closest('.cms-text') || el.removeAttribute(CHANGED));
+    if (!changed) return;
+    for (const at of changed.map((path) => path.join('.'))) {
+      if (isText && at.startsWith('body')) continue; // (PageText.tsx does it)
+      const el = elementOf(places.current, at) || document.querySelector(isText ? SEEN_AT.find(([setting]) => setting.test(at))?.[1] || '.page-hero' : holderOf(around(at)));
+      // (under a photo or a film nothing would be seen of it)
+      (el?.matches('img, video') ? el.parentElement : el)?.setAttribute(CHANGED, '');
+    }
+    // (once the text is there, too)
+    const later = requestAnimationFrame(() => {
+      const isSeen = (el: Element) => el.getBoundingClientRect().bottom > 120 && el.getBoundingClientRect().top < window.innerHeight - 60;
+      if (!all().some(isSeen)) all()[0]?.scrollIntoView({ block: 'center', behavior: isCalm() ? 'instant' : 'smooth' });
+    });
+    return () => cancelAnimationFrame(later);
+  }, [changed, doc?.kind, doc?.formKey]);
+
   const index = doc ? doc.index : null;
+  const phone = !!doc?.phone;
   const forms: FormContext = useMemo(
     () => ({
       index: index || [],
       photoAt,
+      phone,
+      onPhone: (on) => post({ type: 'phone', on }),
       pick: (many) =>
         new Promise((done) => {
           const id = ++pickCount.current;
@@ -368,30 +452,37 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
         return to ? () => post({ type: 'open', ...to }) : undefined;
       },
     }),
-    [index, photoAt, post],
+    [index, photoAt, phone, post],
   );
+  // the page that lists the stories has those that were published since the website was built, and not the ones taken off
+  const newer = doc?.stories;
+  const list = useMemo(() => {
+    if (!newer) return stories;
+    const cards = Object.entries(newer).flatMap(([id, story]) => (story ? [cardOf(slugOf(id), harmless('story', story, urlProblem))] : []));
+    return [...stories.filter(({ slug }) => !(`story.${slug}` in newer)), ...withNotes(cards)] as StoryCard[];
+  }, [stories, newer]);
 
   if (!doc || !shown) return <style dangerouslySetInnerHTML={{ __html: frameCss }} />;
 
   const site = doc.kind === 'site' ? shown : harmless('site', doc.site || builtSite, urlProblem);
-  const home = doc.kind === 'home' ? shown : below?.kind === 'home' ? belowShown : harmless('home', doc.home || builtHome, urlProblem);
+  const home = withNotes(doc.kind === 'home' ? shown : below?.kind === 'home' ? belowShown : harmless('home', doc.home || builtHome, urlProblem));
   siteNow.current = doc.kind === 'site' ? safe : site;
   const patch: Change = (path, value, step) => send({ type: 'patch', path, step, ...(value === undefined ? { remove: true } : { value }) });
-  const about = { site, home, stories, tiles };
+  const about = { site, home, stories: list, tiles };
 
   if (!typing.current)
     drawing.current = (
       <Guard key={seen} watch={doc.data} onBroken={(why) => post({ type: 'broken', why })}>
         {below ? (
-          <Page {...about} kind={below.kind} docId={below.docId} view="" doc={belowShown} />
+          <Page {...about} kind={below.kind} docId={below.docId} view="" doc={withNotes(belowShown)} />
         ) : (
           <Page
             {...about}
             kind={doc.kind}
             docId={doc.docId}
             view={doc.view}
-            doc={shown}
-            text={(doc.kind === 'page' || doc.kind === 'story') && <PageText key={doc.turn} info={{ kind: doc.kind, doc: safe, file: slugOf(doc.docId), site, tiles }} stamp={doc.formKey} readOnly={doc.locked} asked={asked} isNew={doc.focus === 'body'} stand={doc.stand} dirty={doc.dirty} onStand={post} onChange={patch} />}
+            doc={withNotes(shown)}
+            text={(doc.kind === 'page' || doc.kind === 'story') && <PageText key={doc.turn} info={{ kind: doc.kind, doc: safe, file: slugOf(doc.docId), site, tiles }} stamp={doc.formKey} readOnly={doc.locked} asked={asked} changed={doc.changed || undefined} isNew={doc.focus === 'body'} stand={doc.stand} dirty={doc.dirty} onStand={post} onChange={patch} />}
           />
         )}
       </Guard>
@@ -422,7 +513,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
       {open &&
         createPortal(
           <SiteDrawer
-            page={{ kind: doc.kind, docId: doc.docId, view: doc.view, doc: safe, stories, tiles, site: siteNow.current, home: doc.kind === 'home' ? safe : home }}
+            page={{ kind: doc.kind, docId: doc.docId, view: doc.view, doc: safe, stories: list, tiles, site: siteNow.current, home: doc.kind === 'home' ? safe : home }}
             at={open.at}
             aim={open}
             elementOf={(at) => elementOf(places.current, at)}

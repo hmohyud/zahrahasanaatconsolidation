@@ -30,7 +30,7 @@ const isSection = (node?: PMNode | null) => node?.type.name === 'section';
 const isEmptyLine = (node?: PMNode | null) => node?.type.name === 'paragraph' && !node.content.size;
 const isElement = (child: Tree | string): child is Tree => typeof child !== 'string';
 /** What the page adds to the words of a line */
-export const isPiece = (mark: Mark) => /^(piece|gap)$/.test(mark.type.name);
+export const isPiece = (mark: Mark) => /^(piece|kept|gap)$/.test(mark.type.name);
 /** Settings without those that are left open */
 export const chosen = (attrs: any) => Object.fromEntries(Object.entries(attrs || {}).filter(([, v]) => v !== null && v !== undefined && v !== ''));
 
@@ -142,6 +142,8 @@ function words({ node, from }: Span): any[] {
 
 const rangeOf = (mark: Tree) => mark.attrs.text.split(',').map(Number);
 const holdsText = (child: Tree | string) => isElement(child) && child.to > child.from;
+/** Between two elements, or an element where the site would have had words to put */
+const isNothing = (child: Tree | string) => (isElement(child) ? child.tag === 'span' && !child.children.length && !Object.keys(child.attrs).length : !child.trim());
 const dressOf = ({ tag, attrs }: Tree): Dress => ({ tag, attrs });
 export const drawn = (tree: Tree | string): Drawn => (isElement(tree) ? [tree.tag === MARK ? 'span' : tree.tag, tree.tag === MARK ? {} : tree.attrs, ...tree.children.map((c) => (isElement(c) ? drawn(c) : c))] : ['span', {}, tree]);
 
@@ -180,8 +182,23 @@ const holdsMark = (tree: Tree): boolean => tree.tag === MARK || tree.children.so
 
 /** An element that holds the words of a line and nothing else: in one piece, or in several where the site cut it */
 function isLine(el: Tree): boolean {
-  const inside = el.children.filter((c) => isElement(c) || c.trim());
+  const inside = el.children.filter((c) => !isNothing(c));
   return inside.every(holdsText) && (inside.length > 1 || (inside[0] as Tree).tag === MARK);
+}
+
+/** Where the site breaks no line in a stretch of the text: at a space that it makes one that does not break, and in the words that it puts an element around */
+function onOneLine(tree: Tree, text: string): [from: number, to: number, Dress][] {
+  const out: [number, number, Dress][] = [];
+  for (const { index } of textOf(tree).matchAll(/\u00a0/g)) if (text[index] === ' ') out.push([index, index + 1, { tag: 'span', attrs: { style: 'white-space: nowrap' } }]);
+  let at = 0;
+  const read = (child: Tree | string) => {
+    if (!isElement(child)) return void (at += child.length);
+    const from = at;
+    child.children.forEach(read);
+    if (child.attrs.class === 'one-word') out.push([from, at, dressOf(child)]);
+  };
+  tree.children.forEach(read);
+  return out;
 }
 
 class Arranger {
@@ -220,7 +237,7 @@ class Arranger {
     };
     for (const tree of children) {
       if (!holdsText(tree)) {
-        if (!isElement(tree) && !tree.trim()) continue;
+        if (isNothing(tree)) continue;
         line();
         this.still(out, tree, within);
         continue;
@@ -305,30 +322,30 @@ class Arranger {
   /** A line of words, with its pictures as the site draws them. Without an element of its own it has one that takes no part in the layout */
   private line(span: Span, within: Span | null, pieces: Tree[], own?: Tree): PMNode {
     const { node, from: start } = span;
-    const { piece: pieceMark, gap } = this.schema.marks;
+    const { piece: pieceMark, kept, gap } = this.schema.marks;
     const around: [from: number, to: number, mark: Mark][] = [];
     const pictures = new Map<number, Drawn>();
     const text = node.textBetween(0, node.content.size, '', '.');
     const read = (tree: Tree | string) => {
       if (!isElement(tree)) return;
       if (tree.tag !== MARK) {
-        if (tree !== own) around.push([tree.from - start, tree.to - start, pieceMark.create({ ...dressOf(tree), n: around.length })]);
+        const [from, to] = [tree.from - start, tree.to - start];
+        if (tree !== own && to > from) around.push([from, to, pieceMark.create({ ...dressOf(tree), n: around.length })]);
+        // a space of the text that the site leaves out there
+        if (from && text[from] === ' ' && !textOf(tree).startsWith(' ')) around.push([from, from + 1, gap.create()]);
       } else if (sizeOf(tree) === 1 || 'whole' in tree.attrs) {
         const picture = tree.children.find(isElement);
         if (picture) pictures.set(rangeOf(tree)[0], drawn(picture));
         return;
       } else {
-        // words between which the site puts a space that does not break
-        for (const { 0: together, index } of textOf(tree).matchAll(/[^ ]*\u00a0[^ ]*/g)) {
-          const from = tree.from - start + index;
-          if (text.slice(from, from + together.length).includes(' ')) around.push([from, from + together.length, pieceMark.create({ tag: 'span', attrs: { style: 'white-space: nowrap' }, n: around.length })]);
-        }
-        return tree.children.filter((c) => isElement(c) && c.tag === MARK).forEach(read);
+        const inside = tree.children.filter((c) => isElement(c) && c.tag === MARK);
+        const at = tree.from - start;
+        if (!inside.length) for (const [from, to, dress] of onOneLine(tree, text.slice(at))) around.push([at + from, at + to, kept.create(dress)]);
+        return inside.forEach(read);
       }
       tree.children.forEach(read);
     };
     pieces.forEach(read);
-    for (const at of new Set(around.map(([from]) => from))) if (at && text[at] === ' ') around.push([at, at + 1, gap.create()]);
     // the photo of a photo row is the only one in its line
     const whole = pieces.some((piece) => 'whole' in piece.attrs);
     const words: PMNode[] = [];
@@ -462,6 +479,8 @@ export function undress(words: Fragment): Fragment {
   );
 }
 const plainNode = (node: PMNode, content: Fragment | PMNode[] = undress(node.content)): PMNode => node.type.create({ ...node.attrs, ...('dress' in node.attrs && { dress: null, guest: null }) }, content);
+/** What is pasted, without what it claims to look like: a stranger's page could hide words from the one who pastes them that way */
+export const plainly = (pasted: Fragment): Fragment => Fragment.from(pasted.content.map((node) => (node.isText ? node : plainNode(node, plainly(node.content)).mark(node.marks))));
 
 export function flatten(page: PMNode): Flat {
   let flat = known.get(page);

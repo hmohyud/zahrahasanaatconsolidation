@@ -9,7 +9,8 @@
 
    How a drawing is described (--drawing, --lay, --fade, --art, --room-below) is
    said in styles/looks/grounds.css. They are drawn for the room beside the words
-   (.part--left, .part--right).
+   (.part--left, .part--right). A position in --lay has two parts, never three ("right 2rem bottom"):
+   Firefox does not take three in a mask, and would show the sheet of gold without its drawing.
    ======================================================================== */
 
 :is(.art--pot, .art--herbs, .art--pond)::before {
@@ -28,13 +29,13 @@
 }
 
 /* ---------- under the words, which leave them room: on every phone, and where the words have no side ---------- */
-.art--pot { --drawing: url('../art/pot.svg'); --lay: left bottom -2rem / 25rem auto no-repeat; --fade: linear-gradient(to top, #000 78%, transparent); --art: 0.86; --room-below: 10.5rem; }
+.art--pot { --drawing: url('../art/pot.svg'); --lay: 0 calc(100% + 2rem) / 25rem auto no-repeat; --fade: linear-gradient(to top, #000 74%, transparent 98%); --art: 0.86; --room-below: 15.5rem; }
 .art--herbs { --drawing: url('../art/herbs-low.svg'); --lay: right bottom / 25rem auto no-repeat; --art: 1; --room-below: 10.5rem; }
 .art--pond { --drawing: url('../art/pond-low.svg'); --lay: right bottom / 30rem auto no-repeat; --art: 1; --room-below: 12.5rem; }
 :is(.art--pot, .art--herbs, .art--pond)::before { inset: auto 0 0; height: calc(var(--band) + var(--room-below) - 0.5rem); }
 
 @media (min-width: 960px) {
-  .art--pot { --lay: left bottom -4rem / 44rem auto no-repeat; --room-below: 17rem; }
+  .art--pot { --lay: 0 calc(100% + 4rem) / 44rem auto no-repeat; --room-below: 17rem; }
   .art--herbs { --drawing: url('../art/herbs.svg'); --lay: right bottom / auto 100% no-repeat; --room-below: 18rem; }
   .art--pond { --lay: right bottom / 40rem auto no-repeat; --room-below: 15.5rem; }
 
@@ -48,11 +49,11 @@
   /* the whole section is theirs: they grow beside the words, and the words leave a strip at the foot for the roots.
      On a narrow window the outermost is cut by its edge, so that the seedling keeps clear of the words. In pixels: the
      room beside the words stays the same for a reader who has set larger letters, and so do the plants */
-  :is(.part--left, .part--right).art--herbs { --lay: right min(0px, (100vw - 1440px) * 0.24) bottom / auto min(100%, 20vw + 270px) no-repeat; --room-below: 3rem; grid-template-rows: minmax(22rem, auto); }
+  :is(.part--left, .part--right).art--herbs { --lay: calc(100% - min(0px, (100vw - 1440px) * 0.24)) 100% / auto min(100%, 20vw + 270px) no-repeat; --room-below: 3rem; grid-template-rows: minmax(22rem, auto); }
   :is(.part--left, .part--right).art--herbs::before { grid-area: auto; inset: 0; height: auto; }
 
   /* the section is a window on the pond, high enough for the two large leaves: its edges cut the rest; towards the words the rings fade */
-  :is(.part--left, .part--right).art--pond { --drawing: url('../art/pond.svg'); --lay: right min(0px, (100vw - 1440px) * 0.15) center / clamp(35rem, 45.5vw, 41rem) auto no-repeat; --room-below: 0rem; grid-template-rows: minmax(26rem, auto); }
+  :is(.part--left, .part--right).art--pond { --drawing: url('../art/pond.svg'); --lay: calc(100% - min(0px, (100vw - 1440px) * 0.15)) 50% / clamp(35rem, 45.5vw, 41rem) auto no-repeat; --room-below: 0rem; grid-template-rows: minmax(26rem, auto); }
   :is(.part--left, .part--right).art--pond::before { inset: 0 0 0 -5rem; height: auto; }
   .part--right.art--pond::before { inset: 0 -5rem 0 0; }
   .part--right:is(.art--herbs, .art--pond)::before { scale: -1 1; }
@@ -75,6 +76,11 @@
   .part--headed > :first-child:has(+ :is(.prose--beside, .topics--beside))::before, .part--headed > :first-child:has(+ :is(.prose--beside, .topics--beside))::after { margin-left: 0; }
 }
 
+@media (min-width: 960px) {
+  /* the buttons after them begin where the words do */
+  .page-content .part--headed > :first-child + .prose--beside + .btn-row { grid-column: 2; justify-content: flex-start; }
+}
+
 /* ---------- short topics beside photos (lib/looks.mjs: TOPICS, beside) ----------
    They stand below each other. On a wide screen the other half belongs to the gallery right before them, or to the photo row
    right after them, whose words then stand under its photo; the shorter of the two stays in view beside the longer. With no
@@ -85,6 +91,13 @@
 }
 @container topics (min-width: 56rem) {
   .topics--beside .topic { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(3rem, 5.5vw, 5rem); }
+}
+/* a topic with a photo of its own: that stands on the left, and beside its middle the heading and the words (as in a list, cards.css) */
+@container topics (min-width: 40rem) {
+  .topics--beside .topic:has(> .topic-photo) { display: grid; grid-template: 1fr auto auto 1fr / minmax(0, 4fr) minmax(0, 8fr); column-gap: clamp(2.25rem, 5.5vw, 5rem); }
+  .topics--beside .topic-photo { grid-row: 1 / -1; margin: 0; }
+  .topics--beside .topic-photo ~ * { grid-area: 2 / 2; }
+  .topics--beside .topic-photo ~ .topic-words { grid-row: 3; }
 }
 @media (min-width: 960px) {
   .topics--beside .topic :is(h3, h4), .page-content .part > .topics--beside + .media-row > .media-row-body > :is(h2, h3, h4):first-child { font-size: 1.6rem; }

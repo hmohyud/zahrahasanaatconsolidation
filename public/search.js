@@ -16,10 +16,11 @@ const ALSO = {
   'apply.html': 'help aid support apply',
   'get-involved.html': 'volunteer',
   'financial.html': 'loan money',
+  'food.html': 'rashan',
 };
 /** Words for things no page speaks of, at the page that comes closest. Visitors are told the word was not found */
 const CLOSEST = {
-  'contribute.html': 'zakat',
+  'contribute.html': 'zakat zakaat sadaqa sadaqah sadqa',
 };
 /** Words that say nothing about what someone is looking for */
 const LITTLE = new Set(

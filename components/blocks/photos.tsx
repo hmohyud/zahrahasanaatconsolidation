@@ -78,13 +78,16 @@ export const MediaText: Block = (props: any) => {
   const last = props?.mediaRight && shape && words <= 800 && !props.caption && !textOf([props.children, props.after]) ? ' media-row--last' : '';
   // on a tablet several lines of them would stand under the photo beside them, not just the last
   const flow = layout === 'inset' && frame !== 'art' && words > 250 + 480 / (shape || 1.5) ? ` media-row--flow${last}` : '';
+  // and beside a few, a broad photo would be small: there it has the whole width
+  const broad = layout === 'inset' && !/^(art|sheet)$/.test(frame) && words > 0 && !flow && !!shape && shape > 1.6;
   const zoom = !sheet && Number(props?.zoom) ? props.zoom : undefined;
   const place = props?.plain ? 'inset plain' : layout;
   const under = flow && !last && !textOf([props.children, props.after]);
-  const drawn = sizes(PLACES[`${place} ${line ? 'line' : under ? 'under' : frame}`] || PLACES[place], filling(props?.picture, 1, 1 / (shape || 1), zoom));
+  const [narrow, wide] = PLACES[`${place} ${line ? 'line' : under ? 'under' : frame}`] || PLACES[place];
+  const drawn = sizes([broad ? [[959, 90]] : narrow, wide], filling(props?.picture, 1, 1 / (shape || 1), zoom));
   return (
     <div
-      className={`media-row media-row--${layout}${plain}${flow}${props?.mediaRight ? ' media-row--right' : ''} ${look}`}
+      className={`media-row media-row--${layout}${plain}${flow}${broad ? ' media-row--broad' : ''}${props?.mediaRight ? ' media-row--right' : ''} ${look}`}
       style={{ '--r': shape, '--w': props?.plain && props.picture ? `${props.picture.w}px` : undefined } as Vars}
     >
       {props?.before?.length > 0 && (
@@ -95,7 +98,7 @@ export const MediaText: Block = (props: any) => {
       {props?.image && (
         <figure className="media-row-media">
           <div className="frame">
-            <div className="photo" style={{ '--focus': props?.focus || undefined, '--zoom': zoom, ...(shape && shape > 2 && whole && { '--phone': whole, '--phone-zoom': zoom && ((+zoom * shape) / whole).toFixed(2) }) } as Vars}>
+            <div className="photo" style={{ '--focus': props?.focus || (ratio ? '50% 50%' : undefined), '--zoom': zoom, ...(shape && shape > 2 && whole && { '--phone': whole, '--phone-zoom': zoom && ((+zoom * shape) / whole).toFixed(2) }) } as Vars}>
               <img {...pictureProps(props.image, props.picture, drawn)} alt={props?.alt || ''} loading="lazy" />
             </div>
           </div>
@@ -123,6 +126,12 @@ function leads(photos: PhotoNode[]): boolean {
   return shapes[0] > 0.9 && !isDocument(alt, url) && !(picture?.w < 1.1 * WIDTH * arrange(shapes, 'feature').wide[0].part);
 }
 
+/** Equal tiles show each photo whole: wide and tall ones together would swim in them. Posters and documents may */
+function alike(photos: PhotoNode[]): boolean {
+  const shapes = shapesOf(photos);
+  return Math.max(...shapes) <= 1.35 * Math.min(...shapes) || photos.every(({ alt, url }) => isDocument(alt, url));
+}
+
 /** `captions` are the lines right under the gallery (lib/compose.ts): one for each photo, or a few for all */
 export const Gallery: Block = ({ children, style: chosen, caption, captions }) => {
   const photos = collectImages(children);
@@ -130,7 +139,7 @@ export const Gallery: Block = ({ children, style: chosen, caption, captions }) =
   const each = captions?.length === photos.length;
   // rows need the shape of every photo. Until it is known (in the editor, before they have loaded), tiles show them whole.
   // Unless someone chose, the first photo is large where it can bear it
-  const style = photos.some(({ picture }) => !picture) ? 'grid' : chosen || (!each && leads(photos) ? 'feature' : 'rows');
+  const style = photos.some(({ picture }) => !picture) ? 'grid' : chosen === 'grid' && !alike(photos) ? 'rows' : chosen || (!each && leads(photos) ? 'feature' : 'rows');
   // halfway through very many of them another one is large
   const half = style === 'feature' && !each && photos.length > 16 ? Math.floor(photos.length / 2) : photos.length;
   const others = photos.slice(half);
@@ -150,7 +159,7 @@ export const Gallery: Block = ({ children, style: chosen, caption, captions }) =
 
 function PhotoRows({ photos, style, captions, second }: { photos: PhotoNode[]; style: string; captions?: any[]; second?: boolean }) {
   const shapes = shapesOf(photos);
-  const { wide, phone, feature } = arrange(shapes, style);
+  const { wide, phone, feature } = arrange(shapes, style, !!captions);
   if (captions) phone.fill({ share: 1, of: 1, part: 1 }); // words of its own need a photo as wide as a phone
   const drawn = photos.map(({ url, alt, picture }, i) => {
     const place = { '--r': shapes[i], '--wide': seatWidth(wide[i], i ? '' : feature?.width), '--phone': seatWidth(phone[i]) } as Vars;

@@ -2,15 +2,11 @@
 import React from 'react';
 import RichText from '../RichText';
 import { textOf } from '../../lib/compose';
-import { turnOf } from '../../lib/ornament';
 import { filling, pictureProps, sizes, type Picture } from '../../lib/picture';
 import { asset, link } from '../../lib/url';
 import { youtubeId } from '../../lib/video';
 
 type Block = (props: any) => React.ReactNode;
-
-/** The covers drawn for videos without a picture; they take turns */
-const COVERS = ['lotus', 'binding', 'petals'];
 
 /** A title such as "Video" or "Embedded content" says nothing, and is left out */
 const named = (title?: string): string => (/^((embedded|youtube) )?(content|video|film)?( player)?$/i.test((title || '').trim()) ? '' : title!);
@@ -42,7 +38,7 @@ function Film({ page, title, poster, picture, ...frame }: { page: string; title:
   return (
     <Framed {...frame} caption={frame.caption || (!onCover && !frame.captions?.length && title) || undefined}>
       <a
-        className={`video-cover video-cover--${poster ? 'photo' : COVERS[turnOf(page) % COVERS.length]}`}
+        className={`video-cover video-cover--${poster ? 'photo' : 'drawn'}`}
         href={page}
         target="_blank"
         rel="noopener noreferrer"

@@ -5,7 +5,7 @@
  * A Section block after the heading carries the looks someone chose for the part (lib/looks.mjs); what it
  * leaves open is decided here. The looks are styled in styles/page.css.
  */
-import { UNDER_WORDS, WORDS_BESIDE } from './looks.mjs';
+import { ONLY_BESIDE, UNDER_WORDS, WORDS_BESIDE } from './looks.mjs';
 import { youtubeId } from './video';
 import { MONTH } from './words';
 
@@ -133,6 +133,9 @@ function besideList(run: Node[]): Node[] {
   return even ? [...run.slice(0, at), { ...run[at], mark: 'second-column' }] : run;
 }
 
+/** A paragraph of about four lines isn't cut in two: its last one would stand alone at the top of the second column (.kept, styles/page.css) */
+const uncut = (n: Node): Node => (n.type === 'p' && !n.mark && size([n]) < 300 ? { ...n, mark: 'kept' } : n);
+
 /** Words between two blocks, cut where they run longer than `long` */
 function runsOfWords(words: Node[], long: number): Run[] {
   const runs: Run[] = [];
@@ -141,7 +144,7 @@ function runsOfWords(words: Node[], long: number): Run[] {
     if (!run.length) return;
     const text = run.filter((n) => !isHeading(n));
     const line = text.length === 1 && text[0].type === 'p' && size(run) < SHORT;
-    runs.push({ look: !line ? 'columns' : isBold(text[0]) && !isLabel(text[0]) ? 'lead' : 'centre', nodes: line ? run : besideList(run) });
+    runs.push({ look: !line ? 'columns' : isBold(text[0]) && !isLabel(text[0]) ? 'lead' : 'centre', nodes: line ? run : besideList(run).map(uncut) });
     run = [];
   };
   for (const n of words) {
@@ -249,7 +252,9 @@ export function compose(content: Node[], drawings = true): Part[] {
       const beside = (WORDS_BESIDE as Record<string, string>)[art || ''];
       // large words, too, stand beside a drawing that has a side of its own
       const large = chosen.text === 'lead' && !!beside;
-      const look = { ...chosen, art, text: (!large && chosen.text) || beside || (path ? 'left' : undefined) };
+      // over the whole width they would lie on some drawings; and the strands of the rope run out to the right, each to a point of its list
+      const aside = ONLY_BESIDE.includes(art || '') && (!onOneSide(chosen) || (art === 'rope' && nodes.some((n) => n.type === 'ol')));
+      const look = { ...chosen, art, text: (!large && !aside && chosen.text) || beside || (path ? 'left' : undefined) };
       // words on one side leave the other to a drawing, or else to the photos among them, to the list they lead to, or to the
       // card or the photo row that follows them; with none of these, they stand in the middle
       const side = onOneSide(look);
@@ -261,7 +266,9 @@ export function compose(content: Node[], drawings = true): Part[] {
       const styled = (look.lists ? withLists(placed, look.lists, list) : placed).map((n) => (isBlock(n, 'Topics') ? { ...n, props: { style: look.topics, ...n.props } } : n));
       const text = large ? 'lead' : side ? !photos && 'page' : !dated && look.text;
       const runs = runsOf(styled, text && text !== 'columns' ? Infinity : LONG); // one column can be as long as it likes
-      const words = (run: Run): Run => (text && /columns|centre/.test(run.look) ? { ...run, look: text as RunLook, nodes: text === 'timeline' ? run.nodes.map(withDate) : run.nodes } : run);
+      // a few lines are not cut into two columns of a line each, and one paragraph makes no timeline: these stay as they are by themselves
+      const enough = (run: Run): boolean => (text === 'columns' ? size(run.nodes) >= SHORT : text !== 'timeline' || run.nodes.filter((n) => !isHeading(n)).length > 1);
+      const words = (run: Run): Run => (text && /columns|centre/.test(run.look) && enough(run) ? { ...run, look: text as RunLook, nodes: text === 'timeline' ? run.nodes.map(withDate) : run.nodes } : run);
       // beside it stand the words, up to the first piece that needs the whole width; a card or a form that comes first stands with them
       const wide = runs.findIndex((run, i) => isWide(run) && !(i === 0 && (isCard(run) || isBlock(run.nodes[0], 'PortalEmbed'))));
       const row = runs[wide]?.nodes[0];

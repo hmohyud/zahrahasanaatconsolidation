@@ -5,9 +5,9 @@
  */
 import { asset } from '../../lib/url';
 import { hasMarker, markersIn } from '../shared/tagging.mjs';
+import type { Path } from '../admin/text/ways';
 import { letters } from '../admin/util';
 
-export type Path = (string | number)[];
 /** One field of a document (markDocument in cms/shared/tagging.mjs) */
 export type Field = { id: number; path: Path; type: string; label: string; owner: Path; marked: boolean };
 const isNumber = (key: string) => /^\d+$/.test(key);
@@ -34,7 +34,7 @@ export function around(at: string): string {
   const keys = at.split('.');
   for (let n = keys.length - 1; n > 1; n--) if (isNumber(keys[n - 1])) return keys.slice(0, n).join('.');
   if (at in BANDS) return '';
-  const band = Object.keys(BANDS).find((name) => BANDS[name].some((part) => isIn(at, part)));
+  const band = Object.keys(BANDS).find((name) => [name, ...BANDS[name]].some((part) => isIn(at, part)));
   return band || (keys.length > 1 && !isNumber(keys[1]) ? keys[0] : '');
 }
 

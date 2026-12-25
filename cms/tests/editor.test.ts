@@ -114,6 +114,8 @@ function makeWindow(address: string): any {
   Object.defineProperty(w, 'history', { value: historyOf(w), configurable: true });
   // what it lacks, and the pages of the website use
   w.scrollTo = () => undefined;
+  w.HTMLElement.prototype.scrollIntoView = () => undefined;
+  w.HTMLElement.prototype.getBoundingClientRect ||= () => ({ top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0 });
   w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   w.getSelection = () => ({ removeAllRanges() {}, addRange() {} });
   w.document.createRange = () => ({ selectNodeContents() {}, collapse() {} });
@@ -129,10 +131,12 @@ function makeWindow(address: string): any {
 const win = makeWindow(`${EDITOR}/cms.html`);
 g.window = win;
 g.document = win.document;
-g.ResizeObserver = class {
+g.ResizeObserver = g.IntersectionObserver = class {
   observe() {}
   disconnect() {}
 };
+g.requestAnimationFrame = (fn: () => void) => setTimeout(fn, 0);
+g.cancelAnimationFrame = clearTimeout;
 Object.defineProperty(g, 'navigator', { value: win.navigator, configurable: true, writable: true });
 for (const name of ['HTMLElement', 'HTMLIFrameElement', 'Node', 'NodeFilter', 'Element', 'Event', 'CustomEvent', 'MouseEvent']) g[name] = win[name];
 
@@ -210,7 +214,8 @@ async function main() {
   const realError = console.error;
   let quiet = false;
   console.error = (...args: any[]) => {
-    if (!quiet) realError(...args);
+    // (the pictures in a drawer are made as a server would, and React then says this about the head of a page)
+    if (!quiet && !String(args[0]).includes('useLayoutEffect does nothing on the server')) realError(...args);
   };
 
   const { getBackend } = await import('../backend');
@@ -220,6 +225,7 @@ async function main() {
   const { whatIsWrong } = await import('../admin/NoEmail');
   const util: any = await import('../admin/util');
   const { validateDoc } = await import('../shared/validate.mjs');
+  const { LIMITS } = await import('../shared/schema.mjs');
   const AdminApp = admin.default;
   const backend: any = getBackend();
   const elsewhere: any = createDemoBackend(); // the same store, reached from "another computer": this window is never told
@@ -1235,7 +1241,7 @@ async function main() {
       check(problems().includes('The draft could not be read') && shownText() === before && !changed(), `the person is told, and the homepage stays (${problems().slice(0, 140)})`);
       await press('Throw away', '.cms-line');
       check(stored('settings.home').meta.hasDraft === false && !!frame(), 'it can be thrown away');
-      check(util.tooDeep({ title: 'x', body: DEEP }) && !util.tooDeep(SITE['page.about'].data), 'depth is measured without running out of stack');
+      check(util.tooMuch({ title: 'x', body: DEEP }) === 'it is nested too deeply' && util.tooMuch(SITE['page.about'].data) === '', 'depth is measured without running out of stack');
       check(util.uploadsIn({ body: DEEP }, 'zh').length === 0, 'and so are the pictures in a document');
       await openDoc('Contact us');
       await press('Open', '.cms-line');
@@ -1249,6 +1255,7 @@ async function main() {
     const breaks: [string, () => any, string][] = [
       ['cannot be read', () => JSON.parse('{'), 'The published version could not be read'],
       ['is nested without end', () => ({ title: 'Deep', body: DEEP }), 'nested too deeply'],
+      ['has thousands of parts', () => page('Endless', ...Array(LIMITS.richNodes).fill('')), 'it is too large'],
       ['cannot be drawn', () => BROKEN, 'related.map is not a function'],
     ];
     for (const [what, broken, why] of breaks) {
@@ -1309,10 +1316,11 @@ async function main() {
     g.window = frameWin;
     g.document = frameWin.document;
     const SiteFrame: any = (await import('../frame/SiteFrame')).default;
+    const { cardOf } = await import('../../lib/stories');
     const frameRoot = createRoot(frameWin.document.getElementById('root'));
     try {
       await act(async () => {
-        frameRoot.render(React.createElement(SiteFrame, { site: SITE['settings.site'].data, home: SITE['settings.home'].data, stories: [], tiles: {} }));
+        frameRoot.render(React.createElement(SiteFrame, { site: SITE['settings.site'].data, home: SITE['settings.home'].data, stories: [cardOf('story-old', { title: 'An old story', date: '2020' }), cardOf('story-off', { title: 'A story taken off' })], tiles: {}, photos: {} }));
       });
       await settle(3);
       await use(frameWin, toEditor, async (message, origin = EDITOR) => {
@@ -1352,6 +1360,41 @@ async function main() {
       check(broken.length === 1 && broken[0].turn === 4 && typeof broken[0].why === 'string', `a page that cannot be drawn is reported, with the reason (${JSON.stringify(broken)})`);
       await tell({ ...homepage, turn: 4, formKey: 1 });
       check(seen().includes(NEW), 'and the next version of it is drawn again');
+
+      const marked = () => Array.from(frameWin.document.querySelectorAll('[data-cms-changed]') as any[]).map((el) => util.letters(el.textContent));
+      await tell({ ...homepage, turn: 5, locked: true, changed: [['hero', 'title'], ['programs', 1, 'title']] });
+      check(marked().join() === [home.hero.title, home.programs[1].title].map(util.letters).join(), `in an earlier version, what differs from the one before is marked (${marked().join()})`);
+      await tell({ ...homepage, turn: 5, formKey: 1 });
+      check(!marked().length, 'and nothing on the page itself');
+
+      const stories = { type: 'doc', kind: 'site', docId: 'settings.site', data: site, home, view: 'stories' };
+      const cards = () => Array.from(frameWin.document.querySelectorAll('.story-card :is(h2, h3)') as any[]).map(text).join();
+      await tell({ ...stories, turn: 6 });
+      check(cards() === 'An old story,A story taken off', `the page of the stories has those that the website was built with (${cards()})`);
+      await tell({ ...stories, turn: 6, stories: { 'story.story-new': { title: 'A new story', date: '1 May 2026' }, 'story.story-off': null } });
+      check(cards() === 'A new story,An old story', `and what was published since, without the ones taken off (${cards()})`);
+    });
+  });
+
+  await section('the editor sends people to a place on the page', async () => {
+    const [site, home] = ['settings.site', 'settings.home'].map((id) => SITE[id].data);
+    await inFrame(async (frameWin, toEditor, tell) => {
+      const $ = (selector: string) => frameWin.document.querySelector(selector);
+      const homepage = { type: 'doc', turn: 1, kind: 'home', docId: 'settings.home', data: home, site };
+      await tell({ ...homepage, locked: true });
+      await tell({ type: 'go', path: ['hero', 'title'] });
+      check(!$('.cms-typing'), 'as long as the page is locked nobody writes in it');
+      await tell(homepage);
+      check($('.hero .cms-typing')?.textContent === home.hero.title, 'then the cursor is in the words');
+      await tell({ type: 'go', path: ['programs', 2, 'href'] });
+      check(!$('.cms-typing') && $('.cms-drawer h2') && text($('.cms-drawer h2')) === home.programs[2].title, `what has no words on the page is in the drawer of the thing it belongs to ("${text($('.cms-drawer h2'))}")`);
+      check($('.cms-drawer [data-field~="href"] input')?.value === home.programs[2].href, 'with its own field');
+      await tell({ type: 'go', path: ['hero', 'title'] });
+      await tell({ ...homepage, turn: 2, docId: 'settings.home', formKey: 5 });
+      check(!$('.cms-drawer'), 'and another page begins without it');
+      const before = toEditor.length;
+      await act(async () => void $('.header-search').dispatchEvent(new win.Event('click', { bubbles: true, cancelable: true })));
+      check(JSON.stringify(toEditor.slice(before).map((m) => [m.type, m.turn])) === '[["find",2]]', "the site's magnifier asks the editor for its list of pages");
     });
   });
 
@@ -2294,7 +2337,11 @@ async function main() {
     await press('Your account');
     await press('Activity');
     check(['Published Summer camp', 'Took off the website Summer camp', 'Put back on the website Summer camp'].every((did) => text($('.cms-dialog')).includes(did)), `which owners can read (${text($('.cms-dialog')).slice(0, 200)})`);
-    await press('Close');
+    await openDoc('About us');
+    await press('Your account');
+    await press('Activity');
+    await click($$('.cms-log-what').find((b) => text(b).includes('Published Summer camp')));
+    check(!$('.cms-dialog') && text($('.cms-where')) === 'Summer camp', `a press on a line opens the page (${text($('.cms-where'))})`);
 
     // the other owner finds the page as it was published, and can change it just the same
     await switchPerson();
@@ -2376,11 +2423,69 @@ async function main() {
     }
   });
 
+  await section('no number of sign-ins hides what else was done, and a list that cannot be loaded says so', async () => {
+    const lines = (n: number, action: string, more = {}) => Array.from({ length: n }, (_, i) => ({ id: `${action}-${n}-${i}`, action, by: OTHER, at: 1, device: '', zone: '', ...more }));
+    await start(() => editDb((db) => (db.activity = [...lines(1, 'publish', { site: 'zh', doc: 'page.about', title: 'The first one', rev: 1 }), ...lines(210, 'discard', { title: 'x' }), ...lines(450, 'sign-in'), ...lines(3, 'publish', { title: 'The newest' })])));
+    const log = () => text($('.cms-dialog'));
+    await press('Your account');
+    await press('Activity');
+    check(log().includes('The newest') && !log().includes('Signed in') && !!button('Show older'), `what was done is listed, without the sign-ins (${log().slice(0, 160)})`);
+    await press('Show older');
+    check(log().includes('Threw away') && !log().includes('The first one') && !!button('Show older'), 'older lines come until there is something to show, past hundreds of sign-ins');
+    await press('Show older');
+    check(log().includes('The first one') && !button('Show older'), 'and in the end all of them');
+    await tickBox($('.cms-log-all input'));
+    check($$('.cms-log-what').filter((l) => text(l).startsWith('Signed in')).length === 451, `the sign-ins are there for whoever asks (${$$('.cms-log-what').filter((l) => text(l).startsWith('Signed in')).length})`);
+    await press('Close');
+
+    // 70 versions of one page
+    editDb((db) => {
+      const [first] = lines(1, 'publish', { kind: 'page', title: 'About us' });
+      db.docs = { 'zh/page.about': { meta: { id: 'page.about', kind: 'page', title: 'About us', rev: 70, publishedRev: 70, deleted: false, by: OTHER, at: realNow() }, draft: null, pending: null, published: page('About us', 'On the website.'), history: Array.from({ length: 70 }, (_, i) => ({ ...first, rev: i + 1, at: realNow() - (70 - i) * 60_000, author: OTHER, data: page('About us', 'On the website.') })) } };
+    });
+    await openDoc('About us');
+    await press('Earlier versions');
+    check(rows().length === 60 && !rows().some((one) => one.says === 'As it was before') && !!button('Show older'), `the newest 60 versions are listed (${rows().length})`);
+    await press('Show older');
+    check(rows().length === 71 && rows()[70].says === 'As it was before' && !button('Show older'), `and then the others, down to the page as it was before (${rows().length})`);
+    await press('Close');
+
+    const cut = () => async () => {
+      throw new Error('No connection. Try again in a moment.');
+    };
+    const undo = [swap('activity', cut), swap('listPersonRequests', cut), swap('history', cut)];
+    try {
+      await press('Earlier versions');
+      check(log().includes('No connection.') && !log().includes('Nothing published') && !!button('Try again'), `so does the list of versions when it cannot be loaded (${log().slice(0, 160)})`);
+      await press('Close');
+      await press('Your account');
+      await press('Activity');
+      check(log().includes('No connection.') && !log().includes('Nothing yet') && !!button('Try again'), `without a connection it says so (${log().slice(0, 160)})`);
+      undo[0]();
+      await press('Try again');
+      check(log().includes('The newest') && !log().includes('No connection.'), 'and can be tried again');
+      await press('Close');
+      await press('Your account');
+      await press('People');
+      check(log().includes('No connection.'), `so do the requests about people (${log().slice(0, 160)})`);
+      await press('Close');
+    } finally {
+      undo.forEach((back) => back());
+    }
+
+    const back = swap('access', cut);
+    await start();
+    back();
+    check(!$('.cms-top') && text($('#root')).includes('No connection.') && !text($('#root')).includes('not on the list'), `nobody is told they are not on the list when that could not be found out (${text($('#root')).slice(0, 160)})`);
+    await press('Try again');
+    check(!!$('.cms-top'), 'and trying again lets them in');
+  });
+
   await section('the list of people still takes two owners, each with a recent sign-in', async () => {
     const NEW = 'new.person@example.org';
     const people = async () => {
       await press('Your account');
-      await press('People');
+      await click($$('.cms-menu-item').find((b) => text(b).startsWith('People')));
     };
     const onList = (email: string) => readDb().editors.some((e: any) => e.email === email);
     const onTop = () => $$('.cms-dialog').slice(-1)[0];
@@ -2405,17 +2510,24 @@ async function main() {
     await enterCode('123456');
     const request = () => $(`[data-request="${NEW}"]`);
     check(text(request()).includes('asked by you') && !!button('Withdraw') && !button('Approve') && !onList(NEW), `one owner can only ask ("${text(request())}")`);
+    check(/Waits for .*(owner|Owner)/.test(text(request())), `and sees for whom it waits ("${text(request())}")`);
     let refused = '';
     await backend.approvePerson(readDb().requests[0]).catch((e: any) => (refused = e.message));
     check(refused.includes('Another owner has to approve this') && !onList(NEW), `not even by going around the screen ("${refused}")`);
     await press('Close');
+    check(!$('.cms-avatar--asked'), 'their own request does not call them');
     await switchPerson();
+    check(!!$('.cms-avatar--asked'), 'the owner it waits for sees that something does');
+    await press('Your account');
+    check($$('.cms-menu-item').some((b) => text(b) === 'People 1'), 'and where');
+    await press('Your account');
     await people();
     signInTooOld();
-    check(text(request()).includes(`asked by ${ME}`), `another one sees who asked ("${text(request())}")`);
+    check(request().querySelector('[data-tip]').getAttribute('data-tip') === ME, `another one sees who asked ("${text(request())}")`);
     check(text(request().querySelector('strong')) === `Add ${NEW}?` && text(request()).includes('The other owner'), `and first of all which address it is for, whatever name was typed ("${text(request())}")`);
     for (const label of ['Approve', 'Decline', 'Ask to remove']) {
       await press(label);
+      if (label === 'Ask to remove') check(asked.slice(-1)[0].startsWith('Ask to remove '), `the bin asks first ("${asked.slice(-1)[0]}")`);
       check(confirming() && !onList(NEW) && readDb().requests.length === 1, `"${label}" asks who is there first`);
       await click($$('.cms-dialog [aria-label="Close"]')[1]);
     }
@@ -2431,6 +2543,12 @@ async function main() {
     await press('Continue');
     await enterCode('123456');
     check(onList(NEW) && !readDb().requests.length, 'a different owner approves');
+    await press('Close');
+    check(!$('.cms-avatar--asked'), 'nothing waits for them any more');
+    await press('Your account');
+    await press('Activity');
+    check(/Let The other owner edit, as .+ asked/.test(text($('.cms-dialog'))) && /Asked to let The other owner edit/.test(text($('.cms-dialog'))), `the log says it in a sentence (${text($('.cms-dialog')).slice(0, 220)})`);
+    await press('Close');
   });
 
   await stop();

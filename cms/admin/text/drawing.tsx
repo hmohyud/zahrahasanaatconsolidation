@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Article, Header, PageLinks } from '../../../components/ContentView';
 import type { SiteSettings } from '../../../components/Layout';
 import { Marking } from '../../../components/RichText';
+import { TextLink } from '../../../components/blocks/links';
 import type { Tile } from '../../../lib/content';
 import { asset } from '../../../lib/url';
 
@@ -88,17 +89,28 @@ const STAND_INS: Record<string, (props: any) => any> = {
   ContactCard: ({ email, phone, address }) => !(email || phone || address) && { email: 'name@example.org', phone: '000 000 000' },
 };
 
-/** The sizes of the photos that have loaded, by their address, and whether they are only black lines. The site lays photos out by them, and has them from its build */
-export const photoSizes = new Map<string, { w: number; h: number; ink?: boolean }>([[PICTURE, { w: 1200, h: 800 }]]);
+/** What the site's build notes about a photo, by its address: its size, and whether it is only black lines. The site lays photos out by it.
+ *  The sizes of those on the website are known here from the start, the others and `ink` once they have loaded */
+export const photoSizes = new Map<string, { w: number; h: number; ink?: boolean }>([[PICTURE, { w: 1200, h: 800, ink: false }]]);
+const noteOn = (src: unknown) => {
+  const size = typeof src === 'string' && photoSizes.get(asset(src)!);
+  return size ? { ...size, copies: [[src, size.w]] } : undefined;
+};
+/** Settings of the site or of a page with these notes beside their photos, as lib/content.ts puts them there */
+export function withNotes(node: any): any {
+  if (Array.isArray(node)) return node.map(withNotes);
+  if (!node || typeof node !== 'object') return node;
+  const [picture, heroPicture] = [noteOn(node.image || node.src), noteOn(node.heroImage)];
+  return { ...Object.fromEntries(Object.entries(node).map(([k, v]) => [k, k === 'body' ? v : withNotes(v)])), ...(picture && { picture }), ...(heroPicture && { heroPicture }) };
+}
 /** The site's content with what only its build, or the person who writes, can add */
 function completed(node: any): any {
   if (Array.isArray(node)) return node.map(completed);
   if (!node || typeof node !== 'object') return node;
   const standIn = STAND_INS[node.name]?.(node.props || {});
   if (standIn) return completed({ ...node, props: { ...node.props, ...standIn } });
-  const src = node.type === 'img' ? node.url : node.image;
-  const size = typeof src === 'string' && photoSizes.get(asset(src)!);
-  return { ...Object.fromEntries(Object.entries(node).map(([k, v]) => [k, completed(v)])), ...(size && { picture: { ...size, copies: [[src, size.w]] } }) };
+  const picture = noteOn(node.type === 'img' ? node.url : node.image);
+  return { ...Object.fromEntries(Object.entries(node).map(([k, v]) => [k, completed(v)])), ...(picture && { picture }) };
 }
 
 /** Whatever the site can draw, inside an element without a name */
@@ -108,11 +120,13 @@ export function drawAll(what: React.ReactElement): Tree {
   return root;
 }
 const drawn = (what: React.ReactElement) => drawAll(what).children[0] as Tree;
+/** Where the site opens a link: it draws an arrow after one that leads to another site */
+export const targetOf = (url: string): string | undefined => drawn(<TextLink url={url} />).attrs.target;
 /** The article as the site draws it, around these nodes of the site's content */
 export function drawArticle({ kind, doc, site }: PageInfo, nodes: any[]): Tree {
   const article = <Article kind={kind} doc={{ ...doc, body: { type: 'root', children: completed(nodes) } }} site={site} />;
   return drawn(<Marking.Provider value={mark}>{article}</Marking.Provider>);
 }
-export const drawHeader = ({ kind, doc, site }: PageInfo): Tree => drawn(<Header kind={kind} doc={doc} site={site} />);
+export const drawHeader = ({ kind, doc, site }: PageInfo): Tree => drawn(<Header kind={kind} doc={withNotes(doc)} site={site} />);
 /** The links that close the page, if this were the only group of them. They may be none */
-export const drawLinks = ({ doc, file, site, tiles = {} }: PageInfo, group: any): Tree | undefined => drawn(<PageLinks doc={{ ...doc, related: [group] }} file={file} site={site} tiles={tiles} />);
+export const drawLinks = ({ doc, file, site, tiles = {} }: PageInfo, group: any): Tree | undefined => drawn(<PageLinks doc={{ ...doc, related: [group] }} file={file} site={site} tiles={withNotes(tiles)} />);

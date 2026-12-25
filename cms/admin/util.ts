@@ -92,18 +92,20 @@ export function uploadsIn(data: any, site: SiteId): string[] {
   return [...found].sort();
 }
 
-/** True when a value is nested more deeply than any real document is (checked without recursion, for the same reason). */
-export function tooDeep(value: any, limit = 200): boolean {
+/** What makes a value more than any real document is, or '' (checked without recursion, for the same reason): drawing one could stop the browser. */
+export function tooMuch(value: any, limit = 200): string {
+  let parts = 0;
   const todo: { v: any; depth: number }[] = [{ v: value, depth: 1 }];
   while (todo.length) {
     const { v, depth } = todo.pop()!;
     if (!v || typeof v !== 'object') continue;
-    if (depth > limit) return true;
+    if (depth > limit) return 'it is nested too deeply';
+    if (!Array.isArray(v) && ++parts > LIMITS.richNodes) return 'it is too large';
     for (const child of Array.isArray(v) ? v : Object.values(v)) {
       if (child && typeof child === 'object') todo.push({ v: child, depth: depth + 1 });
     }
   }
-  return false;
+  return '';
 }
 
 /** Makes sure every editor-uploaded picture mentioned in a document can be shown. */
@@ -132,10 +134,10 @@ export async function checkUploads(backend: Backend, site: SiteId, data: any, on
   if (missing) throw new Problem(`${missing === 1 ? 'A picture used here' : `${missing} pictures used here`} cannot be shown`, `Check your connection, or add ${missing === 1 ? 'it' : 'them'} again.`);
 }
 
-/** The address to show a picture from, inside the editor. */
 /** Words without spaces and dashes, which the site sets in its own way, and without the marks of the editor (cms/shared/tagging.mjs) */
 export const letters = (text: string | null) => (text || '').replace(/[\s\u2010-\u2015\u2061-\u2064-]+/g, '');
 
+/** The address to show a picture from, inside the editor. */
 export function imageSrc(path?: string | null): string | undefined {
   if (!path) return undefined;
   return asset(path);

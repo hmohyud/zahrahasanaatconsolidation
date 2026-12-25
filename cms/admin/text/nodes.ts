@@ -18,6 +18,7 @@ import { isPlaceholder } from '../../shared/ready.mjs';
 import { BLOCKS } from '../../shared/schema.mjs';
 import { isSafeUrl } from '../../shared/urls.mjs';
 import type { Drawn } from './arrange';
+import { targetOf } from './drawing';
 
 const editorName = (block: string) => block[0].toLowerCase() + block.slice(1);
 const OWN = Object.fromEntries(Object.entries(BLOCKS).map(([name, def]) => [editorName(name), def as any]));
@@ -45,9 +46,15 @@ export function draw([tag, attrs, ...inside]: Drawn, within = ''): HTMLElement {
 
 const SELECTED = 'ProseMirror-selectednode';
 /** Gives an element other attributes; the text editor's own sign that it is selected stays */
+/** On whatever is another than in the version before (PageText.tsx), and for a moment on what someone was sent to */
+export const CHANGED = 'data-cms-changed';
+export function pointOut(el: Element | null | undefined) {
+  el?.setAttribute(CHANGED, '');
+  window.setTimeout(() => el?.removeAttribute(CHANGED), 1800);
+}
 function dressUp(el: HTMLElement, attrs: Record<string, string>) {
   const selected = el.classList.contains(SELECTED);
-  for (const { name } of Array.from(el.attributes)) if (!(name in attrs)) el.removeAttribute(name);
+  for (const { name } of Array.from(el.attributes)) if (!(name in attrs) && name !== CHANGED) el.removeAttribute(name);
   for (const [name, value] of Object.entries(attrs)) if (el.getAttribute(name) !== value) el.setAttribute(name, value);
   if (selected) el.classList.add(SELECTED);
 }
@@ -165,7 +172,16 @@ const Piece = Mark.create({
   renderHTML: ({ mark: { attrs } }) => [attrs.tag, attrs.attrs, 0],
 });
 
-/** The space that a piece begins with. The site does not show it either; it stays in the text, and is not typed on into */
+/** Where the site breaks no line. It is inside of links and bold words, for they stay in one piece */
+const Kept = Mark.create({
+  name: 'kept',
+  priority: 1,
+  inclusive: false,
+  addAttributes: () => ({ tag: inside({ isRequired: true, default: undefined }), attrs: inside() }),
+  renderHTML: ({ mark: { attrs } }) => [attrs.tag, attrs.attrs, 0],
+});
+
+/** The space that a piece of a line begins with. The site does not show it either; it stays in the text, and is not typed on into */
 const Gap = Mark.create({ name: 'gap', inclusive: false, renderHTML: () => ['span', { class: 'cms-gap' }, 0] });
 
 function parsed(json: string | null): any {
@@ -254,12 +270,15 @@ export const extensions = [
   Blockquote.extend({ content: 'still* (paragraph | frame) (paragraph | still | frame)*' }),
   Link.extend({
     inclusive: false,
-    addAttributes: () => ({ href: { default: null }, title: { default: null } }),
+    addAttributes: () => ({
+      href: { default: null, renderHTML: ({ href }) => ({ href, target: targetOf(href || '') }) },
+      title: { default: null },
+    }),
   }).configure({
     openOnClick: false,
     autolink: false,
     linkOnPaste: false,
-    HTMLAttributes: { rel: null, target: null, class: null },
+    HTMLAttributes: { rel: 'noopener noreferrer', target: null, class: null },
     isAllowedUri: (url: string) => isSafeUrl(url, 'link'),
   }),
   Image.extend({ addAttributes: () => ({ src: { default: null }, alt: { default: null }, title: { default: null } }), addNodeView: () => null }).configure({ inline: true, allowBase64: false }),
@@ -271,6 +290,7 @@ export const extensions = [
   Frame,
   Still,
   Piece,
+  Kept,
   Gap,
   Dressed,
 ];

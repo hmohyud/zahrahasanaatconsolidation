@@ -4,6 +4,7 @@
  * (RELATED in looks.mjs). A page that is not in the menu has only its own.
  */
 import { compose, isDrawn } from './compose';
+import { unsigned } from './words';
 
 type Item = { label?: string | null; href?: string | null; children?: (Item | null)[] | null };
 /** A group of links, as a page's file has it */
@@ -65,7 +66,7 @@ export function relatedOf({ doc, file, site }: About) {
   const way = file && links.every((own) => !own.length) ? wayTo(file, named(site.nav)) : [];
   if (way.length) links[0] = fromMenu(file!, way);
   return related.map((group, i) => {
-    const look = group?.look || (links[i].some(({ label }) => label!.length > LONG) ? 'list' : way.length ? lookFor(way[way.length - 1].at, links[i].length, doc.body) : 'tiles');
+    const look = group?.look || (links[i].some(({ label }) => unsigned(label).length > LONG) ? 'list' : way.length ? lookFor(way[way.length - 1].at, links[i].length, doc.body) : 'tiles');
     return { title: group?.title || site.labels?.relatedDefault, look, links: look === 'none' ? [] : links[i] };
   });
 }

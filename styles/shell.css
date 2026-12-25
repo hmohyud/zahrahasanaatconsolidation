@@ -257,24 +257,25 @@ html.covered, html:has(.search-sheet[open]) { overflow: hidden; padding-right: v
   .search-sheet .search-results:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(2rem, 5vw, 5rem); }
 }
 
-/* The search page: a net is thrown from the upper right corner, and its hem comes down to the field */
+/* The search page: a net is thrown from the upper right corner, beside the words, and its hem ends over the field.
+   Where there is no room for the whole net, the window's edge cuts it */
 .search-page { min-height: 80vh; padding-bottom: clamp(3rem, 6vw, 6rem); }
-.search-page .page-hero { padding-bottom: 7.5rem; }
-.search-page .page-hero-bg::after { content: ''; position: absolute; inset: 0; background: url('./art/search-net.svg') right top / auto 100% no-repeat; opacity: 0.3; }
+.search-page .page-hero { padding-bottom: 7.5rem; text-align: left; }
+.search-page .page-hero .container { width: 100%; }
+.search-page .page-hero :is(.page-hero-inner, p) { margin-inline: 0; }
+.search-page .hero-divider { display: none; }
+.search-page .page-hero-bg::after { content: ''; position: absolute; inset: 0; background: url('./art/search-net.svg') max(8.75rem, 100%) 0 / auto 56% no-repeat; }
 .search-page .search-field { --color-primary: white; position: relative; margin-top: -6rem; margin-bottom: 3.5rem; color: white; }
 .search-page .search-field svg { color: var(--color-accent); }
 .search-page .search-field input::placeholder { color: rgba(255, 255, 255, 0.75); }
 
 @media (min-width: 37.5em) {
-  .search-page .page-hero { padding: 4.5rem 0 8.5rem; text-align: left; }
-  .search-page .page-hero .container { width: 100%; }
-  .search-page .page-hero :is(.page-hero-inner, p) { margin-inline: 0; }
-  .search-page .hero-divider { display: none; }
-  /* beside the words: where there is no room for the whole net, the window's edge cuts it */
-  .search-page .page-hero-bg::after { background-position: max(10.5rem, 100%) 0; background-size: auto calc(100% - 4rem); opacity: 1; }
+  .search-page .page-hero { padding: 4.5rem 0 8.5rem; }
+  .search-page .page-hero-bg::after { background-position: max(10.5rem, 100%) 0; background-size: auto calc(100% - 5.25rem); }
 }
 @media (min-width: 60em) {
   .search-page .page-hero { padding: 5.5rem 0 12rem; }
+  .search-page .page-hero-bg::after { background-size: auto calc(100% - 7.5rem); }
   .search-page .search-field { margin-top: -8.5rem; margin-bottom: 5.5rem; }
   .search-page .search-field input { height: 5rem; font-size: 2.5rem; }
   /* each result a row of a catalogue: where it belongs, its name, the words around what was found */

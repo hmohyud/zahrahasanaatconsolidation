@@ -12,6 +12,7 @@
  * too old, with ?oldsignin=1. Any six digits are accepted as a code.
  */
 import {
+  AT_ONCE,
   Access,
   ActivityEntry,
   Backend,
@@ -102,7 +103,7 @@ const signedInRecently = (db: Db) => Date.now() - (db.signedInAt || 0) < PUBLISH
 
 function note(db: Db, entry: Omit<ActivityEntry, 'id' | 'by' | 'at' | 'device' | 'zone'>) {
   db.activity.push({ ...entry, id: `${Date.now()}-${db.activity.length}`, by: me(db).email, at: Date.now(), ...deviceInfo() });
-  db.activity = db.activity.slice(-300);
+  db.activity = db.activity.slice(-1000);
 }
 
 export function createDemoBackend(): Backend & { switchPerson(): void } {
@@ -288,9 +289,9 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
       });
     },
 
-    async history(site, id) {
+    async history(site, id, before = Infinity) {
       const s = load().docs[key(site, id)];
-      return s ? s.history.map(({ data, ...h }) => h).reverse() : [];
+      return s ? s.history.filter((h) => h.rev < before).map(({ data, ...h }) => h).reverse().slice(0, AT_ONCE) : [];
     },
     async loadVersion(site, id, rev) {
       const s = load().docs[key(site, id)];
@@ -316,8 +317,10 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
       return load().media[`${site}/${clean}`] || null;
     },
 
-    async activity(max) {
-      return copy(load().activity).reverse().slice(0, max);
+    async activity(max, before) {
+      const lines = copy(load().activity).reverse();
+      const from = before ? lines.findIndex((l) => l.id === before) + 1 : 0;
+      return lines.slice(from, from + max);
     },
     async lastEmail() {
       return null; // nobody is emailed about the demo

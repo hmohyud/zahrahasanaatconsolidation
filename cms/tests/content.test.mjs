@@ -154,6 +154,8 @@ const hostile = {
   'link over plain http': body(link('http://www.example.org/')),
   'link over plain http whose words name another site': body(p({ type: 'a', url: 'http://www.evil.example', title: null, children: [t('www.example.org')] })),
   'an address typed as words, with letters of another alphabet': body(p({ type: 'a', url: `http://www.ex${String.fromCharCode(0x430)}mple.org`, title: null, children: [t(`www.ex${String.fromCharCode(0x430)}mple.org`)] })),
+  'a look-alike of our email address in the address of a contact card': body(block('ContactCard', { address: 'Write to info@zahrahasanaat.org.pay.example or come by' })),
+  'the same in its note': body(block('ContactCard', { note: 'info@zahra-hasanaat.org' })),
   'contact address that adds someone else': body(block('ContactCard', { email: 'info@zahrahasanaat.org?bcc=thief%40evil.example' })),
   'link breaking out of an attribute': body(link('https://a.example/"><script>alert(1)</script>')),
   'link with a hidden right-to-left mark': body(link(`https://a.example/${RLO}gpj.exe`)),
@@ -265,6 +267,8 @@ const mustRefuse = (kind, name, doc) => {
   else fail(`hostile document accepted: ${name}`);
 };
 for (const [name, doc] of Object.entries(hostile)) mustRefuse('page', name, doc);
+const card = validateDoc('page', body(block('ContactCard', { address: 'Hall 2, near the station. connect@zahrahasanaat.org, a.name+x@hospital.example', note: 'or x@humrahekhair.org' })));
+if (card.length) fail(`the email addresses in an ordinary contact card are refused: ${card[0]}`);
 const menu = { siteTitle: 'x', nav: [{ label: 'x', href: 'javascript:alert(1)', children: [{ label: 'y', href: 'data:text/html,x' }] }] };
 hostileCount++;
 if (validateDoc('site', menu).length >= 2) refused++;
@@ -637,7 +641,8 @@ for (const gold of ['full', 'quiet', 'none']) {
 const choicesIn = (fields, base = []) =>
   fields.flatMap((f) => (f.type === 'select' ? [[[...base, f.name], f.options.map((o) => o.value)]] : f.type === 'object' ? choicesIn(f.fields, [...base, f.name]) : f.type === 'list' ? choicesIn(f.fields, [...base, f.name, 0]) : []));
 // a heading, a text, three short topics and a list: something for every setting of a section to act on
-const words = [['h2', 'A heading'], ['p', 'Some words.'], ...['One', 'Two', 'Three'].flatMap((topic) => [['h3', topic], ['p', `About ${topic}.`]])].map(([type, text]) => ({ type, children: [t(text)] }));
+// (enough of them for two columns, and more than one paragraph for a timeline)
+const words = [['h2', 'A heading'], ['p', 'Some words. '.repeat(45).trim()], ['p', 'And more.'], ...['One', 'Two', 'Three'].flatMap((topic) => [['h3', topic], ['p', `About ${topic}.`]])].map(([type, text]) => ({ type, children: [t(text)] }));
 const pointsOf = (...things) => ({ type: 'ul', children: things.map((thing) => ({ type: 'li', children: [{ type: 'lic', children: [t(thing)] }] })) });
 const twoThings = pointsOf('this', 'that');
 // two looks of a card draw what its facts count (lib/facts.ts), so there has to be something to count

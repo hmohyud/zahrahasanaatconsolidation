@@ -1,7 +1,7 @@
 import React from 'react';
 import Head from 'next/head';
 import { asset, cssUrl } from '../lib/url';
-import { longestOf, said } from '../lib/words';
+import { longestOf, said, unsigned } from '../lib/words';
 import { copyOf, type Picture } from '../lib/picture';
 import type { Ornament } from '../lib/ornament';
 
@@ -33,7 +33,7 @@ export default function PageHero({
   ornament?: Ornament | null;
 }) {
   const look = heroImage ? `page-hero--image page-hero--${photo}` : ornament ? `page-hero--orn page-hero--${ornament}` : '';
-  const letters = (title || '').length;
+  const letters = unsigned(title).length;
   const size = letters > 50 ? 'page-hero--long' : letters > 28 ? 'page-hero--mid' : letters < 18 ? 'page-hero--short' : '';
   const cls = ['page-hero', look, size].filter(Boolean).join(' ');
   const [phone, wide] = [860, Infinity].map((width) => heroImage && copyOf(heroImage, heroPicture, width));

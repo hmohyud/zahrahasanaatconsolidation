@@ -43,7 +43,10 @@ export const CoverCard: Block = ({ children, style }: any) => {
   // facts are drawn if they can be: where somebody wants it, and in a list that nobody chose a look for
   const drawn = chosen ? /^(?:medallion|stem)$/.test(style) : list?.type === 'ul';
   const points: string[] = (list?.children || []).map((point: Node) => textOf(point?.children?.[0]));
-  const look = drawn ? drawnLook(points, style) : chosen ? style : list ? 'points' : 'words';
+  // a point with a list of its own has no room in a drawing, nor under a large number
+  const nested = (list?.children || []).some((point: Node) => point?.children?.some(isList));
+  const said = drawn ? drawnLook(points, style) : chosen ? style : list ? 'points' : 'words';
+  const look = nested && /^(?:medallion|stem|figures)$/.test(said) ? 'points' : said;
   const Look = LOOKS[look];
   // a woven card is a quotation with another drawing
   const name = look === 'woven' ? 'quote highlight-card--woven' : look;
@@ -97,7 +100,7 @@ function Points({ look, head, list, rest }: Card) {
           <Part name="head" nodes={head} />
           <List role="list">
             {points.map((point, i) => (
-              <li key={i}>
+              <li className={look === 'steps' && (i + 1) % cols === 0 ? 'row-end' : undefined} key={i}>
                 {(point.children || []).map((piece: Node, j: number) =>
                   look === 'figures' && j === 0 ? <Figure words={piece.children || []} key={j} /> : <RichText content={[piece]} key={j} />,
                 )}
@@ -209,6 +212,12 @@ function rowsOf(lengths: number[], line: number, inset: number, sizes: number[])
   return best[lengths.length]?.rows || lengths.map(() => 1);
 }
 
+/** The last topics of their rows: the thread of the steps goes no further there */
+const endsOf = (rows: number[]): boolean[] => {
+  let place = 0;
+  return rows.map((size) => (place = (place % size) + 1) === size);
+};
+
 /** Not in the content: compose() gathers short topics into it */
 export const Topics: Block = ({ topics, style }: any) => {
   if (style === 'fold') {
@@ -240,11 +249,12 @@ export const Topics: Block = ({ topics, style }: any) => {
   const narrow = rowsOf(lengths, 86, inset, [1, 2, 3]);
   const middle = rowsOf(lengths, 108, inset, [1, 2, 3]);
   const wide = rowsOf(lengths, 160, inset, [2, 3, 4]);
+  const ends = style === 'steps' ? Object.entries({ narrow, middle, wide }).map(([name, rows]) => [` ends-${name}`, endsOf(rows)] as const) : [];
   return (
     <div className={`topics topics--${style || 'columns'}`}>
       <div className="topic-grid">
         {topics.map((topic: Node, i: number) => (
-          <section className="topic" style={{ '--place': i + 1, '--narrow': 12 / narrow[i], '--middle': 12 / middle[i], '--wide': 12 / wide[i] } as React.CSSProperties} key={i}>
+          <section className={`topic${ends.map(([name, last]) => (last[i] ? name : '')).join('')}`} style={{ '--place': i + 1, '--narrow': 12 / narrow[i], '--middle': 12 / middle[i], '--wide': 12 / wide[i] } as React.CSSProperties} key={i}>
             <Photo topic={topic} />
             <Heading topic={topic} />
             <Text topic={topic} />

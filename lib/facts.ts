@@ -216,15 +216,16 @@ export const numberIn = (figure: string): number => new RegExp(`^(?:${N}|once|tw
 
 /**
  * How a list of facts is drawn (lib/looks.mjs: CARDS): as someone chose, if it is neither too short nor too long for
- * that. Where nobody chose, a list that opens with a large count, or a long one, is counted in beads; any other goes on
+ * that and at least half of it can be drawn: beside bare words a drawing would stand empty. Where nobody chose, a list that opens with a large count, or a long one, is counted in beads; any other goes on
  * the stem if at least half of it, and more than one, can be drawn at all.
  */
 export function drawnLook(points: string[], chosen?: string): 'medallion' | 'stem' | 'points' {
   if (points.length < 2 || points.length > 9) return 'points';
   const drawings = points.map((point) => readFact(point).drawing);
   const drawn = drawings.filter(({ kind }) => kind !== 'words').length;
-  if (drawn && (chosen === 'medallion' || chosen === 'stem')) return chosen;
-  if (drawn < 2 || drawn * 2 < points.length) return 'points';
+  if (drawn * 2 < points.length) return 'points';
+  if (chosen === 'medallion' || chosen === 'stem') return chosen;
+  if (drawn < 2) return 'points';
   const [first] = drawings;
   return points.length > 7 || (first.kind === 'count' && first.of !== 'names' && first.n > 20) ? 'medallion' : 'stem';
 }

@@ -13,10 +13,10 @@ import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection
 import { dropPoint, ReplaceStep, Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { isInk } from '../../../lib/photo.mjs';
-import { arrange, flatten, fromFile, isPiece, moved, settle, toPage, toPlain, undress, type Dress, type Page } from './arrange';
+import { arrange, flatten, fromFile, isPiece, moved, plainly, settle, toPage, toPlain, undress, type Dress, type Page } from './arrange';
 import { photoSizes, type PageInfo } from './drawing';
 import { add } from './blocks';
-import { blockOf, isUnfinished, placeOf } from './nodes';
+import { blockOf, isUnfinished, placeOf, pointOut } from './nodes';
 import { sectionAt, sectionsOf } from './sections';
 
 const PAUSE = 700; // milliseconds without a key before the page is set out again
@@ -112,11 +112,13 @@ export class PageEditing {
   }
 
   private onLoad = ({ target }: Event) => {
-    const { naturalWidth: w, naturalHeight: h } = target as HTMLImageElement;
-    const src = (target as HTMLImageElement).getAttribute('src');
-    if (!w || !src || photoSizes.has(src)) return;
-    photoSizes.set(src, { w, h, ink: inkOf(target as HTMLImageElement) });
-    this.later();
+    const img = target as HTMLImageElement;
+    const [src, w, h] = [img.getAttribute('src'), img.naturalWidth, img.naturalHeight];
+    const known = photoSizes.get(src || '');
+    if (!w || !src || known?.ink !== undefined) return;
+    const ink = inkOf(img);
+    photoSizes.set(src, { w, h, ink });
+    if (ink || !known) this.later();
   };
 
   /** The text as its file has it */
@@ -236,11 +238,12 @@ export class PageEditing {
     view.dispatch(view.state.tr);
   }
 
-  /** The part of the page with the cursor in it */
-  elementHere(): Element {
+  /** The part of the page that a place in the plain document is in; or else the one with the cursor in it */
+  partOf(at: number): Element {
     const { view, state } = this.editor;
-    return view.nodeDOM(sectionAt(sectionsOf(state.doc), this.plain().selection.from).page) as Element;
+    return view.nodeDOM(sectionAt(sectionsOf(state.doc), at).page) as Element;
   }
+  elementHere = (): Element => this.partOf(this.plain().selection.from);
   /** The element of the block at a place in the plain document */
   elementOf(at: number): Element | null {
     const { view, state } = this.editor;
@@ -250,6 +253,21 @@ export class PageEditing {
   /** Puts the cursor into the first words of what is at a place in the plain document */
   goTo(at: number) {
     this.run(({ state, view }) => (view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(at)))), true), (tr) => tr);
+  }
+  /** Selects a thing or some words of the plain document, or puts the cursor there, and brings them into sight */
+  select(from: number, to = from) {
+    const { view } = this.editor;
+    this.run(({ state: { doc, tr }, view }) => {
+      const node = doc.nodeAt(from);
+      const isThing = !!node && !node.isText && !node.isTextblock && node.nodeSize === to - from && NodeSelection.isSelectable(node);
+      view.dispatch(tr.setSelection(isThing ? NodeSelection.create(doc, from) : TextSelection.between(doc.resolve(from), doc.resolve(to))));
+      return true;
+    }, (tr) => tr);
+    view.focus();
+    const { $from, empty } = view.state.selection;
+    const { top } = view.coordsAtPos($from.pos);
+    if (top < 120 || top > window.innerHeight - 120) window.scrollBy({ top: top - window.innerHeight / 2, behavior: 'instant' });
+    if (empty) pointOut(view.nodeDOM($from.before()) as Element);
   }
   /** Selects a block of the page, unless the cursor is in its words */
   pick(at: number) {
@@ -369,6 +387,7 @@ export class PageEditing {
             handleDrop: (_, event, slice, moving) => text.onDrop(event as DragEvent, slice, moving),
             // what is copied is the text itself, without what the site puts around it
             transformCopied: (slice, view) => (slice.eq(view.state.selection.content()) ? text.plain().selection.content() : new Slice(undress(slice.content), slice.openStart, slice.openEnd)),
+            transformPasted: (slice) => new Slice(plainly(slice.content), slice.openStart, slice.openEnd),
             clipboardTextSerializer: (slice) => slice.content.textBetween(0, slice.content.size, LF + LF, (leaf) => (leaf.type.name === 'hardBreak' ? LF : '')),
           },
           appendTransaction(changes, before, after) {

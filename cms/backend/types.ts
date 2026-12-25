@@ -204,7 +204,7 @@ export interface Backend {
   startEnrolment(): Promise<{ key: string; uri: string }>;
   /** Confirms the set-up with a first code. The person is then signed out and signs in again with a code. */
   finishEnrolment(code: string): Promise<void>;
-  /** What the signed-in person may do, or null if they are not on the list. */
+  /** What the signed-in person may do, or null if they are not on the list. Fails when that cannot be found out. */
   access(): Promise<Access | null>;
 
   listDocs(site: SiteId): Promise<DocMeta[]>;
@@ -229,15 +229,16 @@ export interface Backend {
    */
   publish(site: SiteId, doc: DocRef, action: PublishAction, data: any | null, expectRev: number): Promise<DocMeta>;
 
-  history(site: SiteId, id: string): Promise<HistoryEntry[]>;
+  /** The newest AT_ONCE changes of a document, newest first, or those before version `before`. */
+  history(site: SiteId, id: string, before?: number): Promise<HistoryEntry[]>;
   loadVersion(site: SiteId, id: string, rev: number): Promise<any | null>;
 
   uploadImage(site: SiteId, file: { bytes: Uint8Array; type: 'image/webp' | 'image/jpeg'; width: number; height: number; name: string }): Promise<UploadedImage>;
   /** An address for a picture uploaded through the editor, or null if it is not one. */
   imageUrl(site: SiteId, path: string): Promise<string | null>;
 
-  /** The most recent activity, newest first. Owners only. */
-  activity(max: number): Promise<ActivityEntry[]>;
+  /** The newest `max` lines of the log, newest first, or those before the line with the id `before`. Owners only. */
+  activity(max: number, before?: string): Promise<ActivityEntry[]>;
   /** What became of the email about the newest change; null if the website was never changed from the editor. Owners only. */
   lastEmail(site: SiteId): Promise<LastEmail | null>;
   /** Records that this person opened the editor. */
@@ -257,6 +258,9 @@ export interface Backend {
   approvePerson(request: PersonRequest): Promise<void>;
   declinePerson(email: string): Promise<void>;
 }
+
+/** How many versions of a page are read at once. */
+export const AT_ONCE = 60;
 
 /**
  * What the browser says about the device in use. It is a convenience for

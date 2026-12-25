@@ -34,7 +34,9 @@
     --clear: none;
     background: var(--small) right bottom / auto 8rem no-repeat;
   }
-  .page-hero--knocker::before { background-size: auto 8.5rem; }
+  /* the knocker hangs from the upper edge there, too, over the words */
+  .page-hero--knocker { padding-block: 8.75rem 3rem; }
+  .page-hero.page-hero--knocker::before { background-position: right top; background-size: auto 8.5rem; }
 }
 
 /* ---------- in the tile beside a link to the page ----------

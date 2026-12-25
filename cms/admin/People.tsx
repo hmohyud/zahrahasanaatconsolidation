@@ -1,6 +1,7 @@
 /** Who can open the editor. One owner asks for a change, another one approves it: the database holds everybody to that */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Backend, EditorRecord, PersonRequest, SITES, SiteId } from '../backend/types';
+import { useCms } from './context';
 import { Dialog, saying, Wrong, type Said } from './Dialog';
 import { TrashIcon } from './icons';
 import { tip, Why } from './Tip';
@@ -20,14 +21,18 @@ const Rights = ({ role, sites }: Pick<EditorRecord, 'role' | 'sites'>) => (
   </>
 );
 
+/** Those that wait for this owner: neither their own request, nor one about themselves */
+export const waitingFor = (me: string, requests: PersonRequest[]) => requests.filter((r) => r.by !== me && r.email !== me);
+
 export default function People({ backend, me, confirm, onClose }: { backend: Backend; me: string; confirm: () => Promise<boolean>; onClose: () => void }) {
+  const { ask } = useCms();
   const [list, setList] = useState<EditorRecord[] | null>(null);
   const [requests, setRequests] = useState<PersonRequest[]>([]);
   const [error, setError] = useState<Said | null>(null);
   const [form, setForm] = useState(NOBODY);
   const load = useCallback(() => {
     backend.listEditors().then(setList, (e) => setError(saying(e)));
-    backend.listPersonRequests().then(setRequests, () => setRequests([]));
+    backend.listPersonRequests().then(setRequests, (e) => setError(saying(e)));
   }, [backend]);
   useEffect(load, [load]);
   const attempt = async (action: () => Promise<void>) => {
@@ -49,20 +54,29 @@ export default function People({ backend, me, confirm, onClose }: { backend: Bac
       setForm(NOBODY);
     });
   const may = (site: SiteId, is: boolean) => setForm({ ...form, sites: is ? [...form.sites, site] : form.sites.filter((s) => s !== site) });
-  const owners = (list || []).filter((p) => p.role === 'owner').length;
+  const owners = (list || []).filter((p) => p.role === 'owner');
+  const nameOf = (address: string) => (address === me ? 'you' : list?.find((p) => p.email === address)?.name || address);
+  const remove = async ({ email: who, name, role, sites }: EditorRecord) => {
+    if (!(await ask({ title: `Ask to remove ${name || who}?`, why: 'Another owner has to approve it.', yes: 'Ask' }))) return;
+    return attempt(() => backend.requestPerson({ email: who, name, role, sites, action: 'remove' }));
+  };
   return (
     <Dialog title="People" why="Only these Google accounts can open the editor. Every change takes two owners: one asks, another approves." onClose={onClose}>
       <Wrong said={error} />
-      {requests.map((r) => (
+      {requests.map((r) => {
+        const isMine = waitingFor(me, [r]).length > 0;
+        const others = owners.filter((p) => p.email !== r.by && p.email !== r.email).map((p) => nameOf(p.email));
+        return (
         <div className="cms-item cms-item--waits" key={r.email} data-request={r.email}>
           <div>
             {/* the address is what gets in; the name is only what somebody typed */}
             <strong>{`${r.action === 'add' ? 'Add' : 'Remove'} ${r.email}?`}</strong> {r.action === 'add' && <Rights {...r} />}
             <span className="cms-hint">
-              {r.action === 'add' && r.name ? `“${r.name}” · ` : ''}asked by {r.by === me ? 'you' : r.by}, {timeAgo(r.at)}
+              {r.action === 'add' && r.name ? `“${r.name}” · ` : ''}asked by <span data-tip={r.by}>{nameOf(r.by)}</span>, {timeAgo(r.at)}
             </span>
+            {!isMine && <span className="cms-hint">{others.length ? `Waits for ${others.join(' or ')}` : 'Waits for another owner: there is none'}</span>}
           </div>
-          {r.by !== me && r.email !== me && (
+          {isMine && (
             <button type="button" className="cms-btn cms-btn--primary" onClick={() => attempt(() => backend.approvePerson(r))}>
               Approve
             </button>
@@ -73,7 +87,8 @@ export default function People({ backend, me, confirm, onClose }: { backend: Bac
             </button>
           )}
         </div>
-      ))}
+        );
+      })}
       {(list || [])
         .slice()
         .sort((a, b) => a.email.localeCompare(b.email))
@@ -84,15 +99,15 @@ export default function People({ backend, me, confirm, onClose }: { backend: Bac
               {p.name && <span className="cms-hint">{p.email}</span>}
             </div>
             {p.email !== me && !requests.some((r) => r.email === p.email) && (
-              <button type="button" className="cms-icon" {...tip('Ask to remove', 'Another owner has to approve it')} onClick={() => attempt(() => backend.requestPerson({ email: p.email, name: p.name, role: p.role, sites: p.sites, action: 'remove' }))}>
+              <button type="button" className="cms-icon" {...tip('Ask to remove', 'Another owner has to approve it')} onClick={() => remove(p)}>
                 <TrashIcon />
               </button>
             )}
           </div>
         ))}
-      {list && owners < 3 && (
+      {list && owners.length < 3 && (
         <p className="cms-hint">
-          A third owner is missing <Why>Removing an owner takes two others. If one of you two loses access, nobody can change this list.</Why>
+          Please add a third owner <Why>Removing an owner takes two others. If one of you two loses access, nobody can change this list.</Why>
         </p>
       )}
       <form className="cms-add-person" onSubmit={(e) => (e.preventDefault(), isReady && add())}>

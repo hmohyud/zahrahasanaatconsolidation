@@ -45,6 +45,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   getFirestore,
   increment,
   limit,
@@ -54,9 +55,11 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  startAfter,
   writeBatch,
 } from 'firebase/firestore';
 import {
+  AT_ONCE,
   Access,
   ActivityEntry,
   Backend,
@@ -371,8 +374,9 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
         if (!snap.exists()) return null;
         const d = snap.data();
         return { role: d.role === 'owner' ? 'owner' : 'editor', sites: (d.sites || []).filter((s: string) => s === 'zh' || s === 'hek') };
-      } catch {
-        return null; // the rules refuse anyone who is not on the list
+      } catch (e) {
+        if (refusedBy(e)) return null; // the rules refuse anyone who is not on the list
+        throw e;
       }
     },
 
@@ -461,8 +465,9 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
       }
     },
 
-    async history(site, id) {
-      const snap = await getDocs(query(collection(metaRef(site, id), 'history'), orderBy('rev', 'desc'), limit(60)));
+    // (these lists are asked of the server: without a connection the others are simply empty)
+    async history(site, id, before) {
+      const snap = await getDocsFromServer(query(collection(metaRef(site, id), 'history'), orderBy('rev', 'desc'), ...(before ? [startAfter(before)] : []), limit(AT_ONCE)));
       return snap.docs.map((d) => {
         const x = d.data();
         return { rev: x.rev, action: x.action, title: x.title || '', by: x.by || '', author: x.author || '', at: ms(x.at) || 0 } as HistoryEntry;
@@ -511,8 +516,9 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
       return url;
     },
 
-    async activity(max) {
-      const snap = await getDocs(query(collection(db, 'activity'), orderBy('at', 'desc'), limit(max)));
+    async activity(max, before) {
+      const from = before ? [startAfter(await getDoc(doc(db, 'activity', before)))] : [];
+      const snap = await getDocsFromServer(query(collection(db, 'activity'), orderBy('at', 'desc'), ...from, limit(max)));
       return snap.docs.map((d) => {
         const x = d.data();
         return { id: d.id, action: x.action, site: x.site, doc: x.doc, rev: x.rev, title: x.title, detail: x.detail, person: x.person, by: x.by || '', at: ms(x.at) || 0, device: x.device || '', zone: x.zone || '' } as ActivityEntry;
@@ -527,14 +533,14 @@ export function createFirebaseBackend(config: FirebaseConfig): Backend {
     },
 
     async listEditors() {
-      const snap = await getDocs(collection(db, 'editors'));
+      const snap = await getDocsFromServer(collection(db, 'editors'));
       return snap.docs.map((d) => {
         const x = d.data();
         return { email: d.id, name: x.name || '', role: x.role === 'owner' ? 'owner' : 'editor', sites: x.sites || [] } as EditorRecord;
       });
     },
     async listPersonRequests() {
-      const snap = await getDocs(collection(db, 'peopleRequests'));
+      const snap = await getDocsFromServer(collection(db, 'peopleRequests'));
       return snap.docs.map((d) => {
         const x = d.data();
         return { email: d.id, name: x.name || '', role: x.role === 'owner' ? 'owner' : 'editor', sites: x.sites || [], action: x.action === 'remove' ? 'remove' : 'add', by: x.by || '', at: ms(x.at) || 0 } as PersonRequest;

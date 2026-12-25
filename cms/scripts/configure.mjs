@@ -151,7 +151,8 @@ const csp = (value) => [{ key: 'Content-Security-Policy', value }];
 // this Firebase project, may only frame its own page frame, and may not be framed.
 const editorCsp = [
   "default-src 'none'",
-  "script-src 'self' https://apis.google.com https://www.gstatic.com https://www.google.com",
+  // (signing in, and App Check: a whole host of Google's holds scripts that could be turned to other uses)
+  "script-src 'self' https://apis.google.com https://www.google.com/recaptcha/enterprise.js https://www.gstatic.com/recaptcha/",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com',
   `img-src 'self' data: ${publicOrigin}`,
@@ -179,11 +180,12 @@ const editorCsp = [
 // After any change to these, open a page of each site in the deployed editor
 // and check the browser's console: a wrong value leaves the page blank.
 const FRAME_SCRIPTS = "script-src 'self'";
-const PAGE_STYLES = "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com";
-const HEK_STYLES = "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com";
+const PAGE_STYLES = "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com";
+const HEK_STYLES = "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com";
 const loaded = `'self' data: blob: ${publicOrigin}`;
 const frameCsp = (framed, { pictures = [], films = [], more = [] } = {}) =>
   [
+    "default-src 'none'",
     `frame-ancestors ${editor}`,
     "base-uri 'none'",
     "form-action 'none'",
@@ -254,7 +256,7 @@ fs.writeFileSync(
     {
       ...auth,
       firestore: { rules: 'cms/firebase/firestore.rules' },
-      // the one piece of server code: when someone publishes, it starts the publish workflow and writes the email to everyone
+      // the one piece of server code: it starts the publish workflow when someone publishes, and writes the emails to everyone
       functions: [{ source: 'cms/functions', runtime: 'nodejs22', ignore: ['node_modules', '.git', '*.log', '*.local'] }],
       hosting: [
         {

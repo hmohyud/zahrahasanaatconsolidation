@@ -20,7 +20,7 @@ import PageBar, { stateOf } from './PageBar';
 import Pictures from './Pictures';
 import Recovery from './Recovery';
 import { goesOn, useSteps, type From } from './steps';
-import { BaselineEntry, checkUploads, historyKey, isSaving, loadBaselineIfAny, loadByHand, nameOf, pendingMedia, resolveMedia, tooDeep } from './util';
+import { BaselineEntry, checkUploads, historyKey, isSaving, loadBaselineIfAny, loadByHand, nameOf, pendingMedia, resolveMedia, tooMuch } from './util';
 import Versions from './Versions';
 
 /** Where a link or a cog asks the editor to go: another document, perhaps on the other site, in a given view. */
@@ -57,11 +57,12 @@ export function wouldBeRefused(kind: Kind, data: any): string[] {
 /**
  * Why stored content cannot be shown at all, or '' when it can. Something not
  * published yet may be unfinished, so it only has to be a document of a sane
- * depth; the full check is made before it is published.
+ * size; the full check is made before it is published.
  */
 function cannotShow(content: any): string {
   if (!content || typeof content !== 'object' || Array.isArray(content)) return 'What is stored for it is not a page';
-  return tooDeep(content) ? 'What is stored for it is damaged: it is nested too deeply' : '';
+  const much = tooMuch(content);
+  return much && `What is stored for it is damaged: ${much}`;
 }
 
 export default function DocEditor({

@@ -11,6 +11,7 @@ import { whyOf } from '../shared/why.mjs';
 import { Wrong } from './Dialog';
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, DesktopIcon, ForwardIcon, LinkIcon, PhoneIcon, PictureIcon, PlusIcon, TrashIcon } from './icons';
 import { tip, Why } from './Tip';
+import type { Path } from './text/ways';
 import { BaselineEntry, imageSrc, letters, LISTINGS, nameOf, slugOf } from './util';
 
 export type FormContext = {
@@ -24,6 +25,11 @@ export type FormContext = {
   way?: (href: string) => (() => void) | undefined;
   /** What someone tapped on the page: words, or the address of a photo. The item that has it is open at first */
   tapped?: string;
+  /** The way to the one setting that the form was opened for */
+  setting?: Path;
+  /** Is the page shown as on a phone, and the way to show it so, or not */
+  phone?: boolean;
+  onPhone?: (phone: boolean) => void;
 };
 export const Forms = createContext<FormContext>({ index: [], pick: async () => [], photoAt: () => null });
 
@@ -95,7 +101,8 @@ function Point({ picture, value, usual, onChange }: { picture: string; value?: s
 }
 
 /** A photo with everything that is said about it: which one, and what must be seen of it on a computer and on a phone, or here and on links */
-function PhotoField({ label, src, isNeeded, points, value, usual, onChange, onPoint }: {
+function PhotoField({ name, label, src, isNeeded, points, value, usual, onChange, onPoint }: {
+  name: string;
   label: string;
   src?: string;
   /** Without it there would be nothing: it can be replaced, and not removed */
@@ -108,10 +115,21 @@ function PhotoField({ label, src, isNeeded, points, value, usual, onChange, onPo
   onChange?: (src?: string) => void;
   onPoint: (name: string, v?: string) => void;
 }) {
-  const { pick } = useContext(Forms);
-  const [at, setAt] = useState(0);
-  const point = points[at];
+  const { pick, phone = false, onPhone } = useContext(Forms);
   const isForLinks = points[1]?.name === 'cardFocus';
+  const [at, setAt] = useState(!isForLinks && phone && value[points[1]?.name] ? 1 : 0);
+  const point = points[at];
+  // what must be seen on a phone is set with the page as on a phone
+  const see = (i: number) => {
+    setAt(i);
+    if (!isForLinks) onPhone?.(i === 1);
+  };
+  const shown = useRef(phone);
+  useEffect(() => {
+    if (shown.current !== phone && points[1] && !isForLinks) setAt(phone ? 1 : 0);
+    shown.current = phone;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone]);
   const change = () => pick().then(([chosen]) => chosen && onChange!(chosen));
   const button = (name: string, icon: React.ReactNode, on: () => void, pressed?: boolean) => (
     <button type="button" className="cms-icon" {...tip(name)} aria-pressed={pressed} onClick={on}>
@@ -119,14 +137,14 @@ function PhotoField({ label, src, isNeeded, points, value, usual, onChange, onPo
     </button>
   );
   return (
-    <div className="cms-field cms-photo" data-field={points[0]?.name || label}>
+    <div className="cms-field cms-photo" data-field={[name, ...points.map((p) => p.name)].join(' ')}>
       {label && (
         <Label label={label}>
           <span className="cms-label-tools">
             {src && points.length > 1 && (
               <>
-                {button(isForLinks ? 'On this page' : 'On a computer', isForLinks ? <PictureIcon /> : <DesktopIcon />, () => setAt(0), at === 0)}
-                {button(isForLinks ? 'On links to this page' : 'On a phone', isForLinks ? <LinkIcon /> : <PhoneIcon />, () => setAt(1), at === 1)}
+                {button(isForLinks ? 'On this page' : 'On a computer', isForLinks ? <PictureIcon /> : <DesktopIcon />, () => see(0), at === 0)}
+                {button(isForLinks ? 'On links to this page' : 'On a phone', isForLinks ? <LinkIcon /> : <PhoneIcon />, () => see(1), at === 1)}
               </>
             )}
             {src && point && value[point.name] && button('Back to automatic', <CloseIcon />, () => onPoint(point.name, undefined))}
@@ -324,10 +342,10 @@ function Stories({ id, value = [], onChange }: { id: string; value?: string[]; o
 }
 
 function ItemList({ field, value, onChange }: { field: FieldDef; value?: any[]; onChange: (v?: any[]) => void }) {
-  const { pick, tapped } = useContext(Forms);
+  const { pick, tapped, setting = [] } = useContext(Forms);
   const items = value || [];
   const photo = field.fields.find((f: FieldDef) => f.type === 'image')?.name;
-  const [open, setOpen] = useState<number | null>(() => items.findIndex((item) => isFrom(item, tapped)));
+  const [open, setOpen] = useState<number | null>(() => (setting[0] === field.name ? Number(setting[1]) : items.findIndex((item) => isFrom(item, tapped))));
   const keep = (next: any[], at: number | null = null) => {
     onChange(next.length ? next : undefined);
     setOpen(at);
@@ -484,7 +502,7 @@ export function FieldForm({ fields: all, value, onChange }: { fields: FieldDef[]
         const points = rest.slice(0, rest.findIndex((f) => f.type !== 'focus') < 0 ? undefined : rest.findIndex((f) => f.type !== 'focus'));
         const photo = isOwn ? { src: value?.[field.name], focus: null } : photoAt(value?.href);
         if (!isOwn && !photo) return null;
-        return <PhotoField key={field.name} label={isOwn ? field.label : 'Photo'} src={photo!.src} isNeeded={field.required} points={points} value={value || {}} usual={photo!.focus} onChange={isOwn ? (v) => set(field.name, v) : undefined} onPoint={set} />;
+        return <PhotoField key={field.name} name={field.name} label={isOwn ? field.label : 'Photo'} src={photo!.src} isNeeded={field.required} points={points} value={value || {}} usual={photo!.focus} onChange={isOwn ? (v) => set(field.name, v) : undefined} onPoint={set} />;
       })}
     </>
   );

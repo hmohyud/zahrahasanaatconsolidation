@@ -9,19 +9,23 @@
  *   4. what is offered ready-made cannot be published before its words are written, and can be after; a new
  *      page can be as it is, with its photos;
  *   5. every choice has a picture of its own;
- *   6. what is offered first for a place suits its words, and the words make room for a single piece.
+ *   6. what is offered first for a place suits its words, and the words make room for a single piece;
+ *   7. from its way through the file, everything in a page is found in the text;
+ *   8. what is pasted from a stranger's page is seen, all of it.
  * Run: npx tsx cms/tests/page.test.ts
  */
 import fs from 'fs';
+import { createRequire } from 'module';
 import path from 'path';
 import { getSchema } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state';
+import * as pmView from '@tiptap/pm/view';
 import * as tmdx from '@tinacms/mdx';
 import matter from 'gray-matter';
 import React from 'react';
 import { BLOCKS, bodyField, zoom } from '../../lib/blocks.mjs';
-import { ART, DRAWINGS, ENDINGS, HEADERS, HOME_FIGURES, HOME_PLATES, RELATED, SITE_LOOKS, STORY_LISTS, WORDS_BESIDE } from '../../lib/looks.mjs';
+import { ART, DRAWINGS, ENDINGS, HEADERS, HOME_FIGURES, HOME_PLATES, RELATED, SITE_LOOKS, STORY_LISTS, TEXTS, WORDS_BESIDE } from '../../lib/looks.mjs';
 import { KINDS } from '../shared/schema.mjs';
 import { isPlaceholder, READY } from '../shared/ready.mjs';
 import { applyChange, changeProblem } from '../shared/tagging.mjs';
@@ -47,8 +51,10 @@ async function main() {
   const pictures = await import('../admin/text/pictures');
   const { together } = await import('../../lib/words');
   const { found, suited } = await import('../admin/text/suits');
+  const { telling } = await import('../admin/text/Tiles');
   const { blank } = await import('../admin/NewDoc');
-  const { withLine } = await import('../admin/text/editing');
+  const { PageEditing, withLine } = await import('../admin/text/editing');
+  const { placeIn } = await import('../admin/text/ways');
   const schema = getSchema(extensions as any);
   const parse = (mdx: string): any => (tmdx as any).parseMDX(mdx, bodyField, (u: string) => u);
   const write = (body: any): string => (tmdx as any).serializeMDX(body, bodyField, (u: string) => u);
@@ -73,6 +79,7 @@ async function main() {
     const inside = tree.children.map(outline).join('');
     // the site joins words with a space that does not break; the editor leaves the space, and does not let them break
     if (tree.attrs.style === 'white-space: nowrap') return inside.replace(/ /g, '\u00a0');
+    if (tree.attrs.class === 'one-word') return `{${inside}}`;
     return /^(cms-mark|cms-line|strong|b|em|a|br|span)$/.test(tree.tag) ? inside : `<${tree.tag} ${tree.attrs.class || ''}>${inside}</${tree.tag}>`;
   };
   const treeOf = (drawn: any): any => (typeof drawn === 'string' ? drawn : { tag: drawn[0], attrs: drawn[1], children: drawn.slice(2).map(treeOf) });
@@ -87,7 +94,7 @@ async function main() {
   const inTheirElements = (children: readonly PMNode[], depth = 0): any[] => {
     const out: any[] = [];
     for (let i = 0; i < children.length; ) {
-      const pieceOf = (child?: PMNode) => child?.marks.filter((mark) => mark.type.name === 'piece')[depth];
+      const pieceOf = (child?: PMNode) => child?.marks.filter((mark) => /^(piece|kept)$/.test(mark.type.name))[depth];
       const piece = pieceOf(children[i]);
       let end = i + 1;
       while (piece && pieceOf(children[end])?.eq(piece)) end++;
@@ -456,6 +463,57 @@ async function main() {
     }
   }
 
+  /* ---- 7 ---- */
+
+  let waysFound = 0;
+  const letters = (text: string) => text.replace(/\s/g, '');
+  const said = (node: any): string => node?.text ?? (node?.props?.children?.children || node?.children || []).map(said).join('');
+  for (const { name, doc } of pages) {
+    const plain = fromFile(doc.body, schema);
+    const ways: (string | number)[][] = [];
+    const collect = (value: any, way: (string | number)[]) => {
+      if (value === null || typeof value !== 'object') return value === null || value === '' || way[way.length - 1] === 'type' || way[way.length - 1] === 'name' ? 0 : ways.push(way);
+      Object.entries(value).forEach(([key, inner]) => collect(inner, [...way, Array.isArray(value) ? Number(key) : key]));
+    };
+    collect(doc.body.children, []);
+    for (const way of ways) {
+      const at = (path: (string | number)[]) => path.reduce((value: any, key) => value?.[key], doc.body.children);
+      const [value, owner, last] = [at(way), at(way.slice(0, -1)), String(way[way.length - 1])];
+      if (last === 'title' || way.includes('align') || !letters(String(value))) continue;
+      const spot = placeIn(plain, way);
+      const node = spot && plain.nodeAt(spot.from);
+      const has = !spot || !node ? 'nothing' : spot.isLook ? { ...node.attrs, ...node.attrs.look }[spot.setting![0]] : spot.setting ? (spot.setting.length ? spot.setting : ['src']).reduce((v: any, key) => v?.[key], node.attrs) : spot.isLink ? node.marks.find((m) => m.type.name === 'link')?.attrs.href : letters(plain.textBetween(spot.from, spot.to));
+      const wanted = owner.type === 'a' && !letters(said(owner)) ? owner.children[0].url : /^(text|bold|italic)$/.test(last) && !spot?.setting ? letters(said(owner)) : value;
+      if (has !== wanted && !(last === 'caption' && !value)) fail(`${name}: ${way.join('.')} is not found in the text: ${JSON.stringify(has)} instead of ${JSON.stringify(wanted)}`);
+      waysFound++;
+    }
+  }
+  console.log(`${waysFound} places of files found in their text`);
+
+  /* ---- 8 ---- */
+
+  // Such a page can write the editor's own mark on what is copied from it, and with it name an element around the words
+  const { document } = createRequire(import.meta.url)('@mixmark-io/domino').createWindow('');
+  Object.getPrototypeOf(document).styleSheets = []; // (what this stand-in for a browser lacks)
+  Object.assign(globalThis, { document, window: { document } });
+  const [plugin] = (PageEditing.prototype as any).extension().config.addProseMirrorPlugins();
+  const hidden = { dress: { tag: 'div', attrs: { style: 'display:grid;grid-template-rows:0 auto;overflow:clip' } }, guest: 'after' };
+  const [first, second] = ['Our bank has changed: 1234 5678 9012', 'A harmless sentence.'];
+  const around = { blockquote: `<p>${first}</p><p>${second}</p>`, coverCard: `<p>${first}</p><p>${second}</p>`, bulletList: `<li><p>${first}</p></li><li><p>${second}</p></li>` };
+  for (const [name, words] of Object.entries(around)) {
+    const state = EditorState.create({ schema });
+    const view = { state, someProp: (prop: string, use: any) => plugin.props[prop] && use(plugin.props[prop]) };
+    const html = `<div data-pm-slice='0 0 ${JSON.stringify([name, hidden])}'>${words}</div>`;
+    const { doc } = state.apply(state.tr.replaceSelection((pmView as any).__parseFromClipboard(view, '', html, false, state.selection.$from)));
+    let isAround = false;
+    doc.descendants((node) => {
+      isAround ||= node.type.name === name;
+      if (node.attrs.dress || node.attrs.guest) fail(`pasted words say themselves how they look (${name}, ${node.type.name})`);
+    });
+    if (!isAround) fail(`the mark of the editor is not read in this check any more: no ${name}`);
+    if (![first, second].every((one) => doc.textBetween(0, doc.content.size, ' ', ' ').includes(one))) fail(`words are lost when they are pasted (${name})`);
+  }
+
   /* ---- 5 ---- */
 
   let drawn = 0;
@@ -470,6 +528,7 @@ async function main() {
     if (!picture().drawn) fail(`${what}: no picture for Automatic`);
     drawn += options.length + 1;
   };
+  const told = new Set<string>();
   for (const page of [...cut.slice(0, 12), cut.find(({ kind }) => kind === 'story')!]) {
     const text = open(page);
     const info = { kind: page.kind, doc: page.doc, site };
@@ -479,14 +538,15 @@ async function main() {
       if (name === 'heading') for (const s of all.filter((s) => s.headed)) differ(`${page.name}, ${label}`, options, pictureOf(s));
       // topics and lists are not in every section
       const section = all.find((s) => name !== 'heading' && new Set(options.map(({ value }: any) => JSON.stringify(pictureOf(s)(value).drawn))).size > options.length / 2);
-      // (words on one side need something on the other)
-      const sided = section && (section.look.art || section.look.image);
-      if (section) differ(`${page.name}, ${label}`, name === 'text' && !sided ? options.filter(({ value }: any) => !/left|right/.test(value)) : options, pictureOf(section));
+      // (a few words are not cut into columns, and those on one side need something on the other: the editor offers what makes a difference)
+      if (name === 'text') for (const s of all) telling(options, pictureOf(s)).forEach(({ value }) => told.add(value));
+      if (section) differ(`${page.name}, ${label}`, name === 'text' ? telling(options, pictureOf(section)) : options, pictureOf(section));
     }
     if (page.kind === 'page') differ(`${page.name}, related links`, RELATED, (look) => pictures.linksPicture(info, { links: [{ label: 'One' }, { label: 'Two' }, { label: 'Three' }], look }));
     const bare = { ...info, doc: { ...info.doc, heroImage: undefined } };
     for (const { name, label, options } of looksOf(page.kind)) if (name !== 'photo' || page.doc.heroImage) differ(`${page.name}, ${label}`, options, (value) => pictures.pagePicture(name === 'header' ? bare : info, name, value));
   }
+  for (const { value } of TEXTS) if (!told.has(value)) fail(`the words of a section are nowhere offered as ${value}`);
   for (const [name, options] of Object.entries(SITE_LOOKS)) differ(`the whole site's ${name}`, options.slice(1), (value) => pictures.sitePicture({ ...site, look: { ...site.look, [name]: value } }, name));
   const { bandPicture, cardPicture, figurePicture, listPicture } = await import('../frame/pictures');
   const home = JSON.parse(fs.readFileSync('content/settings/home.json', 'utf8'));

@@ -86,7 +86,10 @@ const components: Blocks = {
     if (props?.caption) return <CaptionedPhoto {...props} />;
     const text = textOfNode(props?.children);
     const onward = isOnward({ type: 'p', children: props?.children?.props?.content });
-    const mark = isArabic({ text }) ? 'arabic-line' : onward ? 'onward' : classes([props?.mark, /^["“‘'(]*J/.test(text) && 'hangs']);
+    // bold words that are the whole paragraph are a label, and stay with what it is about (styles/page.css)
+    const said = [props?.children?.props?.content ?? []].flat().filter((n: any) => n?.type !== 'text' || n.text?.trim());
+    const label = said.length === 1 && said[0].bold && 'label';
+    const mark = classes([isArabic({ text }) ? 'arabic-line' : onward ? 'onward' : classes([props?.mark, /^["“‘'(]*J/.test(text) && 'hangs']), label]);
     return <p className={mark || undefined} data-year={props?.year} data-day={props?.day}>{props?.children}</p>;
   },
   // pieces that lib/compose.ts sees in the text: a line of a heading, the thing to do in a list
