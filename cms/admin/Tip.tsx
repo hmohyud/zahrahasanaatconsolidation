@@ -38,6 +38,7 @@ export default function Tips() {
     let over: HTMLElement | null = null;
     let wentAt = 0;
     let finger: { x: number; y: number; held: boolean; was: HTMLElement | null } | null = null;
+    let isGoing = false; // someone goes from button to button with the keyboard. (Closing a window also brings them to one)
     const set = (el: HTMLElement | null) => {
       now.current = el && el.isConnected ? { el, words: el.dataset.tip || '' } : null;
       setShown(now.current);
@@ -69,6 +70,7 @@ export default function Tips() {
     const onDown = (e: PointerEvent) => {
       const was = now.current?.el || null;
       hide();
+      isGoing = false;
       finger = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, held: false, was } : null;
       const el = tipped(e.target);
       if (finger && el) showIn(PRESS, el);
@@ -92,12 +94,13 @@ export default function Tips() {
     const onMenu = (e: Event) => finger && tipped(e.target) && e.preventDefault();
     const onFocus = (e: FocusEvent) => {
       const el = tipped(e.target);
-      if (el && el === e.target && el.matches(':focus-visible')) {
+      if (el && el === e.target && isGoing) {
         hide();
         set(el);
       }
     };
     const onKey = (e: KeyboardEvent) => {
+      isGoing = /^(Tab|Arrow|Home|End)/.test(e.key);
       if (e.key !== 'Escape' || !now.current) return;
       hide();
       e.stopPropagation();

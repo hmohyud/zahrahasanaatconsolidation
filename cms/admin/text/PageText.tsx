@@ -22,6 +22,8 @@ type Props = {
   readOnly: boolean;
   /** A new number asks for the settings of the whole page, and for a part of them, if there is one */
   asked: { n: number; first: string };
+  /** Nothing is written yet, and whoever made the page is about to */
+  isNew: boolean;
   stand: Stand;
   /** There are changes that are not published */
   dirty: boolean;
@@ -31,7 +33,7 @@ type Props = {
   onChange: Change;
 };
 
-export default function PageText({ info, stamp, readOnly, asked, stand, dirty, onStand, onChange }: Props) {
+export default function PageText({ info, stamp, readOnly, asked, isNew, stand, dirty, onStand, onChange }: Props) {
   const article = useRef<HTMLElement>(null);
   const [text, setText] = useState<PageEditing | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -66,6 +68,10 @@ export default function PageText({ info, stamp, readOnly, asked, stand, dirty, o
 
   // making the text editable is no change to it (false: TipTap would report one)
   useEffect(() => void text?.editor.setEditable(!readOnly, false), [text, readOnly]);
+  useEffect(() => {
+    if (text && isNew) text.editor.commands.focus('start', { scrollIntoView: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
 
   // an undo brings another text; anything else that changes about the page can change how its text is set out
   const shown = useRef(stamp);

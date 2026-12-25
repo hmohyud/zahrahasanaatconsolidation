@@ -6,7 +6,8 @@
  *      may write next;
  *   3. every look can be set and cleared again, and sections can be moved, copied, added and taken out
  *      with their looks: the file says just that, and is the same as before when it is undone by hand;
- *   4. what is offered ready-made cannot be published before its words are written, and can be after;
+ *   4. what is offered ready-made cannot be published before its words are written, and can be after; a new
+ *      page can be as it is, with its photos;
  *   5. every choice has a picture of its own;
  *   6. what is offered first for a place suits its words, and the words make room for a single piece.
  * Run: npx tsx cms/tests/page.test.ts
@@ -46,6 +47,8 @@ async function main() {
   const pictures = await import('../admin/text/pictures');
   const { together } = await import('../../lib/words');
   const { found, suited } = await import('../admin/text/suits');
+  const { blank } = await import('../admin/NewDoc');
+  const { withLine } = await import('../admin/text/editing');
   const schema = getSchema(extensions as any);
   const parse = (mdx: string): any => (tmdx as any).parseMDX(mdx, bodyField, (u: string) => u);
   const write = (body: any): string => (tmdx as any).serializeMDX(body, bodyField, (u: string) => u);
@@ -372,6 +375,17 @@ async function main() {
     }
   }
   console.log(`${READY.length} ready-made pieces put on pages, refused as they are and accepted when they are written`);
+  for (const kind of ['page', 'story'] as const) {
+    for (const many of [0, 1, 2, 3, 9]) {
+      const doc = blank(kind, 'Trip to the sea', Array.from({ length: many }, (_, i) => `/assets/uploads/photo-${i}.jpg`));
+      const [problem] = validateDoc(kind, doc);
+      if (problem) fail(`a new ${kind} with ${many} photos: ${problem}`);
+      if (many > 1) likeTheSite(`a new ${kind} with ${many} photos`, kind, doc);
+      const shown = withLine(fromFile(doc.body, schema));
+      if (shown.firstChild!.type.name !== 'paragraph' || canon(toFile(shown)) !== canon(many > 1 ? doc.body : toFile(fromFile(doc.body, schema)))) fail(`a new ${kind} with ${many} photos has no line to write on`);
+      if (count(JSON.stringify(doc), '/photo-') !== many || !!doc.heroImage !== many > 0) fail(`a new ${kind} does not show each of its ${many} photos once`);
+    }
+  }
 
   /* ---- 5 ---- */
 

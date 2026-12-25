@@ -810,7 +810,7 @@ async function main() {
       'publishing takes exactly the changes that were checked, and only from a person whose sign-in is recent',
     );
     check(
-      flat.includes('forget(); // what was kept here is now published setDirty(false); return reload(m);') && flat.includes('setShowVersions(false); forget(); return reload(state);'),
+      flat.includes('forget(); // what was kept here is now published setDirty(false); await reload(m);') && flat.includes('setShowVersions(false); forget(); return reload(state);'),
       'after publishing or discarding, the screen is loaded again from what is stored',
     );
     check(screen.includes("window.dispatchEvent(new Event('cms-activity'))"), 'work on the page is passed on to the editor as activity');

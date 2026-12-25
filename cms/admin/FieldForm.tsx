@@ -9,7 +9,7 @@ import type { Photo } from '../../lib/content';
 import { frameAddress, urlProblem } from '../shared/urls.mjs';
 import { whyOf } from '../shared/why.mjs';
 import { Wrong } from './Dialog';
-import { ChevronDownIcon, ChevronUpIcon, CloseIcon, DesktopIcon, ForwardIcon, PhoneIcon, PictureIcon, PlusIcon, TrashIcon } from './icons';
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon, DesktopIcon, ForwardIcon, LinkIcon, PhoneIcon, PictureIcon, PlusIcon, TrashIcon } from './icons';
 import { tip, Why } from './Tip';
 import { BaselineEntry, imageSrc, LISTINGS, nameOf, slugOf } from './util';
 
@@ -83,11 +83,11 @@ function Point({ picture, value, usual, onChange }: { picture: string; value?: s
   );
 }
 
-/** A photo with everything that is said about it: which one, and what must be seen of it on a computer and on a phone */
+/** A photo with everything that is said about it: which one, and what must be seen of it on a computer and on a phone, or here and on links */
 function PhotoField({ label, src, points, value, usual, onChange, onPoint }: {
   label: string;
   src?: string;
-  /** Its focal points: for every screen, and for phones where that can be another one */
+  /** Its focal points: for everywhere, and for phones or for links to this page where that can be another one */
   points: FieldDef[];
   value: Record<string, any>;
   usual?: string | null;
@@ -98,6 +98,7 @@ function PhotoField({ label, src, points, value, usual, onChange, onPoint }: {
   const { pick } = useContext(Forms);
   const [at, setAt] = useState(0);
   const point = points[at];
+  const isForLinks = points[1]?.name === 'cardFocus';
   const change = () => pick().then(([chosen]) => chosen && onChange!(chosen));
   const button = (name: string, icon: React.ReactNode, on: () => void, pressed?: boolean) => (
     <button type="button" className="cms-icon" {...tip(name)} aria-pressed={pressed} onClick={on}>
@@ -110,8 +111,8 @@ function PhotoField({ label, src, points, value, usual, onChange, onPoint }: {
         <span className="cms-label-tools">
           {src && points.length > 1 && (
             <>
-              {button('On a computer', <DesktopIcon />, () => setAt(0), at === 0)}
-              {button('On a phone', <PhoneIcon />, () => setAt(1), at === 1)}
+              {button(isForLinks ? 'On this page' : 'On a computer', isForLinks ? <PictureIcon /> : <DesktopIcon />, () => setAt(0), at === 0)}
+              {button(isForLinks ? 'On links to this page' : 'On a phone', isForLinks ? <LinkIcon /> : <PhoneIcon />, () => setAt(1), at === 1)}
             </>
           )}
           {src && point && value[point.name] && button('Back to automatic', <CloseIcon />, () => onPoint(point.name, undefined))}

@@ -86,7 +86,7 @@ export default function Toolbar({ text, bar, onOpen }: { text: PageEditing; bar:
   return (
     <div ref={bar} className={`cms-toolbar${on || isLinking ? '' : ' is-away'}`} data-cms-ui="" role="toolbar" aria-label="Text" onKeyDown={(e) => e.key === 'Escape' && (setLinking(false), editor.view.focus())} onBlur={(e) => setOn(e.currentTarget.contains(e.relatedTarget) || editor.view.dom.contains(e.relatedTarget))}>
       <select className="cms-select" aria-label="Text style" value={around ? around[0] : level ? String(level) : 'p'} onChange={({ target }) => setLine(target.value)}>
-        <option value="p">Normal text</option>
+        <option value="p">Text</option>
         <option value="2">Heading</option>
         <option value="3">Subheading</option>
         <option value="4">Small heading</option>

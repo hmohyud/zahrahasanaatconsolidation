@@ -15,10 +15,11 @@ import { useCms } from './context';
 import { Line, Notice, NOT_KEPT, saying, Troubles, type Said, type Trouble } from './Dialog';
 import LeftBehind from './LeftBehind';
 import { dropUnsent, keepUnsent, OLD_FILE, readUnsent } from './local';
+import { blank } from './NewDoc';
 import PageBar, { stateOf } from './PageBar';
 import Pictures from './Pictures';
 import Recovery from './Recovery';
-import { BaselineEntry, checkUploads, historyKey, isSaving, loadBaselineIfAny, pendingMedia, resolveMedia, tooDeep } from './util';
+import { BaselineEntry, checkUploads, historyKey, isSaving, loadBaselineIfAny, nameOf, pendingMedia, resolveMedia, tooDeep } from './util';
 import Versions from './Versions';
 
 /** Where a link or a cog asks the editor to go: another document, perhaps on the other site, in a given view. */
@@ -36,11 +37,6 @@ export function sentenceEnds(data: any): number {
     if ((c === '.' || c === '!' || c === '?') && (s[i + 1] === ' ' || s[i + 1] === '"')) n++;
   }
   return n + (s.split('"type":"p"').length - 1) + (s.split('"type":"li"').length - 1);
-}
-
-function blank(kind: Kind, title: string): any {
-  if (kind === 'page' || kind === 'story') return { title, body: { type: 'root', children: [] } };
-  return {};
 }
 
 // What is stored is not trusted to have the right shape: a title that is not
@@ -340,7 +336,7 @@ export default function DocEditor({
   const ref = () => ({ id: entry.id, kind, title: titleOf(kind, dataNow.current, entry.title) });
 
   /** Carries out one action. An action that answers null was called off by the person: nothing has changed. */
-  async function run(label: string, action: () => Promise<DocMeta | null>, done: Said): Promise<DocMeta | null> {
+  async function run(label: string, action: () => Promise<DocMeta | null>, done: Said | null): Promise<DocMeta | null> {
     setBusy(label);
     setTrouble(null);
     setNotice(null);
@@ -364,27 +360,29 @@ export default function DocEditor({
 
   /** Changes the website, once the person has confirmed it is them if their sign-in is too old for that. */
   const toWebsite = async (action: PublishAction, content: any | null): Promise<DocMeta | null> => ((await confirm()) ? backend.publish(site, ref(), action, content, rev) : null);
-  const publish = async () => {
+  /** Answers whether it was published. (What it asks or refuses has its counterpart in whyLook, Unpublished.tsx) */
+  const publish = async (isWithOthers = false): Promise<boolean> => {
     const sent = dataNow.current;
     // the publish step makes these same checks, but it can only tell a log; here the person who can fix it is told
     const found = wouldBeRefused(kind, sent);
     if (found.length) {
       setNotice(null);
-      return setTrouble({ title: 'Not published yet. Please put this right:', list: found.map((words) => ({ words, why: whyOf(words) })) });
+      setTrouble({ title: 'Not published yet. Please put this right:', list: found.map((words) => ({ words, why: whyOf(words) })) });
+      return false;
     }
     // nobody looks at it after them, so someone else's change is never replaced without a word
-    if (isOldFile && !(await ask({ title: 'Replace the newer version?', why: "The page's file was changed after you started.", yes: 'Replace' }))) return;
-    if (isOlder && !isOldFile && !(await ask({ title: `Replace what ${changer} published?`, why: 'This page was changed after you started.', yes: 'Replace', look: ['Look first', () => setShowVersions(true)] }))) return;
-    if (leftover && !onDraft && !(await ask({ title: 'This also throws away the old draft', yes: 'Publish' }))) return;
+    if (isOldFile && !(await ask({ title: 'Replace the newer version?', why: "The page's file was changed after you started.", yes: 'Replace' }))) return false;
+    if (isOlder && !isOldFile && !(await ask({ title: `Replace what ${changer} published?`, why: 'This page was changed after you started.', yes: 'Replace', look: ['Look first', () => setShowVersions(true)] }))) return false;
+    if (leftover && !onDraft && !(await ask({ title: 'This also throws away the old draft', yes: 'Publish' }))) return false;
     const m = await run(
       'publish',
       async () => {
         await checkUploads(backend, site, sent, media);
         return toWebsite('publish', sent);
       },
-      { words: 'Published. Online in a few minutes.', why: 'Everyone on the list gets an email about it.' },
+      isWithOthers ? null : { words: 'Published. Online in a few minutes.', why: 'Everyone on the list gets an email about it.' },
     );
-    if (!m) return;
+    if (!m) return false;
     onSite.current = JSON.stringify(sent);
     fromRev.current = m.rev;
     // anything still changed while it was on its way is not published: it is kept, like any other change
@@ -393,6 +391,7 @@ export default function DocEditor({
     setDirty(!same);
     if (same) forget();
     else keepNow();
+    return true;
   };
   const discard = async () => {
     if (!(await ask({ title: 'Throw away your changes?', why: 'The website stays as it is. This cannot be undone.', yes: 'Throw away' }))) return;
@@ -541,6 +540,7 @@ export default function DocEditor({
   return (
     <>
       <PageBar
+        name={nameOf({ kind, title: titleOf(kind, data, entry.title) })}
         state={stateOf({ meta: state, dirty, saved, busy, isNew })}
         undo={undo}
         redo={redo}
@@ -552,6 +552,7 @@ export default function DocEditor({
         onSettings={() => send({ type: 'settings' })}
         onPublish={publish}
         canPublish={!busy && !removed && dirty}
+        isBusy={!!busy}
       />
       <LeftBehind id={entry.id} meta={state} opened={onDraft} busy={!!busy} onOpen={openDraft} onThrowAway={throwDraftAway} />
       {isOldFile && (
@@ -578,6 +579,10 @@ export default function DocEditor({
           onClose={() => setShowVersions(false)}
           onThrowAway={dirty && !busy ? discard : undefined}
           onRestore={async (old) => {
+            if (!dirty && JSON.stringify(old) === onSite.current) {
+              setShowVersions(false);
+              return setNotice({ words: 'This is what is on the website.' });
+            }
             // the older version takes the place of what is on screen: not over unpublished work without asking
             if (dirty && !(await ask({ title: 'Replace your changes with this version?', why: 'Undo brings them back.', yes: 'Replace' }))) return;
             await resolveMedia(backend, site, old);

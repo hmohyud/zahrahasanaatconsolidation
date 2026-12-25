@@ -10,7 +10,9 @@ export default function Contents({ sections }: { sections: { id: string; title: 
       <ol>
         {sections.map((s) => (
           <li key={s.id}>
-            <a href={`#${s.id}`}>{said(s.title)}</a>
+            <a href={`#${s.id}`}>
+              <span>{said(s.title)}</span>
+            </a>
           </li>
         ))}
       </ol>

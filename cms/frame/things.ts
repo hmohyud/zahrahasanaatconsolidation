@@ -29,13 +29,13 @@ export const holderOf = (band: string) => (band === 'hero' ? '.hero' : `.home-${
 const isIn = (at: string, thing: string) => at === thing || at.startsWith(`${thing}.`);
 
 /** The thing that something belongs to: a word or a photo to its card, a card to its section, an entry of a list to the
- *  entry of the menu that opens it. '' is the whole */
+ *  entry of the menu that opens it, an entry of the menu to the whole. '' is the whole */
 export function around(at: string): string {
   const keys = at.split('.');
   for (let n = keys.length - 1; n > 1; n--) if (isNumber(keys[n - 1])) return keys.slice(0, n).join('.');
   if (at in BANDS) return '';
   const band = Object.keys(BANDS).find((name) => BANDS[name].some((part) => isIn(at, part)));
-  return band || (keys.length > 1 ? keys[0] : '');
+  return band || (keys.length > 1 && !isNumber(keys[1]) ? keys[0] : '');
 }
 
 /** The elements of each field, by its place in the document */

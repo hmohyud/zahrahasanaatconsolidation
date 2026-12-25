@@ -8,16 +8,19 @@ import { Asking, Line, Notice, type Ask, type Question, type Said } from './Dial
 import DocEditor, { OpenHow, titleOf } from './DocEditor';
 import HekEditor from './HekEditor';
 import { BackIcon, ChevronDownIcon, ChevronUpIcon, DotsIcon, HomeIcon } from './icons';
-import { readUnsent, unsentIds } from './local';
+import { dropUnsent, keepUnsent, readUnsent, unsentIds } from './local';
+import NewDoc, { blank } from './NewDoc';
 import NoEmail from './NoEmail';
 import { IconButton } from './PageBar';
-import Pages, { HOME, NewDoc, type Place, type Row } from './Pages';
+import Pages, { HOME, type Place, type Row } from './Pages';
 import People from './People';
 import Recovery from './Recovery';
 import { ConfirmSignIn, signInProblem, type Confirming } from './SignIn';
 import StageFrame, { useStage } from './Stage';
+import { useMedia } from './text/beside';
 import { tip } from './Tip';
-import { BaselineEntry, MediaEntry, loadBaselineIndex, loadMediaList, mergeMetas, nameOf, slugOf } from './util';
+import { whyLook, type Other } from './Unpublished';
+import { BaselineEntry, checkUploads, MediaEntry, loadBaselineIndex, loadMediaList, mergeMetas, nameOf, slugOf } from './util';
 
 // set while the bar at the top is folded away, so a new tab opens the same way
 const BAR_HIDDEN = 'zh-cms-bar-hidden';
@@ -39,17 +42,6 @@ class Fence extends React.Component<{ children: React.ReactNode; fallback: (mess
   render() {
     return this.state.failed === null ? this.props.children : this.props.fallback(this.state.failed);
   }
-}
-
-/** Does this hold for the window now? Kept up to date as the window changes */
-function useMedia(query: string): boolean {
-  const media = useMemo(() => window.matchMedia?.(query), [query]);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    media?.addEventListener('change', redraw);
-    return () => media?.removeEventListener('change', redraw);
-  }, [media]);
-  return !!media?.matches;
 }
 
 export default function Workspace({ backend, user, access }: { backend: Backend; user: CmsUser; access: Access }) {
@@ -74,11 +66,11 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   const pendingOpen = useRef<Place | null>(null); // where to go once the other site has loaded
   const [note, setNote] = useState<Said | null>(null); // why the open document was opened again
   const stage = useStage();
-  const { listen, send } = stage;
+  const { listen, send, enter } = stage;
   const [drawn, setDrawn] = useState(0);
   const [phone, setPhone] = useState(false);
 
-  const [menu, setMenu] = useState<'pages' | 'account' | null>(null);
+  const [menu, setMenu] = useState<'pages' | 'account' | 'publish' | null>(null);
   const [screen, setScreen] = useState<'people' | 'activity' | 'page' | 'story' | null>(null);
   const [question, setQuestion] = useState<(Question & { done: (is: boolean) => void }) | null>(null);
   // publishing waits for this: the person signs in again, here, because their sign-in is too old for it
@@ -310,6 +302,11 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   rowsNow.current = rows;
 
   const { place, count } = open;
+  // what is to be edited at once can only be so if the keyboard is in the page's window
+  useEffect(() => {
+    if (place?.focus) enter();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count]);
   const current = rows.find((r) => r.id === place?.id) || null;
   const liveRev = current?.meta ? current.meta.rev : 0;
   // The version of its record the open editor is working from: the one it was
@@ -475,7 +472,45 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
     isAsking.current = false;
     return is;
   }, []);
-  useEffect(() => listen((m) => m.type === 'drawn' && Number.isInteger(m.turn) && setDrawn(m.turn)), [listen]);
+  useEffect(
+    () =>
+      listen((m) => {
+        if (m.type === 'drawn' && Number.isInteger(m.turn)) setDrawn(m.turn);
+        else if (m.type === 'new-story' && siteNow.current === 'zh') setScreen('story'); // its window comes up, no more
+      }),
+    [listen],
+  );
+
+  // everything else that was changed and not published, on either site. (What the page before this one still had to keep, it keeps as it goes)
+  useEffect(redraw, [count]);
+  const waiting = allowed.map((s) => unsentIds(user.email, s.id).filter((id) => s.id !== site || id !== place?.id));
+  const others: Other[] = useMemo(
+    () => allowed.flatMap((s, i) => waiting[i].flatMap((id) => ((s.id === site ? rows : indexes[s.id]) || []).filter((row) => row.id === id).map((row) => ({ site: s.id, row })))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [JSON.stringify(waiting), rows, indexes, site],
+  );
+  const publishOthers = async (ids: string[], many: number) => {
+    for (const id of ids) {
+      const row = rowsNow.current.find((r) => r.id === id);
+      const kept = readUnsent(user.email, site, id);
+      if (!row || !kept) continue; // published in another window meanwhile
+      try {
+        const why = whyLook(row, kept, user.email);
+        if (why) throw new Problem(why);
+        await checkUploads(backend, site, kept.data, media);
+        if (!(await confirmFor('publish'))) return setMenu(null);
+        const meta = await backend.publish(site, { id, kind: row.kind, title: titleOf(row.kind, kept.data, row.title) }, 'publish', kept.data, kept.from);
+        if (readUnsent(user.email, site, id)?.at === kept.at) dropUnsent(user.email, site, id);
+        take([meta]);
+      } catch (e: any) {
+        refresh().catch(() => undefined);
+        throw new Problem(`${nameOf(row)}: ${e?.message || 'that did not work'}`, e?.more);
+      }
+    }
+    refresh().catch(() => undefined);
+    setMenu(null);
+    setNote({ words: `${many > 1 ? `${many} pages published` : 'Published'}. Online in a few minutes.`, why: 'Everyone on the list gets an email about each.' });
+  };
 
   const ctx: CmsContextValue = useMemo(
     () => ({
@@ -493,8 +528,16 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
       setPhone,
       slots: { state: stateSlot, bar: barSlot, menu: menuSlot },
       closeMenus: () => setMenu(null),
+      others: {
+        list: others,
+        isOpen: menu === 'publish',
+        toggle: () => setMenu((now) => (now === 'publish' ? null : 'publish')),
+        open: ({ site: of, row }) => go({ site: of, id: row.id, menus: row.kind === 'site' }),
+        publish: publishOthers,
+      },
     }),
-    [backend, site, user.email, confirmFor, ask, rows, media, uploaded, stage, phone, stateSlot, barSlot, menuSlot],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [backend, site, user.email, confirmFor, ask, rows, media, uploaded, stage, phone, stateSlot, barSlot, menuSlot, others, menu, go],
   );
 
   const isOwner = access.role === 'owner';
@@ -626,10 +669,13 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
           kind={screen}
           taken={rows.map((r) => r.id)}
           onClose={() => setScreen(null)}
-          onCreate={(entry) => {
+          onCreate={async (entry, photos) => {
             setCreated((c) => [...c, entry]);
             setScreen(null);
-            go({ id: entry.id });
+            // (someone else may have made it a moment ago: then it opens as they left it)
+            await refresh().catch(() => undefined);
+            if (!metasNow.current[entry.id]) keepUnsent(user.email, site, entry.id, blank(entry.kind, entry.title, photos), 0);
+            go({ id: entry.id, focus: 'body' });
           }}
         />
       )}

@@ -8,6 +8,7 @@ import { DocMeta } from '../backend/types';
 import { useCms } from './context';
 import { ClockIcon, DesktopIcon, GearIcon, PhoneIcon, RedoIcon, TabletIcon, UndoIcon } from './icons';
 import { tip } from './Tip';
+import Unpublished from './Unpublished';
 import { timeAgo } from './util';
 
 export type State = { words: string; more?: string; isChanged?: boolean };
@@ -43,6 +44,8 @@ const MenuItem = ({ name, icon, on, off }: Tool) => (
 );
 
 type Props = {
+  /** What the page is called */
+  name: string;
   state: State;
   undo: () => void;
   redo: () => void;
@@ -53,11 +56,15 @@ type Props = {
   onVersions: () => void;
   /** Look and settings of the whole page */
   onSettings?: () => void;
-  onPublish: () => void;
+  /** Answers whether it was published. `isWithOthers`: what is to be said about that is said for all of them */
+  onPublish: (isWithOthers?: boolean) => Promise<boolean>;
   canPublish: boolean;
+  isBusy: boolean;
 };
-export default function PageBar({ state, undo, redo, canUndo, canRedo, phone, onPhone, onVersions, onSettings, onPublish, canPublish }: Props) {
-  const { slots, closeMenus } = useCms();
+export default function PageBar({ name, state, undo, redo, canUndo, canRedo, phone, onPhone, onVersions, onSettings, onPublish, canPublish, isBusy }: Props) {
+  const { slots, closeMenus, others } = useCms();
+  const more = others.list.length;
+  const isOff = isBusy || !(canPublish || more);
   // an iPad held upright shows neither what a computer does nor what a phone does
   const isWide = window.innerWidth >= 960;
   const tools: Record<string, Tool> = {
@@ -85,9 +92,19 @@ export default function PageBar({ state, undo, redo, canUndo, canRedo, phone, on
         <IconButton {...tools.phone} />
       </div>
       {onSettings && <IconButton {...tools.settings} className="cms-btn--ghost cms-roomy" />}
-      <button type="button" className="cms-btn cms-btn--primary" data-tip={canPublish ? 'Put it on the website' : 'Nothing to publish'} aria-disabled={!canPublish || undefined} onClick={canPublish ? onPublish : undefined}>
-        Publish
-      </button>
+      <span className="cms-publish">
+        <button
+          type="button"
+          className="cms-btn cms-btn--primary"
+          data-tip={more ? 'Other pages were changed, too' : canPublish ? 'Put it on the website' : 'Nothing to publish'}
+          aria-disabled={isOff || undefined}
+          aria-expanded={more ? others.isOpen : undefined}
+          onClick={isOff ? undefined : () => (more ? others.toggle() : onPublish())}
+        >
+          {more ? `Publish ${more + (canPublish ? 1 : 0)}` : 'Publish'}
+        </button>
+        {others.isOpen && <Unpublished here={canPublish ? name : ''} onPublish={onPublish} />}
+      </span>
     </>
   );
   const inMenu = [tools.redo, tools.versions, ...(onSettings ? [tools.settings] : [])];

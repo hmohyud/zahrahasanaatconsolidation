@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GearIcon } from '../admin/icons';
+import { GearIcon, PlusIcon } from '../admin/icons';
 import { NO_HOVER, useMedia } from '../admin/text/beside';
 import Layer, { type Cog } from '../admin/text/Layer';
 import { tip } from '../admin/Tip';
@@ -28,8 +28,10 @@ type Props = {
   places: React.RefObject<Places>;
   titleOf: (at: string) => string;
   onOpen: (at: string) => void;
+  /** On the page that lists the stories */
+  onNewStory?: () => void;
 };
-export default function SiteCogs({ nav, parts, places, titleOf, onOpen }: Props) {
+export default function SiteCogs({ nav, parts, places, titleOf, onOpen, onNewStory }: Props) {
   const isTouched = useMedia(NO_HOVER);
   /** The part under the pointer, and the things in it that are there */
   const [over, setOver] = useState<string[]>([]);
@@ -64,6 +66,7 @@ export default function SiteCogs({ nav, parts, places, titleOf, onOpen }: Props)
       const words = () => (isButton || el?.matches('[data-cms-f]') ? el : el?.querySelector('[data-cms-f]'));
       return { key: at, kind: 'item', title: titleOf(at), thing: words, where: isButton ? 'badge' : 'end', on: () => onOpen(at) };
     }),
+    ...(onNewStory ? [{ key: 'new', kind: 'gap', title: 'New story', icon: <PlusIcon />, thing: () => document.querySelector('.page-hero'), where: 'gap', on: onNewStory } as Cog] : []),
   ];
 
   // those in the menu stand in its entries, since it closes when the pointer leaves it

@@ -312,6 +312,7 @@
 
 /* ---------- steps, of a card and of topics: numerals on a thread ---------- */
 .highlight-card--steps li, .topics--steps .topic { padding: 0 0 1.75rem 3.5rem; line-height: 1.6; text-wrap: pretty; }
+.highlight-card--steps li { text-wrap: balance; }
 :is(.highlight-card--steps li, .topics--steps .topic):not(:last-child) { min-height: 5.75rem; }   /* room for the thread, also under a single line */
 :is(.highlight-card--steps li, .topics--steps .topic):last-child { padding-bottom: 0; }
 .highlight-card--steps li::before, .topics--steps .topic::before {

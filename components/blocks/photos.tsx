@@ -14,6 +14,7 @@ const PLACES: Record<string, Place> = {
   text: [[[959, 90]], { page: 0.46 }],
   inset: [[[759, 90], [959, 38]], { page: 0.4 }],
   'inset none': [[[759, 90], [959, 38]], { window: 42 }],
+  'inset art': [[[759, 90], [959, 44]], { page: 0.46 }], // several drawings stand two by two
   'inset plain': [[[759, 90], [959, 38]], { page: 0.58 }],
   'inset plain none': [[[759, 90], [959, 38]], { window: 57 }],
   'inset plain under': [[[959, 90]], { window: 57 }], // on a tablet it stands under its words
@@ -94,7 +95,7 @@ export const MediaText: Block = (props: any) => {
       {props?.image && (
         <figure className="media-row-media">
           <div className="frame">
-            <div className="photo" style={{ '--focus': props?.focus || undefined, '--zoom': zoom, '--phone': shape && shape > 2 ? whole : undefined } as Vars}>
+            <div className="photo" style={{ '--focus': props?.focus || undefined, '--zoom': zoom, ...(shape && shape > 2 && whole && { '--phone': whole, '--phone-zoom': zoom && ((+zoom * shape) / whole).toFixed(2) }) } as Vars}>
               <img {...pictureProps(props.image, props.picture, drawn)} alt={props?.alt || ''} loading="lazy" />
             </div>
           </div>

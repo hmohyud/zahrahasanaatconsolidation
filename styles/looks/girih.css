@@ -45,6 +45,12 @@
   .art:is(.art--vault, .art--knots) { --room-above: calc(min(36vw, 9.4rem) - var(--band)); }
   .art.art--tiles { --room-below: calc(min(36vw, 9.4rem) - var(--band)); }
 }
+@media (min-width: 720px) and (max-width: 959px) {
+  .part--tablet.art--knots { --piece: var(--large); --size: contain; --room-above: 0rem; }
+  .part--tablet.art--knots::before { max-height: 42rem; margin-block: 0 auto; }
+  .part--tablet.art--knots.part--left::before { left: -3rem; }
+  .part--tablet.art--knots.part--right::before { right: -3rem; transform: scaleX(-1); }
+}
 @media (min-width: 960px) {
   :is(.art--inlay, .art--tiles, .art--stardome, .art--screen, .art--vault, .art--knots) { --size: 26vw auto; }
   .art--tiles:not(.part--left, .part--right) { --room-below: 5rem; }
@@ -62,6 +68,6 @@
 }
 /* the knots go on growing with the window: from here on the one paragraph beside them is a statement, in the letters of a lead */
 @media (min-width: 1500px) {
-  .art--knots:is(.part--left, .part--right) > .part-words > .prose--first:only-child:has(> p:only-child) { --initial: 3.35em; }
-  .art--knots:is(.part--left, .part--right) > .part-words > .prose--first:only-child > p:only-child { font: 500 1.6rem / 1.5 var(--font-display); text-wrap: pretty; }
+  .art--knots:is(.part--left, .part--right) > .part-words > .prose--first:only-child:has(> p:only-child) { --initial-size: 3.28em; }
+  .art--knots:is(.part--left, .part--right) > .part-words > .prose--first:only-child > p:only-child { font: 500 1.55rem / 1.5 var(--font-display); text-wrap: pretty; }
 }

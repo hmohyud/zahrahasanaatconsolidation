@@ -12,8 +12,9 @@ export type Cog = {
   icon?: React.ReactNode;
   /** Looked for again whenever something has moved */
   thing: () => Element | null | undefined;
-  /** In its upper corner, on that corner (for something small), after the first line of its words, or in the middle of its lower edge */
-  where: 'corner' | 'badge' | 'end' | 'gap';
+  /** In its upper corner at the right or at the left (`start`: the large ones for fingers on its edge, for the words begin there), on
+   *  that corner (for something small), after the first line of its words, or in the middle of its lower edge */
+  where: 'corner' | 'start' | 'badge' | 'end' | 'gap';
   on: () => void;
 };
 
@@ -23,6 +24,7 @@ function spotOf(thing: Element, where: Cog['where'], size: number, page: DOMRect
   if (where === 'gap') return { x: page.left + (page.width - size) / 2, y: box.bottom - size / 2 };
   if (where === 'badge') return { x: box.right - size / 2, y: box.top - size / 2 };
   if (where === 'corner') return { x: box.right - size - 10, y: box.top + 10 };
+  if (where === 'start') return { x: box.left + 10, y: size > 30 ? box.top - size / 2 : box.top + 10 };
   const range = document.createRange();
   range.selectNodeContents(thing);
   const line = range.getClientRects()[0] || box;

@@ -6,6 +6,8 @@ import { draw } from './nodes';
 import type { Picture } from './pictures';
 
 export type Option = { value: string; label: string };
+/** What a choice is called when there is to be nothing, not even what the site takes by itself (lib/looks.mjs) */
+export const NOTHING = 'none';
 
 /** Fits a drawing as wide as the window into its box: all of its width, or the piece that the choice is about.
  *  (what is lower than `LOW` is not drawn larger for it, so the headings of a row are all of one size) */
@@ -143,7 +145,7 @@ export default function Tiles({ choice, parts, things, value, picture, of, onPic
       <button key={own || ''} type="button" {...(things ? {} : { role: 'radio', 'aria-checked': chosen })} tabIndex={reached} className="cms-tile" {...tip(option ? option.label : choice.automatic || 'Automatic')} onClick={() => onPick(own)}>
         <Miniature of={`${of} ${own}`} make={() => picture(own)} />
         {things && <span className="cms-tile-name">{option!.label}</span>}
-        {!option && !choice.automatic && <span className="cms-auto">Auto</span>}
+        {(option ? option.value === NOTHING : !choice.automatic) && <span className="cms-auto">{option ? 'None' : 'Auto'}</span>}
       </button>
     );
   };

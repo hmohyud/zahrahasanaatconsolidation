@@ -89,6 +89,18 @@
   .arabic-line + .prose--lead { text-wrap: balance; }
 }
 
+/* ---------- a tablet held upright ----------
+   Some drawings already stand beside the words there (lib/looks.mjs: BESIDE_ON_TABLETS); the others look better small */
+@media (min-width: 720px) and (max-width: 959px) {
+  .part--tablet { display: grid; grid-template: minmax(20rem, auto) / minmax(0, 7fr) minmax(0, 5fr); column-gap: 3rem; }
+  .part--tablet.part--right { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .part--tablet > .part-words { grid-area: 1 / 1; align-self: center; }
+  .part--tablet.part--right > .part-words { grid-column: 2; }
+  .part--tablet > .part-words ~ * { grid-column: 1 / -1; }
+  .part--tablet.part--left::before { grid-area: 1 / 2 / 2 / auto; }
+  .part--tablet.part--right::before { grid-area: 1 / auto / 2 / 2; }
+}
+
 /* ---------- a wide screen ---------- */
 @media (min-width: 960px) {
   .page-main { padding: 0; --band: clamp(3.25rem, 2.2rem + 1.9vw, 4.75rem); }

@@ -62,7 +62,7 @@ export default function Versions({ id, kind, before, onThrowAway, onRestore, onC
         const isOpen = shown?.rev === h.rev;
         return (
           <div key={h.rev}>
-            <div className="cms-item">
+            <div className="cms-item cms-version">
               <div>
                 <strong>
                   {dayOf(h.at)}, {timeOf(h.at)}

@@ -120,7 +120,12 @@ export default function SiteDrawer({ page, at, first, elementOf, onOpen, onChang
   // a section is what one sees of it, an entry of a menu or a button is what it says
   const isWords = isItem(at) && !seen.length;
   const groups = () => (isWords ? [...words, ...more.flatMap(entries)] : [...seen, ...more.flatMap(entries), ...words]);
-  const whole = () => (kind === 'home' ? group('ways', { ways: Object.keys(BANDS).map(way) }) : [...group('ways', { ways: more.map(([, place]) => way(place)) }), ...looksOf(page, onChange), ...words]);
+  const whole = () => {
+    if (kind === 'home') return group('ways', { ways: Object.keys(BANDS).map(way) });
+    // the entries of the menu are here at once: they are what most come for
+    const [lists, parts] = [more.filter(([{ type }]) => type === 'list'), more.filter(([{ type }]) => type !== 'list')];
+    return [...lists.flatMap(entries), ...group('ways', { ways: parts.map(([, place]) => way(place)) }), ...looksOf(page, onChange), ...words];
+  };
 
   const actions = (): Action[] => {
     const [list, index] = [at.replace(/\.\d+$/, ''), Number(pathOf(at).pop())];

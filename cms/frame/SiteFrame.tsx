@@ -49,7 +49,7 @@ type DocMessage = {
   dirty: boolean;
   view: string;
   menus: boolean; // the menus and footer are what is being edited: a click on one of their links goes nowhere
-  focus: string; // with the menus: what is to be edited at once, by its place in them (e.g. 'nav.2'), or LOOK
+  focus: string; // what is to be edited at once: with the menus its place in them (e.g. 'nav.2'), or LOOK; for a new page 'body'
   under: string; // with the menus: the page they were opened from, drawn beneath them
   site: any | null;
   home: any | null;
@@ -340,7 +340,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
   // what the settings of the site were opened for: an entry of the menu, some words of the footer, or the looks of the whole site
   const focused = useRef('');
   useEffect(() => {
-    if (!doc?.focus || doc.locked || focused.current === `${doc.turn} ${doc.focus}`) return;
+    if (!doc?.focus || doc.kind !== 'site' || doc.locked || focused.current === `${doc.turn} ${doc.focus}`) return;
     focused.current = `${doc.turn} ${doc.focus}`;
     const at = doc.focus === LOOK ? '' : doc.focus;
     const isThing = !at || !!fieldsAt(doc.kind, pathOf(at)).fields;
@@ -386,7 +386,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
             docId={doc.docId}
             view={doc.view}
             doc={shown}
-            text={(doc.kind === 'page' || doc.kind === 'story') && <PageText key={doc.turn} info={{ kind: doc.kind, doc: safe, file: slugOf(doc.docId), site, tiles }} stamp={doc.formKey} readOnly={doc.locked} asked={asked} stand={doc.stand} dirty={doc.dirty} onStand={post} onChange={patch} />}
+            text={(doc.kind === 'page' || doc.kind === 'story') && <PageText key={doc.turn} info={{ kind: doc.kind, doc: safe, file: slugOf(doc.docId), site, tiles }} stamp={doc.formKey} readOnly={doc.locked} asked={asked} isNew={doc.focus === 'body'} stand={doc.stand} dirty={doc.dirty} onStand={post} onChange={patch} />}
           />
         )}
       </Guard>
@@ -413,7 +413,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories, t
       <div ref={page} className={`cms-page ${siteClasses(site.look)}`.trim()}>
         {drawing.current}
       </div>
-      {!doc.locked && <SiteCogs nav={site.nav} parts={parts.current} places={places} titleOf={nameOf} onOpen={openThing} />}
+      {!doc.locked && <SiteCogs nav={site.nav} parts={parts.current} places={places} titleOf={nameOf} onOpen={openThing} onNewStory={doc.view === 'stories' && !doc.menus ? () => post({ type: 'new-story' }) : undefined} />}
       {open &&
         createPortal(
           <SiteDrawer

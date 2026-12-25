@@ -2,6 +2,7 @@
 import { createContext, useContext } from 'react';
 import type { Backend, SiteId } from '../backend/types';
 import type { Ask } from './Dialog';
+import type { Other } from './Unpublished';
 import type { BaselineEntry, MediaEntry } from './util';
 
 /** The window that shows the site (Stage.tsx) */
@@ -11,6 +12,8 @@ export type Stage = {
   started: number;
   isCovered: boolean;
   send: (message: any) => void;
+  /** Puts the keyboard into it: by itself it may not take it */
+  enter: () => void;
   /** Hears what it says, until what this returns is called */
   listen: (ear: (message: any) => void) => () => void;
   /** Hides it while something else has to be said in its place */
@@ -34,6 +37,15 @@ export type CmsContextValue = {
   /** Where the open page puts what it has in the bar: how it stands, its tools, and on a phone those in the menu */
   slots: { state: HTMLElement | null; bar: HTMLElement | null; menu: HTMLElement | null };
   closeMenus: () => void;
+  /** What else this person has changed and not published. The list of it opens under "Publish" */
+  others: {
+    list: Other[];
+    isOpen: boolean;
+    toggle: () => void;
+    open: (other: Other) => void;
+    /** Publishes some of those on this site, and says that so `many` pages were published in all. Fails with words for the person */
+    publish: (ids: string[], many: number) => Promise<void>;
+  };
 };
 export const CmsContext = createContext<CmsContextValue | null>(null);
 export const useCms = () => {

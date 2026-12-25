@@ -8,7 +8,7 @@
  */
 import { CommandManager, Editor, Extension, getExtensionField, sortExtensions } from '@tiptap/core';
 import { keydownHandler } from '@tiptap/pm/keymap';
-import { Slice, type Node as PMNode } from '@tiptap/pm/model';
+import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { dropPoint, ReplaceStep, Transform } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
@@ -73,6 +73,16 @@ function withinLine(before: PMNode, after: PMNode): boolean {
 const isBlock = (selection: Selection) => selection instanceof NodeSelection && selection.node.isBlock;
 const isStill = (el: Element) => placeOf(el, () => true) === placeOf(el, (node) => node.type.name === 'still');
 const acrossLines = ({ $from, $to, empty }: Selection) => !empty && !($from.parent.isTextblock && $from.sameParent($to));
+
+/** A page with nothing but photos on it gets a line to write on, over them. (The file has no empty lines) */
+export function withLine(doc: PMNode): PMNode {
+  let isWritten = false;
+  doc.descendants((node) => !(isWritten ||= node.isTextblock));
+  if (isWritten) return doc;
+  // (what stands before everything is the look of the page's opening)
+  const at = doc.firstChild!.type.name === 'section' ? doc.firstChild!.nodeSize : 0;
+  return doc.replace(at, at, new Slice(Fragment.from(doc.type.schema.nodes.paragraph.create()), 0, 0));
+}
 
 export class PageEditing {
   readonly editor: Editor;
@@ -145,7 +155,7 @@ export class PageEditing {
   replace(info: PageInfo) {
     const now = this.plain();
     this.info = info;
-    this.show(now.apply(replaceDoc(now.tr, fromFile(info.doc.body, this.editor.schema))));
+    this.show(now.apply(replaceDoc(now.tr, withLine(fromFile(info.doc.body, this.editor.schema)))));
   }
 
   /* -------------------------------------------------------- changing the plain document */
@@ -320,7 +330,8 @@ export class PageEditing {
           props: {
             attributes: (state) => ({ class: `${arrangement.getState(state)!.article.attrs.class} cms-text` }),
             handleKeyDown: (_, event) => text.onKey(event),
-            handleClick: (_view, _at, event) => text.onClick(event),
+            // (its own handler of clicks takes no notice of fingers)
+            handleDOMEvents: { click: (_view, event) => text.onClick(event as MouseEvent) },
             handleTextInput: (view, _from, _to, typed) => acrossLines(view.state.selection) && text.run(({ state, view }) => (view.dispatch(state.tr.insertText(typed)), true)),
             handlePaste: (_view, _event, slice) =>
               text.run(

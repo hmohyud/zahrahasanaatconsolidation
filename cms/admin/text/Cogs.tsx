@@ -79,7 +79,7 @@ export default function Cogs({ text, links, onOpen, onAdd }: Props) {
       .map((i): Cog => ({ key: `links${i}`, kind: 'links', title: 'These links', thing: () => groups()[links.indexOf(i)]?.firstElementChild, where: 'end', on: () => onOpen('page', `links${i}`) })),
     ...marked.map((s): Cog => {
       const title = () => elementAt(s.page)?.querySelector('h1, h2, h3, h4, h5, h6');
-      return { key: `s${s.index}`, kind: s.headed ? 'section' : 'band', title: 'Look of this section', thing: s.headed ? title : () => elementAt(s.page), where: s.headed ? 'end' : 'corner', on: () => (goTo(s), onOpen('section')) };
+      return { key: `s${s.index}`, kind: s.headed ? 'section' : 'band', title: 'Look of this section', thing: s.headed ? title : () => elementAt(s.page), where: s.headed ? 'end' : 'start', on: () => (goTo(s), onOpen('section')) };
     }),
     ...blocks.map((at): Cog => ({ key: `b${at}`, kind: 'block', title: blockOf(doc.nodeAt(at)!)?.label || '', thing: () => elementAt(at), where: 'corner', on: () => (text.pick(at), onOpen('block')) })),
     ...gaps.map((i): Cog => ({ key: `g${i}`, kind: 'gap', title: 'Add a section here', icon: <PlusIcon />, thing: () => elementAt(all[i].page), where: 'gap', on: () => (goTo(all[i]), onAdd()) })),

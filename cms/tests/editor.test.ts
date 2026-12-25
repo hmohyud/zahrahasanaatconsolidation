@@ -19,6 +19,8 @@
  *   - unpublished changes are kept on this computer on every way out, without asking;
  *   - a page that is on the website can always be taken off it, and is never
  *     opened as an empty page;
+ *   - pages that were changed one after the other are published together, but never one on which
+ *     something has to be decided first;
  *   - a new page cannot take a web address that is already used;
  *   - a change cannot be published while one of its pictures cannot be shown;
  *   - what the publish step would refuse is refused here first;
@@ -176,7 +178,7 @@ async function main() {
   const { getBackend } = await import('../backend');
   const { createDemoBackend } = await import('../backend/demo');
   const admin: any = await import('../admin/AdminApp');
-  const { newDocProblem } = await import('../admin/Pages');
+  const { newDocProblem } = await import('../admin/NewDoc');
   const editor: any = await import('../admin/DocEditor');
   const { whatIsWrong } = await import('../admin/NoEmail');
   const util: any = await import('../admin/util');
@@ -289,11 +291,12 @@ async function main() {
     const item = await listed(title);
     return item ? text(item.querySelector('.cms-badge')) : '(not listed)';
   }
-  /** The "+ New" button beside Pages (0) or Stories (1), in "All pages". */
+  /** The button for a new page (0) or story (1), in "All pages". */
   async function newButton(which: 0 | 1) {
     await listed('Homepage');
-    return $$('.cms-drop .cms-nav-title button')[which];
+    return $$('.cms-pages-head button')[which];
   }
+  const address = () => $('.cms-dialog [aria-label="Web address"]');
   /** Shows the pages taken off the website too, in "All pages". */
   async function showRemoved() {
     await listed('Homepage');
@@ -643,6 +646,75 @@ async function main() {
 
   /** The last sign-in was 13 hours ago: longer than publishing allows. */
   const signInTooOld = () => editDb((db) => (db.signedInAt = Date.now() - 13 * 60 * 60_000));
+  await section('pages changed one after the other are published together, but none that has to be looked at first', async () => {
+    const lines = () => $$('.cms-unpublished li').map(text);
+    const box = (name: string) => $$('.cms-unpublished li').find((li) => text(li).startsWith(name)).querySelector('input');
+    const send = () => click($('.cms-unpublished > .cms-btn'));
+    const published = (id: string) => JSON.stringify(stored(id)?.published || '');
+    await start();
+    await openDoc('About us');
+    await typeOnPage('About, changed.');
+    check(!!button('Publish') && !button('Publish 1'), 'with only the open page changed, the button says no more than that');
+    await openDoc('Contact us');
+    await typeOnPage('Contact, changed.');
+    await openDoc('Medical camp');
+    check(!!button('Publish 2') && asPublished(), 'on a page without changes it tells of the two others');
+    await press('Publish 2');
+    check(lines().join() === 'About us,Contact us' && stored('page.about') === null, `they are listed first (${lines().join()})`);
+    await setBox(box('Contact us'), 'checked', false, 'click');
+    await send();
+    check(published('page.about').includes('About, changed.') && stored('page.contact') === null, 'one that is taken out stays unpublished');
+    check(kept('page.about') === null && !!kept('page.contact') && !$('.cms-unpublished') && notice().startsWith('Published.'), `and is still kept, the other is not ("${notice()}")`);
+    check(stored('page.about').meta.publishedBy === ME && stored('page.about').meta.title === 'About us', 'it is published in my name, under its title');
+
+    // with changes on the open page it is one of them, and one line tells of all
+    await typeOnPage('A camp, changed.');
+    await press('Publish 2');
+    check(lines().join() === 'Medical camp,Contact us', `the open page comes first (${lines().join()})`);
+    await send();
+    check(published('story.story-camp').includes('A camp, changed.') && published('page.contact').includes('Contact, changed.'), 'both are published');
+    check(notice().startsWith('2 pages published') && $$('.cms-notice').length === 1 && status() === 'Online soon' && off('Publish'), `which is said once ("${notice()}", "${status()}")`);
+
+    // what has to be decided about a page is decided on that page
+    await typeOnPage('A camp, unfinished.', 'Write here.');
+    await openDoc('About us');
+    await typeOnPage('About, changed again.');
+    await openDoc('Contact us');
+    await typeOnPage('Contact, changed again.');
+    await openDoc('Homepage');
+    await fromFrame({ type: 'patch', seq: 1, path: ['hero', 'eyebrow'], value: 'A new line' });
+    await other(() => elsewhere.publish('zh', ref('page.contact'), 'publish', page('Contact us', 'The other owner was quicker.'), 1));
+    await comeBack();
+    await press('Publish 4');
+    check(lines().join() === 'Homepage,Medical campNot finished,About us,Contact usChanged meanwhile', `the list says which ones have to be looked at (${lines().join()})`);
+    check([box('Medical camp'), box('Contact us')].every((b) => b.hasAttribute('disabled') && !b.checked), 'and they cannot be ticked');
+    signInTooOld();
+    await send();
+    check(text($('.cms-dialog-head')).startsWith('Sign in again to publish') && stored('settings.home') === null, 'an old sign-in has to be renewed first');
+    await press('Close');
+    check(stored('settings.home') === null && stored('page.about').meta.publishedRev === 1 && !!kept('page.about'), 'and without that nothing is published');
+    await press('Publish 4');
+    await send();
+    await press('Continue');
+    await enterCode('123456');
+    check(published('settings.home').includes('A new line') && published('page.about').includes('About, changed again.'), 'with it the two sound ones are published');
+    check(published('page.contact').includes('The other owner was quicker.') && !published('story.story-camp').includes('unfinished') && !!kept('page.contact') && !!kept('story.story-camp'), 'the other two are as they were, on the website and here');
+
+    // if the open page cannot be published, none of the others is
+    await openDoc('Medical camp');
+    await openDoc('About us');
+    await typeOnPage('About, once more.');
+    await openDoc('Medical camp');
+    await press('Publish 3');
+    await send();
+    check(problems().includes('Write here') && published('page.about').includes('About, changed again.'), `what stands in the way of the open page is said, and nothing else goes out (${problems().slice(0, 90)})`);
+
+    // the same list leads to each of them
+    await press('Publish 3');
+    await click($$('.cms-unpublished li').find((li) => text(li).startsWith('Contact us')).querySelector('.cms-icon'));
+    check(text($('.cms-where')) === 'Contact us' && !!line('older'), 'and leads to the page where it is decided');
+  });
+
   await section('publishing with an old sign-in asks who is there, and carries on with nothing lost', async () => {
     await start();
     await openDoc('About us');
@@ -1241,7 +1313,7 @@ async function main() {
       return !(band in BANDS);
     });
     check(!astray.length, `every word of the homepage belongs to one of its sections (${astray.join(', ')})`);
-    check(around('footer.columns.1.links.0.label') === 'footer.columns.1.links.0' && around('nav.2.children.1') === 'nav.2' && around('nav.2') === 'nav', 'and an entry of the menu to the one that opens it');
+    check(around('footer.columns.1.links.0.label') === 'footer.columns.1.links.0' && around('nav.2.children.1') === 'nav.2' && around('nav.2') === '', 'and an entry of the menu to the one that opens it');
     await inFrame(async (frameWin, toEditor, tell) => {
       const $ = (selector: string) => frameWin.document.querySelector(selector);
       const box = () => $('.cms-typing');
@@ -1427,8 +1499,9 @@ async function main() {
     await click(await newButton(0));
     await typeInto($('.cms-dialog input'), 'Summer camp');
     await press('Create');
-    check(asked.length === 0 && status() === 'New page', `the new page opens ("${status()}")`);
+    check(asked.length === 0 && status() === 'Saved here', `the new page opens ("${status()}")`);
     check(stored('page.summer-camp') === null && stored('page.about') === null, 'and nothing reached the store');
+    check(kept('page.summer-camp')?.title === 'Summer camp' && shown().focus === 'body', 'it is kept on this computer from the first moment, and the cursor goes into its text');
     check(shown().stand === 'new', 'the page is told that it has never been on the website, so it does not offer to take it off');
   });
 
@@ -1734,14 +1807,14 @@ async function main() {
     await click(await newButton(0));
     await typeInto($('.cms-dialog input'), 'Summer camp');
     check(!off('Create') && !text($('.cms-dialog .cms-error')), 'a new page with a free address can be created');
-    await typeInto($$('.cms-dialog input')[1], 'fair');
+    await typeInto(address(), 'fair');
     check(off('Create') && text($('.cms-dialog')).includes('already used'), `typing the address of that story switches Create off (${text($('.cms-dialog .cms-error'))})`);
-    await typeInto($$('.cms-dialog input')[1], 'story-camp');
+    await typeInto(address(), 'story-camp');
     check(off('Create'), "and so does the address of one of the website's stories");
     await press('Close');
     await click(await newButton(1));
     await typeInto($('.cms-dialog input'), 'About');
-    await typeInto($$('.cms-dialog input')[1], 'about');
+    await typeInto(address(), 'about');
     check(off('Create'), 'a new story cannot take the address of a page');
 
     const taken = ['page.about', 'page.story-old', 'story.story-camp', 'story.fair', 'settings.home'];
@@ -1752,6 +1825,23 @@ async function main() {
     check(newDocProblem('page', 'About', 'about', taken) === used && newDocProblem('story', 'Camp', 'story-camp', taken) === used, 'nor can either take one of its own kind');
     check(newDocProblem('page', 'Summer camp', 'summer-camp', taken) === null && newDocProblem('story', 'Summer camp', 'story-summer-camp', taken) === null, 'a free address is accepted');
     check(newDocProblem('page', '', 'summer-camp', taken) !== null && newDocProblem('page', 'Index', 'index', taken) !== null, "a title is needed, and the site's own names stay refused");
+  });
+
+  await section('a new story begins with its photos, its month, and the cursor in its text', async () => {
+    await start(() => (files['/cms-data/zh/media.json'] = ['one', 'two', 'three'].map((name) => ({ path: `/assets/uploads/${name}.jpg`, bytes: 10 }))));
+    await fromFrame({ type: 'new-story' }); // the "+" on the page that lists the stories
+    await typeInto($('.cms-dialog input'), 'Trip to the sea');
+    check(address().value === 'story-trip-to-the-sea', `the address comes from the title (${address().value})`);
+    await press('Photos of the website');
+    for (const i of [2, 0, 1]) await click($$('.cms-media button')[i]);
+    await press('Add 3');
+    check($$('.cms-new-photos img').length === 3, 'the photos stand in its window');
+    await press('Create');
+    const story = kept('story.story-trip-to-the-sea');
+    check(story?.heroImage === '/assets/uploads/three.jpg' && JSON.stringify(story.body).split('/assets/uploads/').length === 3, `the first photo stands over the story, the others are in it (${JSON.stringify(story).slice(0, 200)})`);
+    check(/^[A-Z][a-z]+ 20[0-9]{2}$/.test(story.date) && story.eyebrow === 'Story', `it has the month like every other story (${story.date})`);
+    check(validateDoc('story', story).length === 0 && !off('Publish'), 'and it could be published as it is');
+    check(shown().docId === 'story.story-trip-to-the-sea' && shown().focus === 'body', 'the cursor goes into its text');
   });
 
   /* ---- nothing is published with a picture that cannot be shown (#1) */

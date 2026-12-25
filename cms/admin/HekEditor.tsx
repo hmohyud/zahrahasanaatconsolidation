@@ -533,7 +533,7 @@ export default function HekEditor({
 
   const ref = () => ({ id: entry.id, kind: 'hek' as const, title: entry.title });
   /** Carries out one action. An action that answers null was called off by the person: nothing has changed. */
-  async function run(label: string, action: () => Promise<DocMeta | null>, done: Said): Promise<DocMeta | null> {
+  async function run(label: string, action: () => Promise<DocMeta | null>, done: Said | null): Promise<DocMeta | null> {
     setBusy(label);
     setTrouble(null);
     setNotice(null);
@@ -564,29 +564,32 @@ export default function HekEditor({
   // these changes were begun on an older version than the one they would replace
   const isOlder = dirty && fromRev.current !== rev;
   const changer = (state && (state.publishedBy || state.by)) || 'someone else';
-  const publish = async () => {
+  /** Answers whether it was published */
+  const publish = async (isWithOthers = false): Promise<boolean> => {
     // what is published is the change set as it stands, with the copy of the page it was made on
     const sent = toStore(changesRef.current, page);
     const found = publishProblems(sent, page, shownRef.current);
     if (found.length) {
       setNotice(null);
-      return setTrouble({ title: 'Not published yet. Please put this right:', list: found.map((words) => ({ words, why: words === OUT_OF_STEP ? REBUILD : whyOf(words) })) });
+      setTrouble({ title: 'Not published yet. Please put this right:', list: found.map((words) => ({ words, why: words === OUT_OF_STEP ? REBUILD : whyOf(words) })) });
+      return false;
     }
     // nobody looks at it after them, so someone else's change is never replaced without a word
-    if (isOlder && !(await ask({ title: `Replace what ${changer} published?`, why: 'This page was changed after you started.', yes: 'Replace', look: ['Look first', () => setShowVersions(true)] }))) return;
-    if (leftover && !onDraft && !(await ask({ title: 'This also throws away the old draft', yes: 'Publish' }))) return;
+    if (isOlder && !(await ask({ title: `Replace what ${changer} published?`, why: 'This page was changed after you started.', yes: 'Replace', look: ['Look first', () => setShowVersions(true)] }))) return false;
+    if (leftover && !onDraft && !(await ask({ title: 'This also throws away the old draft', yes: 'Publish' }))) return false;
     const m = await run(
       'publish',
       async () => {
         await checkUploads(backend, site, sent, onWebsite);
         return (await confirm()) ? backend.publish(site, ref(), 'publish', sent, rev) : null;
       },
-      { words: 'Published. Online with its next update.', why: 'Everyone on the list gets an email about it.' },
+      isWithOthers ? null : { words: 'Published. Online with its next update.', why: 'Everyone on the list gets an email about it.' },
     );
-    if (!m) return;
+    if (!m) return false;
     forget(); // what was kept here is now published
     setDirty(false);
-    return reload(m); // the screen then shows what was really published
+    await reload(m); // the screen then shows what was really published
+    return true;
   };
   const discard = async () => {
     if (!(await ask({ title: 'Throw away your changes?', why: 'The website stays as it is. This cannot be undone.', yes: 'Throw away' }))) return;
@@ -714,6 +717,7 @@ export default function HekEditor({
   return (
     <>
       <PageBar
+        name={entry.title}
         state={stateOf({ meta: state, dirty, saved, busy, later: true })}
         undo={undo}
         redo={redo}
@@ -724,6 +728,7 @@ export default function HekEditor({
         onVersions={() => setShowVersions(true)}
         onPublish={publish}
         canPublish={!busy && dirty}
+        isBusy={!!busy}
       />
       <LeftBehind id={entry.id} meta={state} opened={onDraft} busy={!!busy} onOpen={openDraft} onThrowAway={throwDraftAway} />
       {isOlder && (

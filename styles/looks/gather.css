@@ -35,17 +35,8 @@
   .art--table .part-words > .prose { font: 500 clamp(1.45rem, 1.1rem + 0.8vw, 1.75rem) / 1.5 var(--font-display); }
 }
 
-/* With a tablet held upright the words already stand beside these five, as on a wide screen (styles/page.css). Below that the
-   drawings grow with the window */
-@media (min-width: 720px) and (max-width: 959px) {
-  .part:is(.part--left, .part--right):is(.art--road, .art--circles, .art--boats, .art--rays, .art--trunk) { display: grid; grid-template: minmax(20rem, auto) / minmax(0, 7fr) minmax(0, 5fr); column-gap: 3rem; }
-  .part.part--right:is(.art--boats, .art--trunk) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
-  :is(.art--road, .art--circles, .art--boats, .art--rays, .art--trunk) > .part-words { grid-area: 1 / 1; align-self: center; }
-  :is(.art--boats, .art--trunk).part--right > .part-words { grid-column: 2; }
-  :is(.art--road, .art--circles, .art--boats, .art--rays, .art--trunk) > .part-words ~ * { grid-column: 1 / -1; }
-  :is(.art--road, .art--circles, .art--rays).part--left::before { grid-area: 1 / 2 / 2 / auto; }
-  :is(.art--boats, .art--trunk).part--right::before { grid-area: 1 / auto / 2 / 2; }
-}
+/* With a tablet held upright the words already stand beside the road, the circles, the boats, the rays and the trunk
+   (lib/looks.mjs: BESIDE_ON_TABLETS). Below that the drawings grow with the window */
 
 /* the road comes over the upper edge, and the inn where it ends stands beside the last words. A phone sees the town, over the words */
 .art--road { --room-above: 13rem; }
@@ -200,7 +191,7 @@
   .part.part--with-photo.part--right { --words: 2; --photo: 1; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
   .part--with-photo > .part-words { grid-area: 2 / var(--words); }
   .part--with-photo > .part-words + .media-row { display: contents; }
-  .part--with-photo > .part-words + .media-row > .media-row-body { grid-area: 3 / var(--words); margin-top: 1.4rem; }
+  .part--with-photo > .part-words + .media-row > .media-row-body { display: block; grid-area: 3 / var(--words); margin-top: 1.4rem; }
   .part--with-photo > .part-words + .media-row > .media-row-media { display: grid; grid-area: 1 / var(--photo) / -1; align-items: center; }
 }
 /* the photo, if it has no frame, fills the other side of the section as far as the window's edge. Not beside large

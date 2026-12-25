@@ -27,6 +27,7 @@ export function useStage(): Stage {
     },
     [origin],
   );
+  const enter = useCallback(() => shown.current?.focus(), []);
   const listen = useCallback((ear: (message: any) => void) => {
     ears.current.add(ear);
     return () => void ears.current.delete(ear);
@@ -43,7 +44,7 @@ export function useStage(): Stage {
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [origin]);
-  return useMemo(() => ({ started, isCovered, frame, send, listen, cover }), [started, isCovered, frame, send, listen]);
+  return useMemo(() => ({ started, isCovered, frame, send, enter, listen, cover }), [started, isCovered, frame, send, enter, listen]);
 }
 
 export default function StageFrame({ stage, phone, isWaiting }: { stage: Stage; phone: boolean; isWaiting: boolean }) {

@@ -73,7 +73,9 @@
 .page-content .media-row-media { margin-bottom: 1.4rem; }
 .media-row--wide .media-row-body > :first-child { margin-top: 0; }
 .media-row--note .media-row-body { font: italic 500 1.25rem / 1.5 var(--font-display); color: var(--color-secondary); }
-@media (max-width: 639px) { .page-content .photo img { aspect-ratio: var(--phone, var(--r)); } }   /* a panorama would be a thin strip here */
+/* a panorama would be a thin strip on a phone: it is as high as the photo itself there. Where it comes closer to its subject
+   (--zoom), it shows as much of the photo's height as elsewhere, and less of its sides (--phone-zoom) */
+@media (max-width: 639px) { .page-content .photo img { aspect-ratio: var(--phone, var(--r)); scale: var(--phone-zoom, var(--zoom, none)); } }
 /* the heading of a row is as large as those of topics, which grow at this width (cards.css) */
 @media (min-width: 44.5em) { .page-content :where(.media-row-body, .media-row--wide > .media-row-before) > :is(h2, h3, h4):first-child { font-size: var(--topic); } }
 /* a smaller photo has its words beside it: first of all with a tablet held upright */
@@ -245,6 +247,8 @@
   max-width: max(var(--all, 99) * 36rem, (var(--all, 99) * 36rem - 92%) * 999);
   margin-inline: auto;
 }
+/* after words that stand on the right they end where the words end, and begin with the last two of three columns */
+@media (min-width: 1100px) { .part--right > .gallery .img-gallery { max-width: calc((200% - 2.75rem) / 3); margin-inline: auto 0; } }
 .img-gallery:has(figure) { row-gap: 1.75rem; }   /* a caption is nearer to its own photo than to the next */
 .img-gallery p, .img-gallery-beside { display: contents; }
 .img-gallery :is(img, figure) { flex: var(--r, 1.5) 1 var(--phone, calc(var(--r, 1.5) * 9rem)); min-width: 0; margin: 0; }
@@ -357,6 +361,7 @@
 
 .btn-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1.75rem 0; }
 .btn-row p { display: contents; }
+@media (min-width: 1240px) and (max-width: 1439px) { .btn-row:has(> :nth-child(3)) a { padding-inline: 1.3em; } }   /* three stand in one row */
 @media (max-width: 639px) {
   .btn-row a { flex: 1 1 auto; }
   .btn-row:not(.btn-row--outline):has(> :nth-child(3)) > :first-child > a:first-child { flex-basis: 100%; }

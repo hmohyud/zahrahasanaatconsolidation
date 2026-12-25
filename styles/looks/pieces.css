@@ -396,14 +396,15 @@
   .contents a:focus-visible { outline-offset: -2px; }
   .contents a::after { order: -1; }
 }
-@media (min-width: 480px) and (max-width: 719px) { .contents li { width: 43vw; max-width: none; } }   /* a third column always shows that there is more */
+@media (min-width: 540px) and (max-width: 719px) { .contents li { width: 43vw; max-width: none; } }   /* a third column always shows that there is more */
 @media (min-width: 720px) {
   .contents ol { columns: 2; column-gap: 3.5rem; padding-top: 0.6rem; -webkit-mask: none; mask: none; }
   .contents li { break-inside: avoid; }
   .contents a { align-items: last baseline; padding-block: 0.42rem; }
-  .contents a::before, .contents a::after { order: 1; }
-  /* grains of gold lead from the name to its number */
-  .contents a::before { content: ''; flex: 1 0 1.5rem; height: 3px; margin-inline: 0.6rem; background: radial-gradient(circle, var(--color-accent) 0.9px, transparent 1.3px) right / 8px 3px repeat-x; }
+  /* grains of gold lead from the last word of a name to its number: they stand where that word ends, and what is too long is cut off */
+  .contents a span { position: relative; flex: 1; padding-right: 1.5rem; overflow: hidden; }
+  .contents a span::after { content: ''; position: absolute; width: 100%; height: 3px; margin: 0.68em 0 0 0.6rem; background: radial-gradient(circle, var(--color-accent) 0.9px, transparent 1.3px) left / 8px 3px repeat-x; }
+  .contents a::after { min-width: 1.6rem; text-align: right; }
 }
 @media (max-width: 959px) {
   .part--opening:has(> .contents) { display: flex; flex-direction: column; }

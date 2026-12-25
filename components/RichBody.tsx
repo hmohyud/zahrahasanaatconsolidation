@@ -11,7 +11,7 @@ import { CaptionedPhoto, Carousel, Gallery, MediaText, TextPhoto } from './block
 import { Timeline } from './blocks/timeline';
 import { Embed, PortalEmbed, VideoFile } from './blocks/video';
 import { compose, composeStory, isArabic, isBrief, isDrawn, isOnward, textOf, type Part, type Run } from '../lib/compose';
-import { DARK_GROUNDS, drawsGold, MEDALLIONS } from '../lib/looks.mjs';
+import { BESIDE_ON_TABLETS, DARK_GROUNDS, drawsGold, MEDALLIONS } from '../lib/looks.mjs';
 import { ornamentFor } from '../lib/ornament';
 import { copyOf } from '../lib/picture';
 import { anchorOf, cssUrl } from '../lib/url';
@@ -176,7 +176,7 @@ export default function RichBody({ content, kind = 'page', doc, site }: { conten
           DARK_GROUNDS.includes(ground) && 'on-dark',
           image && 'part--photo',
           art && `art art--${art}`,
-          ...(part.beside ? [`part--${text}`, part.with && `part--with-${part.with}`] : headed || []),
+          ...(part.beside ? [`part--${text}`, art && BESIDE_ON_TABLETS.includes(art) && 'part--tablet', part.with && `part--with-${part.with}`] : headed || []),
           opening && 'part--opening',
         ];
         const behind = image && ({ '--behind': cssUrl(copyOf(image, picture, 1600)), '--focus': focus || undefined } as React.CSSProperties);

@@ -11,7 +11,7 @@ import { tip, Why } from '../Tip';
 import { FINGER, is, isCalm, useBeside } from './beside';
 import type { Picture } from './pictures';
 import { found, suited } from './suits';
-import Tiles, { telling, type Option } from './Tiles';
+import Tiles, { NOTHING, telling, type Option } from './Tiles';
 
 export type Field = { type: string; name: string; label: string; [more: string]: any };
 /** Where on the page it is seen what someone did, if that may be out of sight */
@@ -81,7 +81,6 @@ export function groupsOf(fields: Field[], about: About): Group[] {
 const FEW = 6;
 /** Is it one? (the drawings for a section are large) */
 const isLong = ({ name, options }: Field) => options.length > (name === 'art' ? FEW : 12);
-const NOTHING = 'none';
 
 /** Moves the page, if it must, so that something is seen between the site's bar and the drawer */
 function reveal(box: Seen, drawer: HTMLElement, isBeside: boolean) {
