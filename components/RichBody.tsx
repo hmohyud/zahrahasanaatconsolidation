@@ -3,16 +3,21 @@
  * and `components` below the site's own blocks (tina/templates.ts lists them).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import RichText, { type Blocks } from './RichText';
+import RichText, { Around, type Blocks } from './RichText';
+import Contents from './Contents';
+import { areas } from './areas';
+import type { Area } from '../lib/area';
+import { compose, isArabic, textOf, withTopics, type Part, type Run } from '../lib/compose';
+import { ornamentFor, type Ornament } from '../lib/ornament';
 import { asset, link } from '../lib/url';
 import { pictureProps, type Picture } from '../lib/picture';
 
 /** How wide a photo is drawn, by where it stands: across a phone, and so many pixels on a wide screen */
 const WIDTHS = {
-  text: '(max-width: 899px) 100vw, 756px',
-  split: '(max-width: 899px) 100vw, 680px',
-  wide: '(max-width: 1199px) 100vw, 1136px',
-  inset: '(max-width: 639px) 100vw, 340px',
+  text: '(max-width: 959px) 100vw, 600px',
+  split: '(max-width: 899px) 100vw, 720px',
+  wide: '(max-width: 1440px) 100vw, 1280px',
+  inset: '(max-width: 639px) 100vw, 500px',
   gallery: '(max-width: 639px) 100vw, 560px',
   quotes: '(max-width: 719px) 100vw, 378px',
 };
@@ -225,9 +230,10 @@ const components: Blocks = {
   h4: heading('h4'),
   h5: heading('h5'),
   h6: heading('h6'),
-  /* Layouts: split (side by side), wide (photo across the wide measure, text
-     below) and inset (smaller photo the text wraps around). `ratio` crops the
-     photo to a fixed shape, `focus` picks what stays in frame. */
+  /* Layouts: split (side by side), wide (photo across the page, text below) and
+     inset (a smaller photo beside its text). `ratio` crops the photo to a fixed
+     shape, `focus` picks what stays in frame. `before` and `after` are words
+     around the photo in the page, which compose() gave it to stand together. */
   MediaText: (props: any) => {
     const layout = ['wide', 'inset'].includes(props?.layout) ? props.layout : 'split';
     // crop shape and focal point travel as CSS variables, so phones can drop the
@@ -242,6 +248,11 @@ const components: Blocks = {
           props?.illustration ? ' media-row--art' : ''
         }`}
       >
+        {props?.before?.length > 0 && (
+          <div className="media-row-before">
+            <RichText content={props.before} />
+          </div>
+        )}
         {props?.image && (
           <figure className="media-row-media">
             <img
@@ -254,27 +265,36 @@ const components: Blocks = {
             {props?.caption && <figcaption>{props.caption}</figcaption>}
           </figure>
         )}
-        <div className="media-row-body">
-          <RichText content={props?.children} blocks={components} />
+        <div className={`media-row-body${layout === 'wide' ? ` prose--${textOf([props?.children, props?.after]).length < 300 ? 'line' : 'columns'}` : ''}`}>
+          <RichText content={props?.children} />
+          {props?.after?.length > 0 && <RichText content={props.after} />}
         </div>
       </div>
     );
   },
-  /* Not in the content: withTopics() below gathers short topics into it */
+  /* Not in the content: withTopics() gathers short topics into it */
   Topics: (props: any) => (
     <div className="topics">
       {props.topics.map((topic: any, i: number) => (
         <section className="topic" key={i}>
-          <RichText content={topic} blocks={components} />
+          <RichText content={topic} />
         </section>
       ))}
     </div>
   ),
-  CoverCard: (props: any) => (
-    <div className="highlight-card">
-      <RichText content={props?.children} blocks={components} />
-    </div>
-  ),
+  /* A list in it is set in columns, as many as suit the number of its points */
+  CoverCard: (props: any) => {
+    const nodes: any[] = props?.children?.children || props?.children || [];
+    const points = nodes.find((n) => /^[ou]l$/.test(n?.type))?.children.length;
+    return (
+      <div
+        className={`highlight-card highlight-card--${points ? 'list' : 'words'}`}
+        style={points && ({ '--cols': [0, 1, 2, 3, 4, 5, 3, 4, 4, 3][points] || 3 } as React.CSSProperties)}
+      >
+        <RichText content={props?.children} />
+      </div>
+    );
+  },
   Gallery: (props: any) => (
     <>
       <div className="img-gallery">
@@ -305,11 +325,13 @@ const components: Blocks = {
     </div>
   ),
   Embed: (props: any) => (
-    <div
-      className="video-embed"
-      style={props?.aspect ? { aspectRatio: `100 / ${props.aspect}` } : undefined}
-    >
-      <iframe src={props?.url} title={props?.title || 'Embedded content'} allowFullScreen />
+    <div className="video-panel">
+      <div
+        className="video-embed"
+        style={props?.aspect ? { aspectRatio: `100 / ${props.aspect}` } : undefined}
+      >
+        <iframe src={props?.url} title={props?.title || 'Embedded content'} allowFullScreen />
+      </div>
     </div>
   ),
   VideoFile: (props: any) => ( // asset(): a video is a file of this site (assets/video/...), found under the site's own address like every picture
@@ -319,7 +341,7 @@ const components: Blocks = {
   ),
   ButtonRow: (props: any) => (
     <div className="btn-row">
-      <RichText content={props?.children} blocks={components} />
+      <RichText content={props?.children} />
     </div>
   ),
   ContactCard: (props: any) => {
@@ -359,11 +381,7 @@ const components: Blocks = {
      ::first-letter detaches the leading letter and it loses its joined form.
      Mark those paragraphs so the CSS can opt them out and set them in the
      display size used for scripture elsewhere on the site. */
-  p: (props: any) => {
-    const text = textOfNode(props?.children).replace(/\s/g, '');
-    const arabic = (text.match(/[؀-ۿ]/g) || []).length;
-    return <p className={arabic > text.length * 0.5 ? 'arabic-line' : undefined}>{props?.children}</p>;
-  },
+  p: (props: any) => <p className={isArabic({ text: textOfNode(props?.children) }) ? 'arabic-line' : undefined}>{props?.children}</p>,
   img: TextPhoto,
   a: (props: any) =>
     isContributeUrl(props?.url || '') ? (
@@ -383,37 +401,78 @@ const components: Blocks = {
 
 const galleryComponents: Blocks = { ...components, img: GalleryPhoto };
 
-/** Words and links only: no photo, form or other block inside */
-const isText = (n: any): boolean => !/^(img|mdx|html|table)/.test(n?.type || '') && (n?.children || []).every(isText);
+/** The runs of a part, in its order. The page's opening words start with a large letter */
+const Runs = ({ runs, first }: { runs: Run[]; first?: boolean }) => (
+  <>
+    {runs.map((run, i) =>
+      run.look === 'whole' ? (
+        <RichText content={run.nodes} key={i} />
+      ) : (
+        <div
+          key={i}
+          className={
+            run.look === 'cells' || run.look === 'cards'
+              ? `${run.look} ${run.look}--${run.nodes.length}`
+              : `prose prose--${run.look}${first && i === 0 ? ' prose--first' : ''}`
+          }
+        >
+          <RichText content={run.nodes} />
+        </div>
+      ),
+    )}
+  </>
+);
 
-/**
- * Three or more short topics in a row, each a small heading and its text, are
- * set two to a row. A topic that runs on into a photo keeps the full width.
- */
-function withTopics(content: any): any {
-  const nodes: any[] = content?.children || [];
-  const out: any[] = [];
-  for (let i = 0; i < nodes.length; ) {
-    const topics: any[] = [];
-    let next = i;
-    while (nodes[next]?.type === 'h3') {
-      let end = next + 1;
-      while (nodes[end] && /^(p|ul|ol)$/.test(nodes[end].type) && isText(nodes[end])) end++;
-      const after = nodes[end];
-      if (end === next + 1 || (after && !/^h[1-6]$/.test(after.type) && after.name !== 'CoverCard')) break;
-      topics.push({ type: 'root', children: nodes.slice(next, end) });
-      next = end;
-    }
-    if (topics.length >= 3) {
-      out.push({ type: 'mdxJsxFlowElement', name: 'Topics', children: [{ type: 'text', text: '' }], props: { topics } });
-      i = next;
-    } else {
-      out.push(nodes[i++]);
-    }
-  }
-  return { ...content, children: out };
-}
+/** A page that opens with a few words has room beside them on a wide screen: for the list of its sections, or a drawing */
+const opensWithWords = ({ heading, runs }: Part) =>
+  !heading &&
+  runs.every((run) => /line|columns/.test(run.look) || run.nodes[0].name === 'ButtonRow') &&
+  !/"type":"img"/.test(JSON.stringify(runs)) &&
+  textOf(runs.map((run) => run.nodes)).length < 1100;
 
-export default function RichBody({ content }: { content: any }) {
-  return <RichText content={withTopics(content)} blocks={components} />;
+const DRAWINGS: Ornament[] = ['rosette', 'roundel', 'vine', 'keel'];
+
+/** The text of a page or a story, laid out in the way of its part of the site */
+export default function RichBody({ content, area = 'about', kind = 'page', doc }: { content: any; area?: Area; kind?: 'page' | 'story'; doc?: any }) {
+  const { arrange, blocks } = areas[area];
+  const nodes = withTopics(content?.children || []);
+  const parts = compose(arrange ? arrange(nodes, doc) : nodes);
+  const sections = kind === 'page' ? sectionsOf(content) : [];
+  const contents = sections.length > 6 && <Contents sections={sections} />;
+  // the medallions at the headings, and the drawing, start from a different one on each page
+  const turn = Array.from(String(doc?.title || '')).reduce((n, c) => n + c.charCodeAt(0), 0);
+  const drawings = DRAWINGS.filter((d) => doc?.heroImage || d !== ornamentFor(kind, doc || {}));
+  const many = parts.filter((p) => p.heading).length > 1;
+  let medal = turn;
+
+  return (
+    <Around.Provider value={blocks ? { ...components, ...blocks } : components}>
+      {parts.map((part, i) => {
+        const opening = i === 0 && kind === 'page' && opensWithWords(part);
+        const long = part.heading && textOf(part.heading).length > 90;
+        const look = [
+          part.heading && 'part--headed',
+          long ? 'part--quote' : part.heading && many && `medal medal-${(medal++ % 5) + 1}`,
+          opening && 'part--opening',
+          i % 2 === 1 && 'part--tint',
+        ];
+        return (
+          <div className={['part', ...look].filter(Boolean).join(' ')} key={i}>
+            {i === 0 && !opening && contents}
+            {part.heading && <RichText content={[part.heading]} />}
+            {opening ? (
+              <>
+                <div className="opening-words">
+                  <Runs runs={part.runs} first />
+                </div>
+                {contents || <div className={`opening-art opening-art--${drawings[turn % drawings.length]}`} aria-hidden="true" />}
+              </>
+            ) : (
+              <Runs runs={part.runs} first={i === 0 && !part.heading} />
+            )}
+          </div>
+        );
+      })}
+    </Around.Provider>
+  );
 }

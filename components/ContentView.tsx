@@ -7,15 +7,15 @@ import Layout, { SiteSettings } from './Layout';
 import PageHero from './PageHero';
 import PageMeta from './PageMeta';
 import Arrow from './Arrow';
-import RichBody, { sectionsOf } from './RichBody';
+import RichBody from './RichBody';
+import { areas } from './areas';
 import StoryCard from './StoryCard';
+import { areaOf } from '../lib/area';
 import { ornamentFor } from '../lib/ornament';
 import { storiesOf, StoryMeta } from '../lib/stories';
 import { summary } from '../lib/summary';
 import { asset, link } from '../lib/url';
 import type { Tile } from '../lib/content';
-
-const medalsFrom = (title?: string) => Array.from(title || '').reduce((n, c) => n + c.charCodeAt(0), 0) % 5;
 
 export default function ContentView({
   kind,
@@ -36,7 +36,8 @@ export default function ContentView({
   tiles?: Record<string, Tile>;
 }) {
   const labels = site.labels || {};
-  const sections = kind === 'page' ? sectionsOf(doc.body) : [];
+  const area = areaOf(kind, doc);
+  const { above, below } = areas[area];
 
   return (
     <>
@@ -61,70 +62,64 @@ export default function ContentView({
           vivid={kind === 'page' && !/-\d+x\d+\.(jpe?g|png)$/i.test(doc.heroImage || '')}
           ornament={ornamentFor(kind, doc)}
         />
-        <div className="page-main">
-          <div className="container container-narrow">
-            {sections.length > 6 && (
-              // not a <nav>: the stylesheet lays every nav out as the main menu
-              <div className="contents" role="navigation" aria-label="On this page">
-                <div className="contents-title">On this page</div>
-                <ol>
-                  {sections.map((s) => (
-                    <li key={s.id}>
-                      <a href={`#${s.id}`}>{s.title}</a>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-            {/* the medallions beside the headings start from a different one on each page */}
-            <article className={`page-content medals-${medalsFrom(doc.title)} reveal`}>
+        <div className={`page-main page--${area}`}>
+          {above?.({ doc, site })}
+          {body !== undefined ? (
+            <div className="container">
+              <article className="page-content">{body}</article>
+            </div>
+          ) : (
+            <article className="page-content reveal">
               {kind === 'story' && (
-                <p className="story-back">
-                  <a href={link('stories.html')}>
-                    <Arrow back /> {labels.backToStories}
-                  </a>
-                </p>
-              )}
-              {body !== undefined ? body : <RichBody content={doc.body} />}
-              {kind === 'story' && doc.tags?.length > 0 && (
-                <div className="story-tags">
-                  {doc.tags.map((t: string) => (
-                    <a className="story-tag" href={link(storiesOf(t))} key={t}>
-                      {t}
+                <div className="story-bar">
+                  <p className="story-back">
+                    <a href={link('stories.html')}>
+                      <Arrow back /> {labels.backToStories}
                     </a>
-                  ))}
+                  </p>
+                  {doc.tags?.length > 0 && (
+                    <div className="story-tags">
+                      {doc.tags.map((t: string) => (
+                        <a className="story-tag" href={link(storiesOf(t))} key={t}>
+                          {t}
+                        </a>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
+              <RichBody content={doc.body} area={area} kind={kind} doc={doc} />
             </article>
-            {kind === 'page' &&
-              doc.related?.map(
-                (section: any, si: number) =>
-                  section?.links?.length > 0 && (
-                    <div className="related" key={si}>
-                      <h2 className="related-title">{section.title || labels.relatedDefault}</h2>
-                      <div className="related-links">
-                        {section.links.map((r: any, i: number) => (
-                          <a href={link(r.href)} key={i}>
-                            {tiles[r.href] && (
-                              <span className={`tile tile--${tiles[r.href].photo ? 'photo' : tiles[r.href].ornament}`}>
-                                {tiles[r.href].photo && (
-                                  <img
-                                    src={asset(tiles[r.href].photo!.src)}
-                                    style={{ objectPosition: tiles[r.href].photo!.focus || undefined }}
-                                    alt=""
-                                    loading="lazy"
-                                  />
-                                )}
-                              </span>
-                            )}
-                            {r.label}
-                          </a>
-                        ))}
-                      </div>
+          )}
+          {below?.({ doc, site })}
+          {kind === 'page' &&
+            doc.related?.map(
+              (section: any, si: number) =>
+                section?.links?.length > 0 && (
+                  <div className="related" key={si}>
+                    <h2 className="related-title">{section.title || labels.relatedDefault}</h2>
+                    <div className="related-links">
+                      {section.links.map((r: any, i: number) => (
+                        <a href={link(r.href)} key={i}>
+                          {tiles[r.href] && (
+                            <span className={`tile tile--${tiles[r.href].photo ? 'photo' : tiles[r.href].ornament}`}>
+                              {tiles[r.href].photo && (
+                                <img
+                                  src={asset(tiles[r.href].photo!.src)}
+                                  style={{ objectPosition: tiles[r.href].photo!.focus || undefined }}
+                                  alt=""
+                                  loading="lazy"
+                                />
+                              )}
+                            </span>
+                          )}
+                          {r.label}
+                        </a>
+                      ))}
                     </div>
-                  ),
-              )}
-          </div>
+                  </div>
+                ),
+            )}
         </div>
         {more && more.length > 0 && (
           <section className="section section-alt more-stories">

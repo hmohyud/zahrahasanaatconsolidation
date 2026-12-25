@@ -31,8 +31,8 @@
   --font-primary: 'Inter', 'Text stand-in', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Cormorant Garamond', 'Title stand-in', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
   --font-arabic: 'Amiri', 'Noto Naskh Arabic', 'Geeza Pro', 'Times New Roman', serif;
-  --content-width: 780px;
-  --wide-width: 1200px;
+  --page-width: 80rem;               /* between the outer edges that the header, every section and the footer share */
+  --gutter: clamp(1.25rem, 5vw, 4.5rem);
   --header-height: 64px;
   --radius: 0;
   --radius-sm: 0;
@@ -48,6 +48,9 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html { scroll-behavior: smooth; overflow-x: clip; scroll-padding-top: calc(var(--header-height) + 0.75rem); }
+/* On a very wide screen everything grows together, instead of leaving wider and wider margins */
+@media (min-width: 1700px) { html { font-size: 112.5%; } }
+@media (min-width: 2200px) { html { font-size: 131.25%; } }
 :where(a, button, .card, .btn, .filter-chip, .story-card) { -webkit-tap-highlight-color: transparent; }
 [id] { scroll-margin-top: calc(var(--header-height) + 0.75rem); }
 
@@ -94,7 +97,7 @@ h5, .eyebrow {
 img { max-width: 100%; height: auto; }
 
 /* Layout */
-.container { max-width: var(--wide-width); margin: 0 auto; padding: 0 1.25rem; }
+.container { max-width: calc(var(--page-width) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter); }
 
 /* ========== SCROLL REVEAL ========== */
 .reveal {
@@ -780,8 +783,6 @@ nav .subsubmenu a.active { font-weight: 600; }
 
 /* ========== RESPONSIVE: TABLET (640px+) ========== */
 @media (min-width: 640px) {
-  .container { padding: 0 2rem; }
-
   .card-grid { grid-template-columns: repeat(2, 1fr); gap: 1.25rem; }
 
   .story-grid { grid-template-columns: repeat(2, 1fr); }
@@ -938,7 +939,7 @@ nav .subsubmenu a.active { font-weight: 600; }
 
   .story-grid { grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
 
-  .footer-grid { grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 3rem; }
+  .footer-grid { grid-template-columns: minmax(0, 5fr) repeat(3, minmax(0, 3fr)); gap: clamp(2.5rem, 5.5vw, 5rem); }
 }
 
 /* ========== ACCESSIBILITY ========== */
@@ -1047,27 +1048,13 @@ nav .subsubmenu a.active { font-weight: 600; }
 .page-hero p { color: rgba(255,255,255,0.82); margin: 1.1rem auto 0; max-width: 620px; font-size: clamp(1rem, 0.92rem + 0.25vw, 1.15rem); line-height: 1.75; }
 .page-hero .hero-divider { width: 56px; height: 1px; background: var(--color-accent); margin: 0 auto 1.35rem; border-radius: 0; }
 
-/* ========== PAGE CONTENT (WordPress blocks) ========== */
+/* ========== PAGE CONTENT ==========
+   What each piece of a page's text looks like. Where it stands is in page.css. */
 .page-main { padding: clamp(2.5rem, 2rem + 2vw, 4.5rem) 0; }
 
 .page-content { font-size: 1.12rem; line-height: 1.85; color: var(--color-foreground); }
-.page-content > *:first-child { margin-top: 0; }
 .page-content p { margin: 0 0 1.5rem; }
 
-/* Drop cap on the opening paragraph — a quiet editorial flourish.
-   Targets the lead paragraph whether or not a "← All Stories" back-link
-   precedes it; never the back-link, a centred/short intro, or a details block
-   that opens with a bold label ("Date: …"). */
-.page-content > p:first-child:not(.story-back):not(.has-text-align-center):not(.has-text-align-right):not(.arabic-line):not(:has(> strong:first-child))::first-letter,
-.page-content > p.story-back + p:not(.has-text-align-center):not(.has-text-align-right):not(.arabic-line):not(:has(> strong:first-child))::first-letter {
-  font-family: var(--font-display);
-  float: left;
-  font-size: 3.6em;
-  line-height: 0.78;
-  font-weight: 600;
-  margin: 0.06em 0.12em 0 0;
-  color: var(--color-primary-dark);
-}
 /* Arabic scripture lines, set like the homepage welcome passage. */
 .page-content p.arabic-line {
   font-family: var(--font-arabic);
@@ -1130,7 +1117,7 @@ nav .subsubmenu a.active { font-weight: 600; }
 }
 .page-content .topic h3 { margin: 0 0 0.6rem; }
 .page-content .topic > :last-child { margin-bottom: 0; }
-@media (min-width: 720px) {
+@media (min-width: 720px) and (max-width: 959px) {
   .topics { grid-template-columns: 1fr 1fr; }
   .topic:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
@@ -1141,8 +1128,7 @@ nav .subsubmenu a.active { font-weight: 600; }
 .page-content strong { color: var(--color-foreground); }
 
 .page-content img,
-.page-content figure img,
-.page-content .wp-block-image img {
+.page-content figure img {
   border-radius: 0;
   border: 1px solid var(--color-border);
   display: block;
@@ -1151,7 +1137,6 @@ nav .subsubmenu a.active { font-weight: 600; }
 
 /* Bare (unwrapped) content images: center them, cap their size, give them air —
    so classic-editor images read as intentional instead of dumped into the flow. */
-.page-content > img,
 .page-content p > img {
   margin: 1.75rem auto;
   max-width: 100%;
@@ -1163,27 +1148,14 @@ nav .subsubmenu a.active { font-weight: 600; }
 .page-content img[style*='--w'] { width: min(100%, var(--w) + 12px); }
 .page-content p > img[style*='--w'] { width: min(100%, var(--w) + 12px, (72vh - 12px) * var(--r) + 12px); }
 
-.page-content figure,
-.page-content .wp-block-image {
+.page-content figure {
   margin: 1.75rem 0;
   text-align: center;
 }
-.page-content figure img,
-.page-content .wp-block-image img {
+.page-content figure img {
   margin-inline: auto;
   max-height: 72vh;
   width: auto;
-}
-
-/* WordPress float alignment: wrap text on desktop, stack cleanly on mobile */
-.page-content .alignleft  { float: left;  margin: 0.4rem 1.5rem 1rem 0; max-width: 48%; }
-.page-content .alignright { float: right; margin: 0.4rem 0 1rem 1.5rem; max-width: 48%; }
-.page-content .aligncenter { display: block; margin-inline: auto; }
-.page-content .alignleft img, .page-content .alignright img { width: 100%; height: auto; }
-@media (max-width: 560px) {
-  .page-content .alignleft, .page-content .alignright {
-    float: none; max-width: 100%; margin: 1.25rem auto;
-  }
 }
 
 /* Galleries are justified rows: site.js sizes every photo so the photos in a row
@@ -1209,8 +1181,7 @@ nav .subsubmenu a.active { font-weight: 600; }
 }
 .page-content .img-gallery.is-justified img { flex: none; }
 
-.page-content figcaption,
-.page-content .wp-element-caption {
+.page-content figcaption {
   font-family: var(--font-display);
   font-size: 1.05rem;
   color: var(--color-muted);
@@ -1221,8 +1192,7 @@ nav .subsubmenu a.active { font-weight: 600; }
 }
 
 /* Pull-quote: centred serif, framed by thin gold rules — gallery wall-text feel */
-.page-content blockquote,
-.page-content .wp-block-quote {
+.page-content blockquote {
   border: none;
   background: none;
   padding: 1.75rem 1rem;
@@ -1237,8 +1207,7 @@ nav .subsubmenu a.active { font-weight: 600; }
   color: var(--color-secondary);
   position: relative;
 }
-.page-content blockquote::before,
-.page-content .wp-block-quote::before {
+.page-content blockquote::before {
   content: '';
   display: block;
   width: 48px;
@@ -1247,8 +1216,7 @@ nav .subsubmenu a.active { font-weight: 600; }
   margin: 0 auto 1.5rem;
 }
 .page-content blockquote p { margin-bottom: 0.5rem; }
-.page-content blockquote cite,
-.page-content .wp-block-quote cite {
+.page-content blockquote cite {
   display: block;
   font-family: var(--font-primary);
   font-style: normal;
@@ -1259,203 +1227,6 @@ nav .subsubmenu a.active { font-weight: 600; }
   color: var(--color-accent-deep);
   margin-top: 1rem;
 }
-
-.page-content .has-text-align-center { text-align: center; }
-.page-content .has-text-align-right { text-align: right; }
-.page-content .has-text-align-left { text-align: left; }
-
-.page-content .wp-block-verse {
-  font-family: var(--font-display);
-  font-style: italic;
-  white-space: pre-wrap;
-  background: var(--color-light-gray);
-  padding: 1.75rem;
-  border-radius: 0;
-  text-align: center;
-  font-size: 1.35rem;
-  line-height: 1.6;
-  color: var(--color-secondary);
-  margin: 2rem 0;
-}
-
-.page-content hr,
-.page-content .wp-block-separator {
-  border: none;
-  height: 1px;
-  background: var(--color-border);
-  margin: 2.5rem 0;
-}
-
-/* WP columns / media-text -> stack cleanly */
-.page-content .wp-block-columns { display: flex; flex-wrap: wrap; gap: 1.5rem; margin: 1.5rem 0; }
-.page-content .wp-block-column { flex: 1 1 280px; }
-.page-content .wp-block-media-text {
-  display: grid;
-  gap: 1.25rem 1.75rem;
-  align-items: center;
-  margin: 1.75rem 0;
-  /* override the inline `grid-template-columns:auto 32%` so it stacks cleanly on mobile */
-  grid-template-columns: 1fr !important;
-}
-.page-content .wp-block-media-text figure,
-.page-content .wp-block-media-text__media { margin: 0; }
-.page-content .wp-block-media-text__media img {
-  width: 100%;
-  height: auto;
-  max-height: none;
-  border-radius: 0;
-  border: 1px solid var(--color-border);
-}
-/* "image-fill" blocks expect the photo to fill the cell — give it a tidy crop */
-.page-content .wp-block-media-text.is-image-fill .wp-block-media-text__media {
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border-radius: 0;
-}
-.page-content .wp-block-media-text.is-image-fill .wp-block-media-text__media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 0;
-}
-.page-content .wp-block-buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1.5rem 0; list-style: none; }
-/* All WordPress buttons become solid, high-contrast pills regardless of the
-   (often conflicting) WP color classes — the extra class selectors raise
-   specificity so a stray `has-background-background-color` can't make them
-   white-on-white. */
-.page-content .wp-block-button__link,
-.page-content .wp-block-button a,
-.page-content .wp-block-button__link.has-background-background-color,
-.page-content .wp-block-button__link.has-text-color,
-.page-content .wp-block-button.is-style-outline .wp-block-button__link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--color-secondary) !important;
-  background-color: var(--color-secondary) !important;
-  color: #fff !important;
-  border: 1px solid var(--color-secondary) !important;
-  padding: 0.9em 1.9em;
-  border-radius: 0;
-  font-weight: 600;
-  font-size: 0.74rem;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  line-height: 1.25;
-  text-decoration: none !important;
-  transition: background var(--transition), border-color var(--transition);
-}
-.page-content .wp-block-button__link:hover {
-  background: var(--color-primary-dark) !important;
-  border-color: var(--color-primary-dark) !important;
-}
-.page-content .wp-block-buttons { align-items: center; }
-.page-content .wp-block-buttons:empty { display: none; }
-
-/* ===================================================================
-   WordPress block support — preset vars, cover banners, groups,
-   galleries, spacers, color presets (so page-builder pages render right)
-   =================================================================== */
-:root {
-  --wp--preset--spacing--20: 0.5rem;
-  --wp--preset--spacing--30: 0.75rem;
-  --wp--preset--spacing--40: 1rem;
-  --wp--preset--spacing--50: 1.5rem;
-  --wp--preset--spacing--60: 2.25rem;
-  --wp--preset--spacing--70: 3.25rem;
-  --wp--preset--spacing--80: 5rem;
-  --wp--preset--color--white: #ffffff;
-  --wp--preset--color--black: #1a1a2e;
-  --wp--preset--color--background: #ffffff;
-  --wp--preset--color--foreground: #1a1a2e;
-  --wp--preset--color--primary: #0d7c66;
-  --wp--preset--color--secondary: #1b4d3e;
-  --wp--preset--color--tertiary: #2f8e7e;
-  --wp--preset--color--accent: #c8a951;
-  --wp--preset--color--vivid-cyan-blue: #0693e3;
-}
-
-/* color / background preset classes (WP applies these with !important) */
-.page-content .has-white-color { color: #fff !important; }
-.page-content .has-foreground-color { color: var(--color-foreground) !important; }
-.page-content .has-primary-color { color: var(--color-primary) !important; }
-.page-content .has-secondary-color { color: var(--color-secondary) !important; }
-.page-content .has-tertiary-color { color: var(--wp--preset--color--tertiary) !important; }
-.page-content .has-accent-color { color: var(--color-accent-deep) !important; }
-.page-content .has-vivid-cyan-blue-color { color: var(--wp--preset--color--vivid-cyan-blue) !important; }
-.page-content .has-link-color a, .page-content a.has-link-color { color: var(--color-primary); }
-.page-content .has-white-background-color { background-color: #fff !important; }
-.page-content .has-tertiary-background-color { background-color: var(--wp--preset--color--tertiary) !important; }
-.page-content .has-background-background-color { background-color: #fff !important; }
-
-/* ----- Cover blocks rendered as clean, compact program cards -----
-   (full-bleed photo banners stacked 5-high read as cluttered, so we drop the
-   heavy background image/overlay and present each as a tidy, readable card). */
-.page-content .wp-block-cover {
-  position: relative;
-  display: block;
-  min-height: 0 !important;
-  padding: clamp(1.5rem, 1.25rem + 1.5vw, 2.25rem);
-  margin: 1.25rem 0;
-  border: 1px solid var(--color-border);
-  border-left: 3px solid var(--color-accent);
-  border-radius: 0;
-  background: var(--color-light-gray);
-  overflow: hidden;
-}
-/* hide the heavy banner backgrounds + overlays entirely */
-.page-content .wp-block-cover__image-background,
-.page-content .wp-block-cover__background,
-.page-content .wp-block-cover.has-background-dim::before {
-  display: none !important;
-}
-.page-content .wp-block-cover__inner-container { position: relative; z-index: 1; width: 100%; }
-/* readable dark text on the light card (override any inherited WP color class) */
-.page-content .wp-block-cover__inner-container :is(h1,h2,h3,h4,h5,h6) { color: var(--color-secondary) !important; }
-.page-content .wp-block-cover__inner-container :is(p,li,cite,strong,em,span) { color: var(--color-foreground) !important; }
-.page-content .wp-block-cover__inner-container a:not(.wp-block-button__link) { color: var(--color-primary) !important; }
-/* apply buttons: solid green pills on the light card */
-.page-content .wp-block-cover .wp-block-button__link {
-  background: var(--color-secondary) !important;
-  background-color: var(--color-secondary) !important;
-  color: #fff !important;
-  border-color: var(--color-secondary) !important;
-}
-.page-content .wp-block-cover .wp-block-button__link:hover {
-  background: var(--color-primary-dark) !important;
-  border-color: var(--color-primary-dark) !important;
-}
-
-/* ----- Group blocks ----- */
-.page-content .wp-block-group { margin: 1.5rem 0; }
-.page-content .wp-block-group.has-background {
-  padding: clamp(1.25rem, 1rem + 2vw, 2rem);
-  border-radius: var(--radius);
-}
-
-/* ----- Native galleries -> responsive grid ----- */
-.page-content .wp-block-gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 0.75rem;
-  margin: 1.75rem 0;
-  padding: 0;
-  list-style: none;
-}
-.page-content .wp-block-gallery figure,
-.page-content .wp-block-gallery .wp-block-image { margin: 0; }
-.page-content .wp-block-gallery img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 0;
-  border: 1px solid var(--color-border);
-  max-height: 300px;
-}
-
-/* ----- Misc ----- */
-.page-content .wp-block-spacer { display: block; }
-.page-content .wp-block-video video { width: 100%; height: auto; border-radius: var(--radius); }
 
 /* Responsive video embeds */
 .video-embed {
@@ -1479,7 +1250,6 @@ nav .subsubmenu a.active { font-weight: 600; }
 .page-content { overflow-wrap: anywhere; }
 
 /* Story back link */
-.story-back { margin-bottom: 2rem; }
 .story-back a {
   font-weight: 600;
   text-decoration: none;
@@ -1492,12 +1262,6 @@ nav .subsubmenu a.active { font-weight: 600; }
 /* Stories index grid spacing */
 .story-grid--index { margin-top: 0.5rem; }
 .story-card { text-decoration: none; color: inherit; }
-
-@media (min-width: 768px) {
-  .page-content .wp-block-media-text { grid-template-columns: 1fr 1fr !important; }
-  /* keep the WordPress "media on the right" intent on wider screens */
-  .page-content .wp-block-media-text.has-media-on-the-right .wp-block-media-text__media { order: 2; }
-}
 
 /* ========== RELATED LINKS (hub pages) ========== */
 .related {
@@ -1542,10 +1306,12 @@ nav .subsubmenu a.active { font-weight: 600; }
 
 @media (min-width: 560px) {
   .related-links { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 560px) and (max-width: 959px) {
   /* an odd one out closes the list across its width instead of leaving a hole */
   .related-links a:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-@media (min-width: 720px) {
+@media (min-width: 720px) and (max-width: 959px) {
   .related-links:has(> a:nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
   .related-links a:nth-child(3):last-child { grid-column: auto; }
 }
@@ -1587,7 +1353,7 @@ nav .subsubmenu a.active { font-weight: 600; }
   -webkit-mask: var(--orn-lattice) center / 92px auto;
   mask: var(--orn-lattice) center / 92px auto;
 }
-@media (min-width: 720px) {
+@media (min-width: 720px) and (max-width: 959px) {
   .related-links:has(> a:nth-child(3):last-child) .tile { flex-basis: 78px; }
   .related-links:has(> a:nth-child(3):last-child) a:has(> .tile) { gap: 0.9rem; padding-right: 2.1rem; font-size: 1.1rem; }
   .related-links:has(> a:nth-child(3):last-child) a:has(> .tile)::before { right: 0.8rem; }
@@ -1833,14 +1599,7 @@ nav .subsubmenu a.active { font-weight: 600; }
 .story-card { transition: box-shadow var(--transition), transform var(--transition), opacity 0.3s; }
 
 /* Story category tags on individual story pages */
-.story-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--color-border);
-}
+.story-tags { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .story-tag {
   font-size: 0.68rem;
   font-weight: 600;
@@ -2034,13 +1793,13 @@ a.story-tag:hover { color: var(--color-accent-deep); border-color: var(--color-a
 }
 
 /* ========================================================================
-   CMS BLOCK COMPONENTS (TinaCMS rich-text templates)
+   THE SITE'S OWN BLOCKS (components/RichBody.tsx)
    ======================================================================== */
 
-/* Image + text row — replaces WordPress media-text blocks. Three layouts, chosen
+/* A photo and its text. Three layouts, chosen
    per placement (the photo's shape and role, the length of the text):
      split  photo and text side by side; the photo takes the larger share
-     wide   photo across the wide measure, the text below in the reading column
+     wide   photo across the page, the text below it
      inset  a smaller photo inside the reading column, the text wraps around it
    `ratio` / `focus` (set inline) crop a photo to a shape and pick its subject. */
 .media-row { margin: clamp(2.5rem, 2rem + 2vw, 4rem) 0; }
@@ -2119,14 +1878,6 @@ a.story-tag:hover { color: var(--color-accent-deep); border-color: var(--color-a
   .media-row--inset.media-row--art.media-row--right .media-row-media { order: 1; }
 }
 
-/* wide screens: split rows, wide photos and galleries step out past the prose
-   column (up to 190px a side); text set beside or below them keeps its measure */
-@media (min-width: 900px) {
-  .page-content .media-row--split,
-  .page-content .media-row--wide .media-row-media,
-  .page-content .img-gallery,
-  .page-content .gallery-caption { margin-inline: calc(-1 * clamp(0px, (100vw - 860px) / 2, 190px)); }
-}
 .page-content .gallery-caption {
   font-family: var(--font-display);
   font-size: 1.05rem;
@@ -2140,7 +1891,7 @@ a.story-tag:hover { color: var(--color-accent-deep); border-color: var(--color-a
 }
 .page-content .img-gallery:has(+ .gallery-caption) { margin-bottom: 0.8rem; }
 
-/* Highlight card — replaces WordPress cover blocks */
+/* A card that stands out from the text around it */
 .highlight-card {
   padding: clamp(1.5rem, 1.25rem + 1.5vw, 2.25rem);
   margin: 1.5rem 0;
@@ -2204,7 +1955,6 @@ a.story-tag:hover { color: var(--color-accent-deep); border-color: var(--color-a
 /* Content photographs read as matted, framed prints */
 .page-content img,
 .page-content figure img,
-.page-content .wp-block-image img,
 .page-content .img-gallery img,
 .media-row-media img {
   background: #fff;
@@ -2215,20 +1965,19 @@ a.story-tag:hover { color: var(--color-accent-deep); border-color: var(--color-a
 /* Sand bands get hairline edges so the sections feel set, not floated */
 .section-alt { border-top: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); }
 
-/* Tables as sharp museum data plates.
-   (!important beats the inline styles TinaMarkdown hardcodes on cells.) */
+/* Tables as sharp museum data plates */
 .page-content table {
   display: table;
   width: 100%;
   border-collapse: collapse;
   margin: 2rem 0;
   font-size: 0.95rem;
-  border: 1px solid var(--color-border) !important;
+  border: 1px solid var(--color-border);
 }
 .page-content th, .page-content td {
-  padding: 0.7rem 1rem !important;
-  border: 1px solid var(--color-border) !important;
-  text-align: left !important;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--color-border);
+  text-align: left;
 }
 .page-content tr:nth-child(even) td { background: rgba(243, 236, 222, 0.45); }
 @media (max-width: 560px) {
@@ -2236,8 +1985,7 @@ a.story-tag:hover { color: var(--color-accent-deep); border-color: var(--color-a
 }
 
 /* Content dividers become a short centred gold rule (matches section titles) */
-.page-content hr,
-.page-content .wp-block-separator {
+.page-content hr {
   border: none;
   height: 14px;
   width: 190px;
@@ -2247,7 +1995,7 @@ a.story-tag:hover { color: var(--color-accent-deep); border-color: var(--color-a
     linear-gradient(to right, transparent, var(--color-accent)) left center / 70px 1px no-repeat,
     linear-gradient(to left, transparent, var(--color-accent)) right center / 70px 1px no-repeat;
 }
-.page-content :is(h2, h3, h4) + :is(hr, .wp-block-separator) {
+.page-content :is(h2, h3, h4) + hr {
   height: 1px;
   width: 56px;
   margin: -0.25rem 0 1.5rem;
@@ -2829,33 +2577,6 @@ nav a:hover .ext-icon { opacity: 1; }
 .hero-frame i:nth-child(3) { left: 0; bottom: 0; transform: scaleY(-1); }
 .hero-frame i:nth-child(4) { right: 0; bottom: 0; transform: scale(-1); }
 
-/* Pages: a medallion in the margin beside each heading, as in an illuminated manuscript. Five kinds
-   take turns, starting from a different one on each page. A page with one heading needs no marker. */
-.page-content { --m1: var(--orn-medal-1); --m2: var(--orn-medal-2); --m3: var(--orn-medal-3); --m4: var(--orn-medal-4); --m5: var(--orn-medal-5); }
-.medals-1 { --m1: var(--orn-medal-2); --m2: var(--orn-medal-3); --m3: var(--orn-medal-4); --m4: var(--orn-medal-5); --m5: var(--orn-medal-1); }
-.medals-2 { --m1: var(--orn-medal-3); --m2: var(--orn-medal-4); --m3: var(--orn-medal-5); --m4: var(--orn-medal-1); --m5: var(--orn-medal-2); }
-.medals-3 { --m1: var(--orn-medal-4); --m2: var(--orn-medal-5); --m3: var(--orn-medal-1); --m4: var(--orn-medal-2); --m5: var(--orn-medal-3); }
-.medals-4 { --m1: var(--orn-medal-5); --m2: var(--orn-medal-1); --m3: var(--orn-medal-2); --m4: var(--orn-medal-3); --m5: var(--orn-medal-4); }
-@media (min-width: 1100px) {
-  .page-content > h2:not(:only-of-type) { position: relative; }
-  .page-content > h2:not(:only-of-type)::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    right: 100%;
-    width: 84px;
-    aspect-ratio: 120 / 206;
-    margin-right: clamp(30px, 4.6vw, 84px);
-    transform: translateY(-50%);
-    background: var(--m1) center / contain no-repeat;
-    pointer-events: none;
-  }
-  .page-content > h2:nth-of-type(5n + 2)::before { background-image: var(--m2); }
-  .page-content > h2:nth-of-type(5n + 3)::before { background-image: var(--m3); }
-  .page-content > h2:nth-of-type(5n + 4)::before { background-image: var(--m4); }
-  .page-content > h2:nth-of-type(5n + 5)::before { background-image: var(--m5); }
-}
-
 /* Welcome: half a rosette in the margin, gone before it reaches the text */
 .welcome::before {
   background-image: var(--orn-rosette);
@@ -3060,10 +2781,10 @@ nav a:hover .ext-icon { opacity: 1; }
 
 @media print, (prefers-contrast: more) {
   .hero-frame, .welcome::before, .film-section::before, .impact-section::before, .impact-section::after, .feature-body::before, .cta-section::before,
-  .page-hero--orn::before, .page-hero--orn::after, .site-footer::before, .card-arch::after, .page-content > h2::before { display: none; }
+  .page-hero--orn::before, .page-hero--orn::after, .site-footer::before, .card-arch::after, .medal > :first-child::before { display: none; }
 }
 @media (forced-colors: active) {
   .hero-frame i, .welcome::before, .film-section::before, .impact-section::before, .impact-section::after, .feature-body::before, .cta-section::before,
-  .page-hero--orn::before, .page-hero--orn::after, .site-footer::before, .card-arch::after, .page-content > h2::before,
+  .page-hero--orn::before, .page-hero--orn::after, .site-footer::before, .card-arch::after, .medal > :first-child::before,
   .section--merlons::before, .section--merlons::after { display: none; }
 }

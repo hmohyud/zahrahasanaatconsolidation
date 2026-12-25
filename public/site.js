@@ -178,7 +178,8 @@
   var galleries = document.querySelectorAll('.page-content .img-gallery');
   function layoutGallery(g) {
     var imgs = Array.prototype.slice.call(g.querySelectorAll('img'));
-    var W = g.clientWidth;
+    // to the fraction of a pixel: rounded up, a row would be too wide and break in two
+    var W = Math.floor(g.getBoundingClientRect().width * 20 - 1) / 20;
     // the page gives each photo's size; where it does not, the photo must have loaded first
     var ratio = function (i) {
       return +i.getAttribute('width') / +i.getAttribute('height') || i.naturalWidth / i.naturalHeight || 0;
@@ -225,8 +226,9 @@
     var ro = new ResizeObserver(function (entries) {
       entries.forEach(function (entry) {
         var g = entry.target;
-        if (g.clientWidth === g.laidOutFor) return;
-        g.laidOutFor = g.clientWidth;
+        var width = entry.contentRect.width;
+        if (width === g.laidOutFor) return;
+        g.laidOutFor = width;
         requestAnimationFrame(function () { layoutGallery(g); });
       });
     });

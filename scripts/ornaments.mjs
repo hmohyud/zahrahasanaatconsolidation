@@ -37,18 +37,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 /* ------------------------------------------------------------------ geometry */
 
-const f = (n) => {
+export const f = (n) => {
   const r = Math.round(n * 10) / 10;
   return Object.is(r, -0) ? '0' : String(r);
 };
-const at = (r, deg, cx = 0, cy = 0) => [cx + r * Math.cos((deg * Math.PI) / 180), cy + r * Math.sin((deg * Math.PI) / 180)];
-const line = (pts, close = false) => 'M' + pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L') + (close ? 'Z' : '');
-const ngon = (n, R, turn = 0, cx = 0, cy = 0) => Array.from({ length: n }, (_, i) => at(R, turn + (360 * i) / n, cx, cy));
+export const at = (r, deg, cx = 0, cy = 0) => [cx + r * Math.cos((deg * Math.PI) / 180), cy + r * Math.sin((deg * Math.PI) / 180)];
+export const line = (pts, close = false) => 'M' + pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L') + (close ? 'Z' : '');
+export const ngon = (n, R, turn = 0, cx = 0, cy = 0) => Array.from({ length: n }, (_, i) => at(R, turn + (360 * i) / n, cx, cy));
 /** Every k-th point of n around a circle, joined */
-const chords = (n, k, R, turn = 0) => ngon(n, R, turn).map((a, i, p) => line([a, p[(i + k) % n]])).join('');
+export const chords = (n, k, R, turn = 0) => ngon(n, R, turn).map((a, i, p) => line([a, p[(i + k) % n]])).join('');
 
-const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
-const spin = ([x, y], deg) => {
+export const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+export const spin = ([x, y], deg) => {
   const t = (deg * Math.PI) / 180;
   return [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)];
 };
@@ -56,7 +56,7 @@ const spin = ([x, y], deg) => {
 /** "Polygons in contact" (E. H. Hankin, 1925): two lines enter a polygon from the middle of each side,
  *  at the contact angle, and stop where each meets the line from the next side. On the right tiling
  *  this draws the star patterns of Islamic geometric art. */
-function starsIn(pts, angle) {
+export function starsIn(pts, angle) {
   const n = pts.length;
   const area = pts.reduce((s, p, i) => s + cross(p, pts[(i + 1) % n]), 0);
   const v = area < 0 ? [...pts].reverse() : pts;
@@ -82,7 +82,7 @@ function starsIn(pts, angle) {
 
 /** The tiling of twelve-sided, six-sided and square tiles (4.6.12), side s, over the box 0..w, 0..h.
  *  Gives every tile that touches the box, and the distance between the twelve-sided ones. */
-function tiling(s, w, h) {
+export function tiling(s, w, h) {
   const a = s * (3 + Math.sqrt(3));
   const R = s / (2 * Math.sin(Math.PI / 12));
   const reach = (s * (2 + Math.sqrt(3))) / 2 + (s * Math.sqrt(3)) / 2;
@@ -104,7 +104,7 @@ function tiling(s, w, h) {
 }
 
 /** Straight lines as one path, each drawn once, joined into runs so the file stays small */
-function strokes(runs) {
+export function strokes(runs) {
   const seen = new Set();
   const key = (p) => `${f(p[0])},${f(p[1])}`;
   return runs
@@ -118,12 +118,12 @@ function strokes(runs) {
 
 /* ------------------------------------------------------------------ gold */
 
-const GOLD = {
+export const GOLD = {
   dark: ['#f6e2b0', '#cfae58', '#9d7c33'], // light, middle and deep gold on green and near-black
   ivory: ['#d3b264', '#b08a34', '#8a6a16'], // and on ivory, where the light gold would vanish
 };
 /** A slanting sheen, light to deep and back */
-function gold(id, ground, angle = 135) {
+export function gold(id, ground, angle = 135) {
   const [light, middle, deep] = GOLD[ground];
   const t = ((angle - 90) * Math.PI) / 180;
   const [x, y] = [Math.cos(t) / 2, Math.sin(t) / 2];
@@ -140,11 +140,11 @@ function gold(id, ground, angle = 135) {
     '</linearGradient>'
   );
 }
-const svg = (box, body, w, h) =>
+export const svg = (box, body, w, h) =>
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='${box.map(f).join(' ')}'${w ? ` width='${f(w)}' height='${f(h)}'` : ''}>${body}</svg>`;
 
 /** Granulation: a ring of n beads (a dotted circle, so the ring costs one line) */
-const beads = (r, n, size) => `<circle r='${f(r)}' stroke-width='${size}' stroke-linecap='round' stroke-dasharray='0 ${((2 * Math.PI * r) / n).toFixed(3)}'/>`;
+export const beads = (r, n, size) => `<circle r='${f(r)}' stroke-width='${size}' stroke-linecap='round' stroke-dasharray='0 ${((2 * Math.PI * r) / n).toFixed(3)}'/>`;
 
 /* ------------------------------------------------------------------ the ornaments */
 
@@ -201,8 +201,8 @@ const keelHalf = (k) => {
     [[w * 0.36, -h * 0.84], [w * 0.2, -h * 0.92], [w * 0.06, -h * 0.97], [0, -h]],
   ];
 };
-const bezier = ([a, b, c, d], t) => [0, 1].map((i) => (1 - t) ** 3 * a[i] + 3 * (1 - t) ** 2 * t * b[i] + 3 * (1 - t) * t * t * c[i] + t ** 3 * d[i]);
-const curve = ([a, b, c, d]) => `M${f(a[0])} ${f(a[1])}C${[b, c, d].map(([x, y]) => `${f(x)} ${f(y)}`).join(' ')}`;
+export const bezier = ([a, b, c, d], t) => [0, 1].map((i) => (1 - t) ** 3 * a[i] + 3 * (1 - t) ** 2 * t * b[i] + 3 * (1 - t) * t * t * c[i] + t ** 3 * d[i]);
+export const curve = ([a, b, c, d]) => `M${f(a[0])} ${f(a[1])}C${[b, c, d].map(([x, y]) => `${f(x)} ${f(y)}`).join(' ')}`;
 
 /** The ribbed shell over al-Aqmar's entrance, its ribs running from a star medallion to a scalloped rim.
  *  The drawing ends at the springing line, so it stands on whatever lies below it. */
@@ -301,7 +301,7 @@ function rim(ground) {
 /** A vine with split leaves, coiling in on itself: the arabesque of Fatimid carved wood. Each leaf is
  *  drawn once, lying along a straight stem, and wound onto the coil, which keeps its shape while bending
  *  it to follow; every turn is smaller than the last, and its leaves with it. */
-const LEAF = {
+export const LEAF = {
   // a half-palmette, from the stem at 0 to its tip at 1: three lobes on its back, one long curve in front
   edge: [[0.1, 0.035], [0.04, 0.11, 0.09, 0.22, 0.19, 0.22], [0.26, 0.22, 0.3, 0.2, 0.31, 0.16], [0.31, 0.26, 0.38, 0.35, 0.47, 0.335], [0.54, 0.32, 0.57, 0.28, 0.56, 0.23], [0.63, 0.37, 0.88, 0.37, 1, 0.15], [0.88, 0.245, 0.74, 0.2, 0.65, 0.12], [0.56, 0.045, 0.42, 0.015, 0.31, 0.05], [0.24, 0.072, 0.16, 0.065, 0.1, 0.035]],
   veins: [
@@ -313,7 +313,7 @@ const LEAF = {
   bud: [[0, 0.02], [0.05, 0.09, 0.13, 0.13, 0.22, 0.115], [0.3, 0.1, 0.36, 0.13, 0.4, 0.19], [0.43, 0.12, 0.39, 0.05, 0.3, 0.035], [0.2, 0.02, 0.1, 0.045, 0, 0.02]],
 };
 /** Curves given as absolute points, written as short relative ones */
-function curves(list) {
+export function curves(list) {
   let [px, py] = [0, 0];
   const n = (v) => f(v).replace(/^(-?)0\./, '$1.');
   const step = (x, y) => `${n(x - px)} ${n(y - py)}`;
@@ -335,7 +335,7 @@ function curves(list) {
     .replace(/ -/g, '-');
 }
 /** The coil: a stem that comes in along a straight line, winds inwards `turns` times, and its leaves */
-function coil({ c, r0, a0, dir, tighten, turns, leaves, lead = 0, from = 0.12, width = 0.02, first = 1 }) {
+export function coil({ c, r0, a0, dir, tighten, turns, leaves, lead = 0, from = 0.12, width = 0.02, first = 1 }) {
   const start = [r0 * Math.cos(a0), r0 * Math.sin(a0)];
   const pull = [-tighten * start[0] - dir * start[1], -tighten * start[1] + dir * start[0]];
   const put = (theta, w) => {
@@ -465,10 +465,10 @@ const finials = (top, bottom) =>
         `<g transform='translate(0 ${f(s > 0 ? -top : bottom)})scale(1 ${s})'><path d='M0 0V-12M0-12C-5-17-4-23 0-28C4-23 5-17 0-12ZM0-28V-40' stroke-width='.9'/><circle cy='-43' r='1.5' fill='url(#g)' stroke='none'/><circle cx='-6' cy='-9' r='1.1' fill='url(#g)' stroke='none'/><circle cx='6' cy='-9' r='1.1' fill='url(#g)' stroke='none'/></g>`,
     )
     .join('');
-const turned = (n, d, from = 0) => Array.from({ length: n }, (_, i) => `<use href='#${d}' transform='rotate(${f(from + (360 * i) / n)})'/>`).join('');
+export const turned = (n, d, from = 0) => Array.from({ length: n }, (_, i) => `<use href='#${d}' transform='rotate(${f(from + (360 * i) / n)})'/>`).join('');
 const medal = (ground, [top, bottom], body, defs = '') =>
   svg([-60, -103, 120, 206], `<defs>${gold('g', ground)}${defs}</defs><g fill='none' stroke='url(#g)' stroke-width='1.3' stroke-linejoin='round' stroke-linecap='round'>${body}${finials(top, bottom)}</g>`);
-const tint = (ground, o = 0.14) => `fill='${GOLD[ground][1]}' fill-opacity='${o}'`;
+export const tint = (ground, o = 0.14) => `fill='${GOLD[ground][1]}' fill-opacity='${o}'`;
 
 /** 1: eight lobes around an eight-petalled flower */
 function medalRosette(ground) {
@@ -565,13 +565,16 @@ ${Object.entries(ART)
   .join('\n')}
 }
 `;
-writeFileSync(path.join(here, '..', 'styles', 'ornaments.css'), css);
+// other scripts import the drawing tools above without writing anything
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  writeFileSync(path.join(here, '..', 'styles', 'ornaments.css'), css);
 
-const preview = process.argv.indexOf('--preview');
-if (preview > 0) {
-  const dir = path.resolve(process.argv[preview + 1]);
-  mkdirSync(dir, { recursive: true });
-  for (const [name, s] of Object.entries(ART)) writeFileSync(path.join(dir, `${name}.svg`), s);
+  const preview = process.argv.indexOf('--preview');
+  if (preview > 0) {
+    const dir = path.resolve(process.argv[preview + 1]);
+    mkdirSync(dir, { recursive: true });
+    for (const [name, s] of Object.entries(ART)) writeFileSync(path.join(dir, `${name}.svg`), s);
+  }
+  for (const [name, s] of Object.entries(ART)) console.log(`${name.padEnd(18)} ${(s.length / 1024).toFixed(1)} KB`);
+  console.log(`styles/ornaments.css ${(css.length / 1024).toFixed(0)} KB`);
 }
-for (const [name, s] of Object.entries(ART)) console.log(`${name.padEnd(18)} ${(s.length / 1024).toFixed(1)} KB`);
-console.log(`styles/ornaments.css ${(css.length / 1024).toFixed(0)} KB`);

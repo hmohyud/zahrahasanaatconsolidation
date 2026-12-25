@@ -4,10 +4,13 @@
  * leaves out is drawn as the plain HTML element. Text is only ever drawn as
  * text: a page's words cannot add markup or code to the site.
  */
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 
 export type RichNode = any;
 export type Blocks = Record<string, (props: any) => React.ReactNode>;
+
+/** The blocks of the page around a piece of text */
+export const Around = createContext<Blocks>({});
 
 /** From the outside in: bold around italic, and so on */
 const MARKS = [
@@ -75,13 +78,10 @@ function Drawn({ node, blocks }: { node: RichNode; blocks: Blocks }) {
   }
 }
 
-export default function RichText({ content, blocks }: { content: RichNode; blocks: Blocks }) {
+/** Without `blocks` of its own, text is drawn with those of the page it stands in */
+export default function RichText({ content, blocks }: { content: RichNode; blocks?: Blocks }) {
+  const around = useContext(Around);
   const nodes: RichNode[] = Array.isArray(content) ? content : content?.children || [];
-  return (
-    <>
-      {nodes.map((node, i) => (
-        <Drawn node={node} blocks={blocks} key={i} />
-      ))}
-    </>
-  );
+  const drawn = nodes.map((node, i) => <Drawn node={node} blocks={blocks || around} key={i} />);
+  return blocks ? <Around.Provider value={blocks}>{drawn}</Around.Provider> : <>{drawn}</>;
 }
