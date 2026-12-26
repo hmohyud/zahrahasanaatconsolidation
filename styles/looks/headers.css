@@ -263,9 +263,11 @@
   .page-hero--crystal::before { background-size: auto min(125%, 36vw - 8rem); -webkit-mask-image: none; mask-image: none; }
   .page-hero--stair::before { background-size: auto min(112%, 30.3vw - 6.5rem); -webkit-mask-image: none; mask-image: none; }
 }
-/* the words stay in three lines up to 1279, so the crystal has more room */
-@media (min-width: 700.02px) and (max-width: 1279.98px) { .page-hero--crystal::before { background-size: auto min(125%, 33vw - 3.7rem); } }
-@media (min-width: 960px) and (max-width: 1279.98px) { .page-hero--crystal p { max-width: 24rem; } }
+/* up to 1279 the words keep to three short lines, and the crystal is as large as the room beside them */
+@media (min-width: 700.02px) and (max-width: 1279.98px) {
+  .page-hero--crystal p { max-width: 24rem; }
+  .page-hero--crystal::before { background-size: auto min(125%, 36vw - 6.25rem); }
+}
 @media (min-width: 700.02px) and (max-width: 1439.98px) {
   /* a little nearer: its great column stands beside the title, and the next ones only shine through behind it */
   .page-hero--colonnade::before {

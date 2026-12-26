@@ -357,7 +357,8 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
       const link = t.closest('a');
       // (the line over a story leads to all of them, and to those of a theme)
       if (t.closest('.cms-text, .cms-typing') && !t.closest('.story-bar a')) return link ? e.preventDefault() : undefined;
-      const hit = t.closest('[data-cms-f], [data-cms-img]');
+      // (the sign on the cover of a film lies over its picture)
+      const hit = t.closest('[data-cms-f], [data-cms-img]') || t.closest('.video-cover')?.querySelector('[data-cms-img]');
       const bar = t.closest('.site-header, .site-footer');
       // A link that is not itself being edited takes the editor to that page, as on the website. So do the menus and
       // the footer; their other words are changed in the settings of the site.

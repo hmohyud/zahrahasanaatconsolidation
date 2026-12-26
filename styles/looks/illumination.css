@@ -158,10 +158,3 @@
   .art--leaves:is(.part--left, .part--right)::before { inset: 1.5rem 0 0; height: auto; background: var(--piece) right bottom / contain no-repeat; }
   .art--leaves.part--right::before { transform: scaleX(-1); }
 }
-@media (min-width: 960px) {
-  .art--leaves { --room-below: 17rem; }
-  .art--leaves::before { height: 22rem; background-size: 38rem auto; }
-  .art--leaves:is(.part--left, .part--right) { --room-below: 0rem; }
-  .art--leaves:is(.part--left, .part--right)::before { inset: 1.5rem 0 0; height: auto; background: var(--piece) right bottom / contain no-repeat; -webkit-mask-image: none; mask-image: none; }
-  .art--leaves.part--right::before { transform: scaleX(-1); }
-}

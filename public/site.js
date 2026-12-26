@@ -202,6 +202,7 @@
        then the player takes its place */
     film: function (cover) {
       function play(e) {
+        if (e.defaultPrevented) return; // in the site editor a press opens its settings
         if (e.ctrlKey || e.metaKey || e.shiftKey) return; // to a new tab
         e.preventDefault();
         var youtube = /^https:[/][/]www[.]youtube[.]com[/]watch[?]v=([\w-]+)$/.exec(cover.href);

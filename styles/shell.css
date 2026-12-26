@@ -390,7 +390,12 @@ html.covered, html:has(.search-sheet[open]) { overflow: hidden; padding-right: v
   /* whole in every window, and beside the longest name; the way in comes out of the ground where the words end */
   .lost-page::after {
     --height: min(46rem, 100svh - var(--header-height) - 3rem, 100vw - 2 * var(--side) - 26.5rem);
-    --way-in: linear-gradient(90deg, transparent calc(var(--side) + 25.5rem), black calc(100% - var(--height)));
+    --path: calc((100svh - var(--header-height)) / 2 - 0.034 * var(--height));   /* where the way in lies: a strip through the middle */
+    /* only the way in comes out of the ground, over six letters at least; the rings beside it stay whole */
+    --way-in:
+      linear-gradient(90deg, transparent calc(var(--side) + 25.5rem), black max(100% - var(--height), var(--side) + 32rem)) 0 var(--path) / 100% calc(0.068 * var(--height)) no-repeat,
+      linear-gradient(black 0 0) 0 0 / 100% calc(var(--path) + 1px) no-repeat,
+      linear-gradient(black 0 0) 0 calc(var(--path) + 0.068 * var(--height) - 1px) / 100% 100% no-repeat;
     position: absolute;
     inset: 0 var(--side) 0 0;
     height: auto;

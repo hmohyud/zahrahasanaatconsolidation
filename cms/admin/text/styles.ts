@@ -79,7 +79,10 @@ html.cms-frame :is(.menu li, div.site-title) > .cms-gear { top:-6px; right:-8px;
 html.cms-frame :is(.menu li, div.site-title) > .cms-gear svg { width:13px; height:13px; }
 html.cms-frame .menu > li > .cms-gear { top:calc(50% - 25px); }
 html.cms-frame div.site-title > .cms-gear { top:calc(50% - 11px); right:-24px; }
-@media (min-width: 960px) { html.cms-frame .submenu li { width:fit-content; max-width:100%; } }
+@media (min-width: 960px) {
+  html.cms-frame .submenu li { width:fit-content; max-width:100%; }
+  html.cms-frame .submenu li > .cms-gear { top:0; translate:0 -6px; }   /* one that begins above its line would keep the wide panel from standing in two columns */
+}
 @media (hover: hover) { html.cms-frame :is(.menu li, div.site-title):not(:hover) > .cms-gear:not(:focus-visible) { opacity:0; pointer-events:none; } }
 /* in the menu that is folded away on a small window each stands in its row, before the arrow */
 @media (max-width: 959.98px) {

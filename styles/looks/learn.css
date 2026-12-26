@@ -52,7 +52,7 @@
    The least height leaves a drawing whole beside short words, and the library's tallest cupboard as far as its medallions */
 @media (min-width: 720px) {
   .art--library:is(.part--left, .part--right) { --piece: url('../art/library.svg'); --in: -3rem; --room-below: 0rem; min-height: 27.5rem; }
-  .art--painting:is(.part--left, .part--right) { --piece: url('../art/painting.svg'); --in: max(-3rem, 100% - 34rem); --room-above: 0rem; min-height: clamp(25.25rem, 35.7vw, 32.5rem); }
+  .art--painting:is(.part--left, .part--right) { --piece: url('../art/painting.svg'); --in: max(-3rem, 100% - min(57vw, 34rem)); --room-above: 0rem; min-height: clamp(25.25rem, 35.7vw, 32.5rem); }
   .part--left:is(.art--library, .art--painting)::before { left: var(--in); right: auto; }
   .part--right:is(.art--library, .art--painting)::before { left: auto; right: var(--in); scale: -1 1; }
   /* the wall goes on behind the window's edge, and up behind the section's. Where that is higher than the wall (100% is the section, 40rem
@@ -69,7 +69,7 @@
     mask: linear-gradient(to top, #000 max(28.5rem, var(--edge)), transparent max(33.5rem, var(--edge) + 2rem)), var(--piece) 0 100% / 100% 40rem no-repeat;
     mask-composite: intersect;
   }
-  .art--painting:is(.part--left, .part--right)::before { top: auto; bottom: -2px; width: clamp(34rem, 48vw, 43.75rem); aspect-ratio: 700 / 520; }
+  .art--painting:is(.part--left, .part--right)::before { top: auto; bottom: -2px; width: clamp(min(57vw, 34rem), 48vw, 43.75rem); aspect-ratio: 700 / 520; }
 }
 @media (min-width: 960px) {
   .art--library:is(.part--left, .part--right) { --in: -4.375rem; }
