@@ -51,8 +51,9 @@ Besides the deployment above:
    Khair").
 6. **What is not published yet is in one browser only.** If that browser is
    cleared or the computer breaks, it is lost, and it cannot be gone on with on
-   another device. Keeping it in the database, too, is possible, but it is for
-   the group to decide.
+   another device. Safari does this by itself: it forgets what a website has
+   stored when that site was not opened for seven days. Keeping it in the
+   database, too, is possible, but it is for the group to decide.
 
 ## Try it now (no accounts needed)
 
@@ -262,7 +263,9 @@ says more about them.
   until you publish it: moving to another page, closing the tab, being signed
   out or losing the internet loses nothing, and nothing is asked first. To
   forget it, open "Earlier versions" (the clock in the bar) and choose "Throw
-  away". Undo brings it back.
+  away". Undo brings it back. Work in Safari, also on an iPhone or iPad, is
+  best published within the week: Safari forgets it after seven days without
+  a visit.
 - **Publish** puts the open page on the website, in your name, within a few
   minutes (a Humrahe Khair page the next time that site is published by
   hand). Everyone on the People list gets an email about it. If other pages
@@ -1055,8 +1058,11 @@ project. Steps 2 and 4 and the last part of step 8 take two owners.
      ready.
    - Add a third owner if there are only two ("People").
    - Turn on the audit log ("Where a change came from").
+   - Set a budget alert, for example at $10 a month: Google Cloud console →
+     Billing → Budgets & alerts. It sends an email; it stops nothing.
    - Keep a copy of everything:
      `node cms/scripts/export-data.mjs --project zahra-hasanaat-editor --out ../editor-backup.jsonl`
+     and make a new one every month ("After the switch").
 5. **Deploy the rules and both web addresses together**, from an up-to-date
    `main`. The old editor does not work with the new rules, nor the new
    editor with the old ones.
@@ -1181,7 +1187,9 @@ the gap described above, so have them sign in and set up again straight
 away, while you are still talking, and check `status` afterwards. If someone
 says they are being asked for a code they never set up, do not reset:
 somebody else may have linked an app to their account. Treat it as a
-break-in, below.
+break-in, below. So is a phone that was stolen, not lost: take the person off
+the list first, and add them again once they have a new phone and a new
+password.
 
 **An account is broken into, or someone has to be removed at once.** If the
 People screen can do it (one owner asks, a second approves), use it: removal
@@ -1314,6 +1322,11 @@ The sign-in returns to the editor's own address (the ACS URL is
 `https://<editor address>/__/auth/handler`), so after a move to another
 project or address the organisation's admin changes that one value, and step
 2 is run again for the new project.
+
+**If the organisation's sign-in is down**, people whose address there is a
+Google account choose "Sign in with Google" with that same address: the list of
+people goes by the address, not by the button. Nobody else can sign in until it
+works again, and that is right. Never loosen the rules for it.
 
 Not yet confirmed: whether the authenticator code can be set up after this
 kind of sign-in. If the first person to try it cannot, the editor's code is
@@ -1509,6 +1522,14 @@ workflow in its own private repository, with the same three jobs as
 
 ## After the switch
 
+- **A copy every month.** `export-data.mjs` ("Moving to another Google
+  account") writes everything the editor holds into one file. Keep the last
+  three on a private drive that isn't the computer it was made on. The words
+  and pictures of the website itself are safe without it: every published
+  state is in the repository's history. After a break-in put the pages back
+  from there first ("Publishing", "To undo a publish on GitHub"); the copy is
+  for the list of people, the earlier versions and the activity log, and
+  `import-data.mjs --merge` brings them back.
 - **Edit content in the editor, not in the files.** If a file in `content/`
   is changed by hand all the same:
   - Run `npx tsx cms/tests/content.test.mjs` before pushing. It names any file

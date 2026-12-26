@@ -319,6 +319,7 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
 
 /* ---------- a few words that lead to a button, beside a drawing: set like a heading, but not under a card, which says more ---------- */
 .part:not(.part--opening) > .part-words > .prose--centre:not(.highlight-card + *):has(+ .btn-row) { font: 600 clamp(1.5rem, 1.1rem + 1.7vw, 2.6rem) / 1.16 var(--font-display); }
+.page-content .call { font-size: min(9vw, 3.3rem); line-height: 1.05; }
 @media (min-width: 960px) {
   .page-content .call { font-size: clamp(3rem, 4.8vw, 5.5rem); line-height: 1; }
   .prose:has(> .call) + .btn-row a { padding: 1.55em 3.6em; font-size: 0.9rem; letter-spacing: 0.16em; }

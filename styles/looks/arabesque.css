@@ -133,7 +133,7 @@
     :is(.art--sprig.part--headed, .art--sprig > .part--headed) > .prose:has(+ .btn-row) { align-self: end; }
   }
   /* on a tablet a short heading stands on one line, across the page, and the sprig goes round its last word */
-  @media (min-width: 720px) and (max-width: 959.98px) {
+  @media (min-width: 540px) and (max-width: 959.98px) {
     .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child { --unit: 14.4vw; width: fit-content; max-width: calc(100% - 1.2 * var(--unit)); margin: calc(0.92 * var(--unit) - 2rem) 0 calc(0.9 * var(--unit)); }
     .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child::after { inset-block: calc(-0.92 * var(--unit)) calc(-0.78 * var(--unit)); translate: -62%; }
   }

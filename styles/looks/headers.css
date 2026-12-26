@@ -245,15 +245,14 @@
 }
 /* Great tent: its roof sweeps in from the upper left, and its pegs stand on the lower edge, however high the title is */
 .page-hero--tent::before {
-  --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 3rem), transparent calc(50% - var(--words) + 2.5rem));
   background: var(--art-header-tent) left top / auto 100% no-repeat;
 }
-/* (on a small laptop there is less room beside the title: the hem and the second rope end before it. On a tablet there is none: it hangs in above the title, as on a phone) */
+/* (from a small laptop on it stands whole beside the title, moved out over the edge as far as the title needs. On a tablet there is no room beside it: it hangs in above the title, as on a phone) */
 @media (min-width: 700.02px) and (max-width: 959.98px) {
   .page-hero--tent { padding-block: 7.75rem 3rem; }
   .page-hero--tent::before { --clear: linear-gradient(#000 6rem, transparent 9.75rem); background-size: auto 14.5rem; }
 }
-@media (min-width: 960px) and (max-width: 1199px) { .page-hero--tent::before { --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 4.5rem), transparent calc(50% - var(--words) - 0.25rem)); } }
+@media (min-width: 960px) { .page-hero--tent::before { background-position: left min(0px, 41.6vw - var(--words) - 10.75rem) top; -webkit-mask-image: none; mask-image: none; } }
 /* Carved stair: climbs to the right edge */
 .page-hero--stair::before { background: var(--art-header-stair) right bottom / auto min(112%, 30.3vw) no-repeat; }
 

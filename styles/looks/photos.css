@@ -95,6 +95,12 @@
   .media-row.media-row--inset.media-row--broad > .media-row-body { display: contents; }
   .page-content .media-row--inset.media-row--broad > .media-row-media { margin: 0 0 1.4rem; }
 }
+/* of two topics beside a smaller photo only the first stands beside it on a tablet held upright; the second has the whole width under both, so nothing stays empty under the photo */
+@media (min-width: 760px) and (max-width: 899px) {
+  .media-row.media-row--inset:has(> .media-row-body > :is(h2, h3, h4) ~ :is(h2, h3, h4)) { display: flow-root; }
+  .page-content .media-row--inset:has(> .media-row-body > :is(h2, h3, h4) ~ :is(h2, h3, h4)) .media-row-media { float: left; width: min(42%, 340px); margin: 0.4rem 2.25rem 1.9rem 0; }
+  .page-content .media-row--inset.media-row--right:has(> .media-row-body > :is(h2, h3, h4) ~ :is(h2, h3, h4)) .media-row-media { float: right; margin: 0.4rem 0 1.9rem 2.25rem; }
+}
 /* there, words that are much longer than the photo is high flow round it */
 @media (min-width: 640px) and (max-width: 959px) {
   .media-row.media-row--inset.media-row--flow { display: flow-root; }
