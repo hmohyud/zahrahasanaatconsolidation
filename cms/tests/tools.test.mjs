@@ -1,6 +1,7 @@
 /**
  * Checks the supporting tools that do not need a live database:
  *   - where two versions of a page differ ("Earlier versions");
+ *   - by which words a picture is found, and in which order the pictures stand;
  *   - the export/import format, which must bring dates and pictures back exactly;
  *   - that the workflow files are well-formed, and that the publish workflow
  *     still holds each job to what it needs (including the SHA-256 of the
@@ -24,6 +25,7 @@ import { startWorkflow } from '../functions/github.js';
 import { accessMail, escapeHtml, publishMail, titleLine } from '../functions/mail.js';
 import { changedParts, changedPlaces } from '../shared/changed.mjs';
 import { describeChanges } from '../shared/describe.mjs';
+import { pictureList, saidOf } from '../shared/pictures.mjs';
 import { readBack } from '../shared/format';
 import { BLOCKS, KINDS, LIMITS } from '../shared/schema.mjs';
 import { decode, encode } from '../scripts/lib/transfer.mjs';
@@ -60,6 +62,24 @@ for (const [what, how, places, parts] of cases) {
   const [at, named] = change(how);
   check(at === places && (named === parts || (parts && !!named && what.startsWith('a setting'))), `${what} ("${at}", "${named}")`);
 }
+// ---- the pictures to choose from
+const photo = (name) => `/assets/uploads/${name}`;
+const said = saidOf('Medical camp', {
+  title: 'Medical camp',
+  heroImage: photo('zh/2023/04/IMG_1.jpg'),
+  heroImageAlt: 'A nurse and a child',
+  body: { type: 'root', children: [{ type: 'mdxJsxFlowElement', name: 'Photos', props: { items: [{ src: photo('zh/2023/04/IMG_2.jpg'), caption: 'The queue at noon', look: 'wide' }] } }] },
+});
+saidOf('Homepage', { image: photo('zh/2023/04/IMG_1.jpg'), title: 'Health' }, said);
+check(said.get(photo('zh/2023/04/IMG_2.jpg')).join() === 'The queue at noon,Medical camp', `a photo is known by its caption and its page, not by its settings (${said.get(photo('zh/2023/04/IMG_2.jpg'))})`);
+check(['nurse', 'Medical', 'Health', 'Homepage'].every((word) => said.get(photo('zh/2023/04/IMG_1.jpg')).join().includes(word)), 'one that is used twice by both');
+const inOrder = pictureList(['zh/2022/12/b.jpg', 'zh/2026/11/camp-10.jpg', 'hek2025/z.jpg', 'zh/2026/11/camp-9.jpg', 'cms/ab.webp', 'zh/2023/04/IMG_1.jpg', 'logo.png'].map((name) => ({ path: photo(name), bytes: 1 })), said);
+check(inOrder.map(({ path }) => path.split('/').pop()).join() === 'ab.webp,camp-9.jpg,camp-10.jpg,z.jpg,IMG_1.jpg,b.jpg,logo.png', `they stand by the month in their address, the uploads of the editor first (${inOrder.map(({ path }) => path.split('/').pop())})`);
+check(inOrder[4].said.includes('nurse') && !('said' in inOrder[1]) && !('month' in inOrder[1]), 'each with what is said of it, and no more');
+let deep = { image: photo('a.jpg') };
+for (let i = 0; i < 50_000; i++) deep = { children: [deep] };
+check(saidOf('Deep', deep).size === 1, 'a page nested without end does not stop it');
+
 const inOtherOrder = (v) => (Array.isArray(v) ? v.map(inOtherOrder) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, inOtherOrder(x)])) : v);
 check(!changedPlaces(before, inOtherOrder(before)).length && !changedParts('page', before, inOtherOrder(before)).length, 'the order in which something is stored is no difference');
 const home = readBack('home', fs.readFileSync('content/settings/home.json', 'utf8'));

@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getBackend } from '../backend';
 import { Access, CmsUser, REMEMBER_DAYS, TwoStep } from '../backend/types';
+import { useAgainOnline } from './context';
 import { saying, type Said } from './Dialog';
 import SignIn, { Enrol, Gate } from './SignIn';
 import { css } from './styles';
@@ -26,6 +27,7 @@ export default function AdminApp() {
     backend!.access().then(setAccess, (e) => setUnreached(saying(e)));
     backend!.twoStep().then(setTwo, () => setTwo({ required: true, enrolled: false, verified: false }));
   };
+  useAgainOnline(enter, !!unreached);
 
   useEffect(() => {
     if (!backend) return;

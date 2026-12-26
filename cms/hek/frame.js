@@ -184,9 +184,11 @@
 
   /* ---- editing */
   var timers = {};
+  var typed = {}; // the pieces that something was typed in since they were reported
   function report(el) {
-    if (locked) return;
     var key = el.getAttribute('data-cms');
+    if (locked || !typed[key]) return;
+    typed[key] = false;
     var nodes = tidy(read(el, inLinkOf(el)), true);
     var changed = JSON.stringify(nodes) !== JSON.stringify(original.text[key]);
     mark(el, changed);
@@ -208,6 +210,7 @@
     // only what a person really typed is reported: an event made up by a script is not an edit
     el.addEventListener('input', function (e) {
       if (!e.isTrusted) return;
+      typed[key] = true;
       clearTimeout(timers[key]);
       timers[key] = setTimeout(function () { report(el); }, 300);
     });
@@ -259,9 +262,10 @@
     style.textContent =
       (locked
         ? '[data-cms-link],[data-cms-img]{cursor:pointer}'
-        : '[data-cms]{outline:1px dashed rgba(31,92,74,.4);outline-offset:2px;cursor:text;min-width:1ch}' +
-          '[data-cms]:hover,[data-cms]:focus{outline:2px solid #1f5c4a}' +
-          '[data-cms-img]{outline:2px dashed rgba(31,92,74,.5);outline-offset:-2px;cursor:pointer}') +
+        : '[data-cms]{cursor:text;min-width:1ch}[data-cms-img]{cursor:pointer}' +
+          '[data-cms]:hover{outline:2px dashed rgba(216,155,43,.95);outline-offset:3px}' +
+          '[data-cms]:focus{outline:2px solid #d89b2b;outline-offset:3px}' +
+          '[data-cms-img]:hover{outline:3px dashed rgba(216,155,43,.95);outline-offset:-3px}') +
       '[data-cms-changed]{outline:2px dotted #2563eb;outline-offset:2px}' +
       '[data-cms-selected]{outline:3px solid #d89b2b !important}';
   }
@@ -273,7 +277,11 @@
       function (e) {
         var t = e.target;
         if (!t || !t.closest) return;
-        if (t.closest('a')) e.preventDefault(); // links go nowhere while editing
+        if (t.closest('a')) {
+          // links go nowhere while editing, and the page's own code does not go there either
+          e.preventDefault();
+          e.stopPropagation();
+        }
         if (!e.isTrusted) return; // a click made up by a script selects and edits nothing
         var img = t.closest('[data-cms-img]');
         if (img) {
@@ -338,6 +346,9 @@
         how = 'refused';
       }
       send({ type: 'shown', key: m.key, how: how });
+      var el = m.see === true && find(m.kind, m.key);
+      var box = el && el.getBoundingClientRect();
+      if (box && (box.top < 0 || box.bottom > window.innerHeight)) el.scrollIntoView({ block: 'center' });
     }
   });
 

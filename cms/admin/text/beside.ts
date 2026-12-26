@@ -32,14 +32,15 @@ function heightOf(thing: DOMRect | void): number {
 /** Where the pointer or the finger presses at this moment */
 const pressed = (): number | undefined => (window.event instanceof MouseEvent && window.event.detail ? window.event.clientY : undefined);
 
-/** Shows the page in another size. What is at the height `y` on the screen stays there */
+/** Shows the page in another size. What is at the height `y` on the screen stays there, and a page that is seen from its top is so still */
 function resize(page: HTMLElement, y: number, change: () => void) {
   const before = page.getBoundingClientRect();
   if (!before.height) return change();
   const part = (y - before.top) / before.height;
+  const isAtTop = window.scrollY < 1;
   change();
   const now = page.getBoundingClientRect();
-  window.scrollBy(0, now.top + part * now.height - y);
+  if (!isAtTop) window.scrollBy(0, now.top + part * now.height - y);
   // what lies over the page finds its place again
   const settled = () => window.dispatchEvent(new Event('resize'));
   if (isCalm()) return settled();
@@ -59,10 +60,11 @@ export function reveal(box: DOMRect | void, drawer: Element | null, atOnce = isC
   if (!box || !box.height) return;
   const isBeside = !!drawer && is(WIDE);
   const from = isBeside ? 0 : document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0;
-  const to = drawer && !isBeside ? drawer.getBoundingClientRect().top : window.innerHeight;
+  // (a drawer from below may still be on its way up)
+  const to = window.innerHeight - (drawer && !isBeside ? (drawer as HTMLElement).offsetHeight : 0);
   const seen = Math.min(box.bottom, to) - Math.max(box.top, from);
   const room = to - from;
-  if (seen >= Math.min(box.height, isBeside || box.height > room ? room * 0.4 : room)) return;
+  if (seen >= Math.min(box.height, isBeside ? room * 0.4 : box.height > room ? room * 0.75 : room) - 1) return;
   window.scrollBy({ top: box.top - from - Math.max(0, room - box.height) / 2, behavior: atOnce ? 'instant' : 'smooth' });
 }
 

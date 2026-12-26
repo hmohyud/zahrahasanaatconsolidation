@@ -9,6 +9,7 @@ import { GearIcon, PlusIcon } from '../admin/icons';
 import { NO_HOVER, useMedia } from '../admin/text/beside';
 import Layer, { type Cog } from '../admin/text/Layer';
 import { tip } from '../admin/Tip';
+import { LOOK } from '../admin/util';
 import { itemsOn, type Places } from './things';
 
 /** Which entry of the menus one that is drawn on the page is (one without a label is not drawn in a list) */
@@ -59,12 +60,12 @@ export default function SiteCogs({ nav, parts, places, titleOf, onOpen, onNewSto
   const cogs = [
     ...parts
       .filter(([at]) => isTouched || over.includes(at))
-      .map(([at, holder, words]): Cog => ({ key: at, kind: 'part', title: titleOf(at), thing: () => document.querySelector(words || holder), where: words ? 'end' : 'corner', on: () => onOpen(at) })),
+      .map(([at, holder, words]): Cog => ({ key: at, kind: 'part', title: titleOf(at), thing: () => document.querySelector(words || holder), whole: () => document.querySelector(holder), where: words ? 'end' : 'corner', on: () => onOpen(at) })),
     ...over.slice(1).map((at): Cog => {
       const el = elementOf(at);
       const isButton = !!el?.matches('.btn');
       const words = () => (isButton || el?.matches('[data-cms-f]') ? el : el?.querySelector('[data-cms-f]'));
-      return { key: at, kind: 'item', title: titleOf(at), thing: words, where: isButton ? 'badge' : 'end', on: () => onOpen(at) };
+      return { key: at, kind: 'item', title: titleOf(at), thing: words, whole: () => el, where: isButton ? 'badge' : 'end', on: () => onOpen(at) };
     }),
     ...(onNewStory ? [{ key: 'new', kind: 'gap', title: 'New story', icon: <PlusIcon />, thing: () => document.querySelector('.page-hero'), where: 'gap', on: onNewStory } as Cog] : []),
   ];
@@ -72,7 +73,7 @@ export default function SiteCogs({ nav, parts, places, titleOf, onOpen, onNewSto
   // those in the menu stand in its entries, since it closes when the pointer leaves it
   const [entries, setEntries] = useState<[Element, string][]>([]);
   useLayoutEffect(() => {
-    const now = Array.from(document.querySelectorAll('.site-title, #mainNav li'), (el): [Element, string] => [el, el.matches('li') ? entryOf(el, nav) : '']);
+    const now = Array.from(document.querySelectorAll('.site-title, #mainNav, #mainNav li'), (el): [Element, string] => [el, el.matches('li') ? entryOf(el, nav) : el.id ? '' : LOOK]);
     // (asked for only when something differs: a state set after every drawing keeps React drawing while someone types fast)
     if (now.length !== entries.length || now.some(([el, at], i) => el !== entries[i][0] || at !== entries[i][1])) setEntries(now);
   });

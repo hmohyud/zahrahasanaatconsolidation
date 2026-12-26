@@ -1,4 +1,6 @@
-/** Which drawings go with what some words are about, so that the first ones offered for a place suit it */
+/** Which drawings go with what some words are about, and with the room there is, so that the first ones offered for a place suit it */
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { WORDS_BESIDE } from '../../../lib/looks.mjs';
 import type { Option } from './Tiles';
 
 /** The best ones first. Each list takes those that it has (lib/looks.mjs: ART, HEADERS, DRAWINGS, ENDINGS) */
@@ -40,11 +42,24 @@ function about([title, ...others]: string[]): Points {
   return points;
 }
 
-/** Of the choices in a list the ones for these words, and after them those that go with anything */
-export function suited(options: Option[], words: string[], used: string[] = []): string[] {
+const BESIDE = Object.keys(WORDS_BESIDE);
+const [LONGEST, TALL, FLAT] = [/^(streams|markers)$/, /^(road|medallion|lustre|pot|trunk|circles|ivory|crystal)$/, ['headpiece', 'brass', 'columns', 'canopy', 'ribbon']];
+/** Drawings that would spoil a section as it is. Beside most of them the words have only half the width: that is for words alone, and a
+ *  long text needs a tall one, or the half beside it stays empty. A few belong to a night, to numbered steps or to one large number */
+export function unfit(section: PMNode[], isDark: boolean): string[] {
+  const letters = section.reduce((sum, { textContent }) => sum + textContent.length, 0);
+  const isOfWords = section.every(({ type }) => /^(heading|paragraph|blockquote|(bullet|ordered)List|section)$/.test(type.name));
+  const isLong = letters > 1100;
+  const goes = (name: string) => isOfWords && (isLong ? LONGEST.test(name) || TALL.test(name) : !LONGEST.test(name));
+  const hasSteps = section.some(({ type }) => type.name === 'orderedList');
+  return ['sprig', ...(hasSteps ? [] : ['rope']), ...(isDark ? [] : ['doors', 'night-sky', 'lighthouse']), ...BESIDE.filter((name) => !goes(name)), ...(isOfWords && isLong ? FLAT : [])];
+}
+
+/** Of the choices in a list the ones for these words, and after them those that go with anything; not those that are `out` */
+export function suited(options: Option[], words: string[], out: string[] = []): string[] {
   const points = about(words);
   give(points, ANYWHERE, 0.5);
-  return inOrder(options.filter((o) => !used.includes(o.value)), points).map(({ value }) => value);
+  return inOrder(options.filter((o) => !out.includes(o.value)), points).map(({ value }) => value);
 }
 
 /** What somebody looks for: by its label, or by what it is about */

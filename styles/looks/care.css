@@ -33,6 +33,17 @@
 .art--herbs { --drawing: url('../art/herbs-low.svg'); --lay: right bottom / 25rem auto no-repeat; --art: 1; --room-below: 10.5rem; }
 .art--pond { --drawing: url('../art/pond-low.svg'); --lay: right bottom / 30rem auto no-repeat; --art: 1; --room-below: 12.5rem; }
 :is(.art--pot, .art--herbs, .art--pond)::before { inset: auto 0 0; height: calc(var(--band) + var(--room-below) - 0.5rem); }
+/* between a phone and a wide screen the pot and the pond grow with the window */
+@media (min-width: 600px) and (max-width: 959.98px) {
+  .art--pot { --lay: 0 calc(100% + 3rem) / 66vw auto no-repeat; --room-below: calc(8rem + 24vw); }
+  .art--pond { --lay: right bottom / 82vw auto no-repeat; --room-below: calc(41vw - var(--band) + 1rem); }
+}
+/* a tablet held upright: the plants stand beside the words as on a wide screen. The window's edge cuts the outermost, and the words leave a strip at the foot for the roots */
+@media (min-width: 720px) and (max-width: 959.98px) {
+  .part--tablet.art--herbs { --drawing: url('../art/herbs.svg'); --lay: calc(100% + 21vw - 2.5rem) 100% / auto min(100%, 34vw + 8rem) no-repeat; --room-below: 4rem; }
+  .part--tablet:is(.part--left, .part--right).art--herbs::before { grid-column: auto; inset: 0; height: auto; }
+  .part--tablet.part--right.art--herbs::before { scale: -1 1; }
+}
 
 @media (min-width: 960px) {
   .art--pot { --lay: 0 calc(100% + 4rem) / 44rem auto no-repeat; --room-below: 17rem; }

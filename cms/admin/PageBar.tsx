@@ -5,13 +5,14 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { DocMeta } from '../backend/types';
-import { useCms } from './context';
+import { useCms, useOnline } from './context';
 import { ClockIcon, DesktopIcon, GearIcon, PhoneIcon, RedoIcon, TabletIcon, UndoIcon } from './icons';
 import { tip } from './Tip';
-import Unpublished from './Unpublished';
+import Unpublished, { type Hint } from './Unpublished';
 import { timeAgo } from './util';
 
-export type State = { words: string; more?: string; isChanged?: boolean };
+/** `isLive`: visitors see it as it is here, or soon will */
+export type State = { words: string; more?: string; isChanged?: boolean; isLive?: boolean };
 
 const MINUTE = 60_000;
 /** Until the website shows what was published: a few minutes */
@@ -25,22 +26,22 @@ export function stateOf({ meta, dirty, saved, busy, isNew, later }: { meta: DocM
   if (meta?.deleted) return { words: 'Off the website' };
   if (dirty) return saved ? { words: 'Saved here', more: 'On this computer only, until it is published', isChanged: true } : { words: 'Saving…', isChanged: true };
   if (isNew && !published) return { words: 'New page' };
-  if (!published) return { words: 'On the website' };
-  if (later) return { words: 'Published', more: `${last}. The website shows it with its next update` };
-  // (whether the website got it is not known here, so it never says "On the website" of what was published)
-  return Date.now() - (meta.publishedAt || 0) < ON_ITS_WAY ? { words: 'Online soon', more: `${last}. The website shows it in a few minutes` } : { words: 'Published', more: last };
+  if (!published) return { words: 'On the website', isLive: true };
+  if (later) return { words: 'Published', more: `${last}. The website shows it with its next update`, isLive: true };
+  const isOnItsWay = Date.now() - (meta.publishedAt || 0) < ON_ITS_WAY;
+  return { words: isOnItsWay ? 'Online soon' : 'On the website', more: isOnItsWay ? `${last}. The website shows it in a few minutes` : last, isLive: true };
 }
 
 /** Something that can be done, or is `off` just now and can still say what it is */
-export type Tool = { name: string; more?: string; icon: React.ReactNode; on: () => void; off?: boolean; pressed?: boolean };
+export type Tool = { name: string; more?: string; icon: React.ReactNode; on: () => void; off?: boolean; pressed?: boolean; isDanger?: boolean };
 
 export const IconButton = ({ name, more, icon, on, off, pressed, className = '' }: Tool & { className?: string }) => (
   <button type="button" className={`cms-btn cms-btn--icon ${className}`} {...tip(name, more)} aria-pressed={pressed} aria-disabled={off || undefined} onClick={off ? undefined : on}>
     {icon}
   </button>
 );
-const MenuItem = ({ name, icon, on, off }: Tool) => (
-  <button type="button" role="menuitem" className="cms-menu-item" aria-disabled={off || undefined} onClick={off ? undefined : on}>
+const MenuItem = ({ name, icon, on, off, isDanger }: Tool) => (
+  <button type="button" role="menuitem" className={`cms-menu-item${isDanger ? ' cms-menu-item--danger' : ''}`} aria-disabled={off || undefined} onClick={off ? undefined : on}>
     {icon} {name}
   </button>
 );
@@ -49,6 +50,8 @@ type Props = {
   /** What the page is called */
   name: string;
   state: State;
+  /** What the open story does without, and the way to it */
+  hint?: Hint;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -59,15 +62,20 @@ type Props = {
   isLooking: boolean;
   /** Look and settings of the whole page */
   onSettings?: () => void;
+  /** Takes it off the website, or puts it back */
+  toStand?: Tool;
   /** Answers whether it was published. `isWithOthers`: what is to be said about that is said for all of them */
   onPublish: (isWithOthers?: boolean) => Promise<boolean>;
   canPublish: boolean;
   isBusy: boolean;
 };
-export default function PageBar({ name, state, undo, redo, canUndo, canRedo, phone, onPhone, onVersions, isLooking, onSettings, onPublish, canPublish, isBusy }: Props) {
-  const { slots, closeMenus, others } = useCms();
+const OFFLINE: State = { words: 'No internet', more: 'What you write is kept here, to be published later', isChanged: true };
+export default function PageBar({ name, state: stands, hint, undo, redo, canUndo, canRedo, phone, onPhone, onVersions, isLooking, onSettings, toStand, onPublish, canPublish, isBusy }: Props) {
+  const { slots, closeMenus, others, live } = useCms();
   const more = others.list.length;
-  const isOff = isBusy || !(canPublish || more);
+  const isOnline = useOnline();
+  const state = isOnline ? stands : OFFLINE;
+  const isOff = isBusy || !isOnline || !(canPublish || more);
   // an iPad held upright shows neither what a computer does nor what a phone does. (A phone shows the first made smaller)
   const isTablet = window.innerWidth >= 720 && window.innerWidth < 960;
   const tools: Record<string, Tool> = {
@@ -79,8 +87,16 @@ export default function PageBar({ name, state, undo, redo, canUndo, canRedo, pho
     settings: { name: 'This page', more: 'Its look, photo and settings', icon: <GearIcon />, on: onSettings || (() => undefined), off: isBusy },
   };
   const status = (
-    <span className={`cms-status${state.isChanged ? ' cms-status--changed' : ''}`} data-tip={state.more} role="status">
-      {state.words}
+    <span role="status">
+      {state.isLive ? (
+        <a className="cms-status" href={live} target="_blank" rel="noopener noreferrer" data-tip={[state.more, 'Press to see it there'].filter(Boolean).join('. ')}>
+          {state.words}
+        </a>
+      ) : (
+        <span className={`cms-status${state.isChanged ? ' cms-status--changed' : ''}`} data-tip={state.more}>
+          {state.words}
+        </span>
+      )}
     </span>
   );
   const bar = (
@@ -99,18 +115,18 @@ export default function PageBar({ name, state, undo, redo, canUndo, canRedo, pho
         <button
           type="button"
           className="cms-btn cms-btn--primary"
-          data-tip={more ? 'Other pages were changed, too' : canPublish ? 'Put it on the website' : 'Nothing to publish'}
+          data-tip={!isOnline ? OFFLINE.words : more ? 'Other pages were changed, too' : canPublish ? 'Put it on the website' : 'Nothing to publish'}
           aria-disabled={isOff || undefined}
           aria-expanded={more ? others.isOpen : undefined}
           onClick={isOff ? undefined : () => (more ? others.toggle() : onPublish())}
         >
           {more ? `Publish ${more + (canPublish ? 1 : 0)}` : 'Publish'}
         </button>
-        {others.isOpen && <Unpublished here={canPublish ? name : ''} onPublish={onPublish} />}
+        {others.isOpen && <Unpublished here={canPublish ? name : ''} hint={hint} onPublish={onPublish} />}
       </span>
     </>
   );
-  const inMenu = [tools.redo, tools.versions, phone ? tools.desktop : tools.phone, ...(onSettings ? [tools.settings] : [])];
+  const inMenu = [tools.redo, tools.versions, phone ? tools.desktop : tools.phone, ...(onSettings ? [tools.settings] : []), ...(toStand ? [toStand] : [])];
   return (
     <>
       {slots.state && createPortal(status, slots.state)}

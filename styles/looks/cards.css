@@ -264,10 +264,14 @@
   .page-content .part > .highlight-card--quote::after {
     --middle-spot: left bottom / auto 100%;
     --wide-spot: left bottom / auto 100%;
-    --fade: linear-gradient(90deg, #000 calc(var(--to-window) + 3rem), transparent calc(var(--to-window) + 15.5rem));
+    --fade: linear-gradient(90deg, #000 calc(var(--to-window) + 13rem), transparent calc(var(--to-window) + 17.5rem));   /* whole; only its last tendril dissolves, right before the words */
     width: calc(var(--to-window) + 24rem);
-    height: min(100%, 21rem + 0.3 * var(--to-window));
+    height: min(100%, 40vw - 1.2rem, 18rem + 0.3 * var(--to-window));
   }
+}
+/* with a third of the window beside the words all of it has room, and its lowest tendril runs on under the last line */
+@media (min-width: 1100px) {
+  .page-content .part > .highlight-card--quote::after { --fade: linear-gradient(#000 0 0); width: calc(var(--to-window) + 34rem); height: min(100%, 22rem + 0.3 * var(--to-window)); }
 }
 /* beside the words it comes in from the edge on its own side, below what it says */
 @media (min-width: 960px) {
@@ -276,6 +280,11 @@
   .page-content .part--with-card > .part-words + .highlight-card--quote .highlight-words { font-size: clamp(1.6rem, 0.9rem + 1.1vw, 2.1rem); }
   .page-content .part--with-card > .part-words + .highlight-card--quote::after { --fade: linear-gradient(#000 0 0); inset: auto calc(-1 * var(--to-window)) var(--foot) auto; height: 15.5rem; transform: scaleX(-1); }
   .page-content .part--with-card.part--right > .part-words + .highlight-card--quote::after { inset: auto auto var(--foot) calc(-1 * var(--to-window)); transform: none; }
+  /* the two ribbons cross the whole room under the question, and that is as high as they are */
+  .part--with-card:has(> .part-words + .highlight-card--woven) { grid-template-rows: auto 1fr; }
+  .page-content .part--with-card > .part-words + .highlight-card--woven { --spot: left bottom / 100% auto; }
+  .page-content .part--with-card > .part-words + .highlight-card--woven .highlight-body { padding-bottom: clamp(9rem, 4rem + 10vw, 13rem); }
+  .page-content .part--with-card > .part-words + .highlight-card--woven::after { width: min(100% + var(--to-window), 24rem + 10vw); height: auto; aspect-ratio: 340 / 176; }
 }
 
 /* ---------- short topics ----------

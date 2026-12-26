@@ -163,12 +163,12 @@ export default function Tips() {
 }
 
 export const tipCss = `
-.cms-tip { position:fixed; top:0; left:0; z-index:2147483600; width:max-content; max-width:min(360px, calc(100vw - 16px)); padding:7px 11px; border-radius:8px; background:#1c2420; color:#fff; font:12.5px/1.4 Inter,system-ui,sans-serif; letter-spacing:normal; text-align:center; text-transform:none; text-wrap:balance; pointer-events:none; box-shadow:0 4px 16px rgba(0,0,0,.28); }
+.cms-tip { position:fixed; top:0; left:0; z-index:2147483600; width:max-content; max-width:min(280px, calc(100vw - 16px)); padding:7px 11px; border-radius:8px; background:#1c2420; color:#fff; font:12.5px/1.4 Inter,system-ui,sans-serif; letter-spacing:normal; text-align:center; text-transform:none; text-wrap:balance; pointer-events:none; box-shadow:0 4px 16px rgba(0,0,0,.28); }
 .cms-tip b { display:block; font-weight:600; }
 .cms-tip span { display:block; opacity:.86; }
 [data-tip] { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
 .cms-why { position:relative; flex:none; display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; margin:0; padding:0; border:1px solid currentColor; border-radius:50%; background:none; color:var(--c-soft); font:600 11px/1 Inter,system-ui,sans-serif; cursor:help; }
 .cms-why:hover, .cms-why:focus-visible { background:var(--c-ink); border-color:var(--c-ink); color:#fff; }
 /* small to look at, large to touch */
-.cms-why::after { content:""; position:absolute; inset:-12px; }
+.cms-why::after { content:""; position:absolute; inset:-14px; }
 `;

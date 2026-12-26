@@ -28,10 +28,11 @@ function Framed({ aspect, caption, captions, children }: { aspect?: number; capt
 
 /**
  * A video behind its cover. Nothing is asked of the place it is kept until the cover is pressed; then its player takes
- * the cover's place (data-moves: public/site.js). Without JavaScript the cover is a link to `page`.
+ * the cover's place (data-moves: public/site.js). Without JavaScript the cover is a link to `page`. `label` is what it is
+ * about, for screen readers, where the title stands beside it.
  */
-function Film({ page, title, poster, picture, ...frame }: { page: string; title: string; poster?: string; picture?: Picture; [prop: string]: any }) {
-  const about = title || frame.caption || textOf(frame.captions);
+export function Film({ page, title, label, poster, picture, ...frame }: { page: string; title: string; label?: string; poster?: string; picture?: Picture; [prop: string]: any }) {
+  const about = label || title || frame.caption || textOf(frame.captions);
   // a title stands on a drawn cover, if it is short; on a photo or longer, under it, unless a caption is there
   const onCover = !poster && title.length <= 40;
 

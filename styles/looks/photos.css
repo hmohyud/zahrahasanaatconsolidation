@@ -117,6 +117,11 @@
   .media-row--wide > .media-row-before ~ .media-row-body { margin-top: 0; line-height: 1.75; }
   .page-content .media-row--wide > .media-row-before + .media-row-media { grid-area: 2 / 1 / auto / -1; width: 100%; margin-bottom: 0; }
 }
+@media (min-width: 960px) {
+  /* the photo keeps as far from its words as the next line of the list would, and what follows it from its caption */
+  .media-row--wide:has(> .media-row-before) { row-gap: 3.25rem; }
+  .page-content .part > .media-row--wide + .media-row { margin-top: 4.75rem; }
+}
 @media (min-width: 1024px) {
   .media-row.media-row--split { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(3rem, 5.5vw, 5rem); align-items: center; }
   .media-row.media-row--split.media-row--right { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
@@ -124,8 +129,20 @@
   .media-row.media-row--split .media-row-body { display: block; }
   .page-content .media-row--split .media-row-media { margin-bottom: 0; }
 }
-/* the words' column is narrow here and so higher than the photo: both begin on one line */
-@media (min-width: 1024px) and (max-width: 1199px) { .media-row.media-row--split { align-items: start; } }
+/* the words' column is narrow here and so higher than the photo: both begin on one line, and the photo stays beside them while they are read */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .media-row.media-row--split { align-items: start; }
+  .media-row.media-row--split .media-row-body { align-self: center; }   /* fewer words than the photo is high stand at its middle, as on a wide screen */
+  .media-row.media-row--split.media-row--long:not(:has(> .media-row-body > :is(h2, h3, h4) ~ :is(h2, h3, h4))) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 3rem; }
+  .media-row--split:not(.frame--sheet, .media-row--art) .media-row-media { position: sticky; top: calc(var(--header-height) + 1.5rem); }
+}
+/* a photo about as high as it is wide would fill a tablet held upright: there too its words stand beside it, and it comes in from the window's edge */
+@media (min-width: 720px) and (max-width: 1023px) {
+  .media-row.media-row--split.media-row--high { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; align-items: center; }
+  .media-row--split.media-row--high .media-row-body { display: block; }
+  .page-content .part > .media-row--split.media-row--high > .media-row-media { margin: 0 0 0 calc(-1 * var(--far)); }
+  .page-content .part > .media-row--split.media-row--high.media-row--right > .media-row-media { order: 2; margin: 0 calc(-1 * var(--far)) 0 0; }
+}
 /* with no words beside it a photo stands in the middle, no taller than most of the window */
 @media (min-width: 760px) {
   .page-content .part > .media-row:is(.media-row--split, .media-row--inset):not(.part--with-photo > *, .media-row--line, :has(> .media-row-before)):has(> .media-row-body:empty) { display: block; width: 100%; max-width: min(var(--alone, 60rem), 82vh * var(--r, 1.5)); margin-inline: auto; }

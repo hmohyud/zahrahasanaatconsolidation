@@ -276,6 +276,14 @@ mustRefuse('page', 'a button that leads nowhere', body(block('ButtonRow', { chil
 const places = checks.problemsOf('page', { ...body(p(t('x')), block('ButtonRow', { children: row }), block('CoverCard', { children: { type: 'root', children: [p(t('x')), list] } })), related: [{ title: 'More', links: [{ label: 'x', href: 'about.html' }, { label: 'y', href: 'http://x.org' }] }] });
 const at = places.map((one) => `${one.at.join('.')}: ${checks.shortly(one)}`).sort().join(' | ');
 if (at !== 'body.children.1.props.children.children.0: "Help a family" has no link | body.children.2.props.children.children.1.children.1.children.0: Still says "Your heading" | related.0.links.1.href: Link must start with https://, not http://') fail(`the places of what is wrong: ${at}`);
+// an entry that was only just added is not published
+const added = (nav) => checks.problemsOf('site', { siteTitle: 'x', footer: {}, nav }).map((one) => `${one.at.join('.')}: ${checks.shortly(one)}`).join(' | ');
+for (const [nav, says] of [
+  [[{ label: 'Programs', href: 'about.html' }, {}], 'nav.1: This is not filled in yet'],
+  [[{ label: 'Programs', href: '' }], 'nav.0: This is not filled in yet'],
+  [[{ label: 'Programs', children: [{ label: 'Medical', href: 'medical.html' }, { href: 'about.html' }] }], 'nav.0.children.1: This is not filled in yet'],
+]) if (added(nav) !== says) fail(`an empty entry of the menu: ${added(nav)}`);
+for (const group of ['look', 'title']) if (checks.problemsOf('page', { ...body(p(t('x'))), related: [{ [group]: group === 'look' ? 'none' : 'More' }] }).length) fail(`links at the end that only have a ${group} are refused`);
 const menu = { siteTitle: 'x', nav: [{ label: 'x', href: 'javascript:alert(1)', children: [{ label: 'y', href: 'data:text/html,x' }] }] };
 hostileCount++;
 if (validateDoc('site', menu).length >= 2) refused++;

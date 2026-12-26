@@ -61,6 +61,11 @@ export function useSteps(steps: Steps) {
       steps.from = from;
       tell();
     },
+    /** What is on the screen, and all that was made from the same version, goes on from the newest one */
+    goOn(rev: number) {
+      goesOn(steps, steps.from.rev, rev);
+      tell();
+    },
     /** Something else comes on the screen: a step of its own, or, while typing goes on in one place, still the same one */
     add(doc: any, where: string, { isTyped = false, from = steps.from } = {}) {
       const next = JSON.stringify(doc);

@@ -22,8 +22,9 @@ const unlessMissing =
 /**
  * The site as it stood when this editor was built: the starting point for anything not yet edited here, or changed since
  * in the repository itself (`changed` is when). The publish step, too, leaves a file that was changed after it was published.
+ * `date`: of a story, as it is written there.
  */
-export type BaselineEntry = { id: string; kind: Kind; title: string; changed?: number };
+export type BaselineEntry = { id: string; kind: Kind; title: string; changed?: number; date?: string };
 // A list that cannot be fetched is an error, not an empty site: with an empty
 // list every page would look new, and a "new" page opens blank.
 export const loadBaselineIndex = (site: SiteId): Promise<BaselineEntry[]> => fetchJson(`/cms-data/${site}/index.json`).catch(unlessMissing<BaselineEntry[]>([]));
@@ -32,7 +33,8 @@ export const loadBaseline = (site: SiteId, id: string): Promise<any> => fetchJso
 export const loadBaselineIfAny = (site: SiteId, id: string): Promise<any | null> => loadBaseline(site, id).catch(unlessMissing<any>(null));
 /** A document as somebody last changed it in the repository itself: what it was before anything was published from here. Null for one that was made here. */
 export const loadByHand = async (site: SiteId, { id, changed }: BaselineEntry): Promise<any | null> => (changed ? (await loadBaselineIfAny(site, `${id}.before`)) || loadBaselineIfAny(site, id) : null);
-export type MediaEntry = { path: string; bytes: number };
+/** `said`: the words beside it where it is used, and the titles of those pages (cms/shared/pictures.mjs) */
+export type MediaEntry = { path: string; bytes?: number; said?: string };
 export const loadMediaList = (site: SiteId): Promise<MediaEntry[]> => fetchJson(`/cms-data/${site}/media.json`).catch(() => []);
 
 /* ----------------------------------------------------------------- origins */
@@ -121,26 +123,32 @@ export async function resolveMedia(backend: Backend, site: SiteId, data: any): P
   );
 }
 
-/** What was published of each story. It stays as it is, so one reading of each is enough */
-const cards = new Map<string, any>();
+/** What was published of each document. It stays as it is, so one reading of each is enough */
+const read = new Map<string, any>();
+/** What was published of a document, if the website's files, which the editor was built with, may not have it yet (`changed`: when its file was) */
+export async function publishedSince(backend: Backend, site: SiteId, { id, changed = 0, meta }: { id: string; changed?: number; meta?: DocMeta | null }): Promise<any | null> {
+  if (!meta || meta.deleted || !(meta.publishedRev > 0) || (meta.publishedAt || 0) < changed) return null;
+  const key = `${site}|${id}|${meta.publishedRev}`;
+  if (!read.has(key)) {
+    const data = await backend.loadContent(site, id, 'published', changed).catch(() => null);
+    if (!data) return null;
+    read.set(key, data);
+  }
+  return read.get(key);
+}
 /**
  * The stories as the website has them, where that is not what the editor was built with: those published since, and null for
  * each that was taken off. A story whose file was changed after that (`changed`) is there already.
  */
 export async function newerStories(backend: Backend, site: SiteId, rows: { id: string; kind: Kind; changed?: number; meta?: DocMeta | null }[]): Promise<Record<string, any>> {
   const all = await Promise.all(
-    rows.map(async ({ id, kind, changed = 0, meta }) => {
-      if (kind !== 'story' || !meta || !(meta.deleted || meta.publishedRev > 0)) return [];
-      if (meta.deleted) return [[id, null]];
-      if ((meta.publishedAt || 0) < changed) return [];
-      const key = `${site}|${id}|${meta.publishedRev}`;
-      if (!cards.has(key)) {
-        const story = await backend.loadContent(site, id, 'published', changed).catch(() => null);
-        if (!story) return [];
-        await resolveMedia(backend, site, story.heroImage);
-        cards.set(key, story);
-      }
-      return [[id, cards.get(key)]];
+    rows.map(async (row) => {
+      if (row.kind !== 'story') return [];
+      if (row.meta?.deleted) return [[row.id, null]];
+      const story = await publishedSince(backend, site, row);
+      if (!story) return [];
+      await resolveMedia(backend, site, story.heroImage);
+      return [[row.id, story]];
     }),
   );
   return Object.fromEntries(all.flat());
@@ -301,9 +309,11 @@ export function reportActivity(target: Pick<Window, 'addEventListener' | 'remove
 /** Where the settings of the site hold the words of each of them */
 export const VIEWS: Record<string, string> = { stories: 'storiesPage', sitemap: 'sitemapPage', search: 'searchPage', notfound: 'notFoundPage' };
 export const LISTINGS: Record<string, string> = { stories: 'Stories page', sitemap: 'Site index', search: 'Search page', notfound: 'Page not found' };
+/** The looks of the whole site and its menus: kept in one document, each with a panel of its own (cms/frame/SiteDrawer.tsx) */
+export const [LOOK, MENUS] = ['look', 'menus'];
 /** What a page is called */
 export const nameOf = ({ kind, title }: Pick<BaselineEntry, 'kind' | 'title'>, view = ''): string =>
-  kind === 'home' ? 'Homepage' : kind === 'site' ? (LISTINGS.hasOwnProperty(view) && LISTINGS[view]) || 'Menus and footer' : title;
+  kind === 'home' ? 'Homepage' : kind !== 'site' ? title : view === LOOK ? 'Look of the site' : (LISTINGS.hasOwnProperty(view) && LISTINGS[view]) || 'Menus and footer';
 
 /**
  * Where a link takes the editor, from a page of either site: a page or story,

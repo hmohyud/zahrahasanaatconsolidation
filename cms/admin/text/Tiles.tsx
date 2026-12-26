@@ -9,6 +9,36 @@ export type Option = { value: string; label: string };
 /** What a choice is called when there is to be nothing, not even what the site takes by itself (lib/looks.mjs) */
 export const NOTHING = 'none';
 
+const addressIn = (value = '') => /url\("([^"]+)"\)/.exec(value)?.[1];
+/** The gold of a section's ground or of a header by itself: the file that the site's styles draw before it, after it or at its
+ *  heading (styles/looks), in the same colours and turned the same way, as large as the picture allows. Lines as fine as these
+ *  would be too pale if they were drawn only once */
+function goldOf(piece: Element): HTMLElement[] {
+  for (const [el, part] of [[piece, '::before'], [piece, '::after'], [piece.firstElementChild, '::after']] as const) {
+    const style = el && getComputedStyle(el, part);
+    const mask = addressIn(style?.webkitMaskImage);
+    const file = mask || addressIn(style?.backgroundImage);
+    if (!style || !file || style.content === 'none') continue;
+    const gold = document.createElement('span');
+    gold.className = 'cms-gold';
+    gold.style.background = mask ? `${style.backgroundImage} ${style.backgroundColor}` : `url("${file}") center / contain no-repeat`;
+    if (mask) gold.style.webkitMask = gold.style.mask = `url("${file}") center / contain no-repeat`;
+    // what is much taller or wider than the picture goes beyond it, and is large enough to be known again
+    const drawing = new Image();
+    drawing.onload = () => {
+      const [own, box] = [drawing.naturalWidth / drawing.naturalHeight, gold.clientWidth / gold.clientHeight];
+      const size = 100 * Math.min(1.5, Math.max(own / box, box / own));
+      if (size > 105) for (const one of all) one.style.setProperty(mask ? 'mask-size' : 'background-size', own < box ? `auto ${size}%` : `${size}% auto`);
+    };
+    gold.style.rotate = style.rotate;
+    if (new DOMMatrix(style.transform).a < 0 || /^-/.test(style.scale)) gold.style.scale = '-1 1';
+    const all = [gold, ...Array.from({ length: mask ? 2 : 5 }, () => gold.cloneNode() as HTMLElement)];
+    drawing.src = file;
+    return all;
+  }
+  return [];
+}
+
 /** Fits a drawing as wide as the window into its box: all of its width, or the piece that the choice is about.
  *  (what is lower than `LOW` is not drawn larger for it, so the headings of a row are all of one size) */
 const LOW = 190;
@@ -16,19 +46,25 @@ function fit(box: HTMLElement, sheet: HTMLElement, show: Picture['show']) {
   sheet.style.transform = '';
   const [w, h] = [box.clientWidth, box.clientHeight];
   const page = sheet.getBoundingClientRect();
-  const piece = show && sheet.querySelector(show[0])?.getBoundingClientRect();
+  const thing = show && sheet.querySelector(show[0]);
+  let piece = thing?.getBoundingClientRect();
+  // (what has something beside it is seen with that)
+  if (show?.[1] === 'top' && piece && piece.width < 0.7 * page.width) piece = new DOMRect(page.left, piece.top, page.width, piece.height);
   let [scale, x, y] = [w / page.width, 0, 0];
-  if (piece?.height) {
-    const by: Record<NonNullable<Picture['show']>[1], number> = {
+  if (show?.[1] === 'gold') box.append(...(thing ? goldOf(thing) : []));
+  else if (piece?.height) {
+    const by: Record<string, number> = {
       height: (h * 0.86) / Math.max(piece.height, LOW),
       whole: Math.min((h * 0.86) / Math.max(piece.height, LOW), (w * 0.94) / piece.width),
       width: Math.min((w * 0.94) / piece.width, (h * 0.88) / piece.height),
+      top: (w * 0.92) / piece.width,
       drawing: (h * 0.92) / Math.min(piece.width, piece.height),
-      mark: piece.height > 40 ? (h * 0.8) / piece.height : (w * 0.86) / 154, // the line is 154px wide (styles/page.css)
+      // (the stem above and below a mark goes beyond the picture; the line is 154px wide: styles/page.css)
+      mark: piece.height > 40 ? (h * 1.4) / piece.height : (w * 0.86) / 154,
     };
     scale = by[show![1]];
     x = piece.left - page.left + piece.width / 2 - w / 2 / scale;
-    y = piece.top - page.top + piece.height / 2 - h / 2 / scale;
+    y = piece.top - page.top + (show![1] === 'top' && piece.height * scale > h ? -0.04 * h : piece.height / 2 - h / 2 / scale);
     // (above a page there is no ground)
     if (show![1] !== 'mark') y = Math.max(0, y);
   }
@@ -69,8 +105,10 @@ export const Miniature = React.memo(
         try {
           const { drawn, show, looks } = make();
           box.current!.className = `cms-mini ${looks || ''}`;
+          box.current!.replaceChildren(sheet);
           sheet.replaceChildren(draw(drawn));
           sheet.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+          sheet.querySelectorAll('details').forEach((el) => (el.open = false)); // (as they are on the website)
           fit(box.current!, sheet, show);
         } catch (e) {
           console.error(e); // a choice without its picture is still a choice
@@ -86,17 +124,6 @@ export const Miniature = React.memo(
   },
   (a, b) => a.of === b.of,
 );
-
-/** Without the choices that would look here like the automatic one or one before them, such as words on one side with nothing to stand on the other */
-export function telling(options: Option[], picture: (value?: string) => Picture, value?: string): Option[] {
-  const seen = new Set([JSON.stringify(picture())]);
-  return options.filter((option) => {
-    const made = JSON.stringify(picture(option.value));
-    const isNew = !seen.has(made);
-    seen.add(made);
-    return isNew || option.value === value;
-  });
-}
 
 type Props = {
   /** `automatic`: what it is when nothing is chosen, if there is a word for it */
@@ -146,7 +173,7 @@ export default function Tiles({ choice, parts, things, value, picture, of, onPic
       <button key={own || ''} type="button" {...(things ? {} : { role: 'radio', 'aria-checked': chosen })} tabIndex={reached} className="cms-tile" {...tip(option ? option.label : choice.automatic || 'Automatic')} onClick={() => onPick(own)}>
         <Miniature of={`${of} ${own}`} make={() => picture(own)} />
         {things && <span className="cms-tile-name">{option!.label}</span>}
-        {(option ? option.value === NOTHING : !choice.automatic) && <span className="cms-auto">{option ? 'None' : 'Auto'}</span>}
+        {(option ? option.value === NOTHING : !choice.automatic) && <span className="cms-tile-name">{option ? 'None' : 'Auto'}</span>}
       </button>
     );
   };

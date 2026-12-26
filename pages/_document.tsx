@@ -25,7 +25,7 @@ export default function Document({ __NEXT_DATA__ }: DocumentProps) {
             scripts/finish-build.mjs has the two main ones fetched early.
             Amiri, for Arabic, only loads on pages that have some. */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Amiri&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&family=Amiri&display=swap"
           rel="stylesheet"
         />
         {/* shared vanilla behaviors (nav, reveal, lightbox…) — reruns per page load */}

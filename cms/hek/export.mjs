@@ -27,6 +27,7 @@ import path from 'path';
 import vm from 'vm';
 import { fileURLToPath } from 'url';
 import { parse } from 'parse5';
+import { pictureList, saidOf } from '../shared/pictures.mjs';
 import { HEK_PAGES, annotate, outputProblem, pageIndex, realFolder, splice, within } from './core.mjs';
 
 const [hekArg, outArg] = process.argv.slice(2);
@@ -172,6 +173,7 @@ function handlerFile(page, handlers) {
 }
 
 const index = [];
+const said = new Map(); // of each picture
 const copyToo = new Set();
 const report = [];
 for (const page of HEK_PAGES) {
@@ -205,6 +207,7 @@ for (const page of HEK_PAGES) {
   fs.writeFileSync(path.join(site, page.file), html);
   // the page as it stands in the hand-written file: its fingerprint and its pieces (the editor reads this from its own address)
   fs.writeFileSync(path.join(outDir, `${page.id}.json`), JSON.stringify(info));
+  saidOf(page.title, info.pieces.map(({ was, label }) => ({ was, label })), said);
   index.push({ id: page.id, kind: 'hek', title: page.title });
   report.push(`${page.file}: ${found.dropped.length} script${found.dropped.length === 1 ? '' : 's'} loaded from elsewhere taken out, the page's own code moved into ${found.files.length} file${found.files.length === 1 ? '' : 's'}`);
 }
@@ -231,7 +234,7 @@ const media = [];
     }
   }
 })(path.join(hekDir, 'images'), path.join(site, 'images'), 'images');
-fs.writeFileSync(path.join(outDir, 'media.json'), JSON.stringify(media));
+fs.writeFileSync(path.join(outDir, 'media.json'), JSON.stringify(pictureList(media, said)));
 
 console.log(`editor data: ${index.length} Humrahe Khair pages, ${media.length} pictures`);
 for (const line of report) console.log(`  ${line}`);

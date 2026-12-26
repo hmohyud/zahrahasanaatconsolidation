@@ -33,12 +33,13 @@ import { CHANGED } from '../admin/text/nodes';
 import PageText from '../admin/text/PageText';
 import type { Path } from '../admin/text/ways';
 import Tips from '../admin/Tip';
-import { destination, editorOrigin, historyKey, isSaving, reportActivity, slugOf } from '../admin/util';
+import { destination, editorOrigin, historyKey, isSaving, LOOK, MENUS, reportActivity, slugOf, VIEWS } from '../admin/util';
 import { applyChange, fieldsAt, harmless, markDocument, valueAt, withValueAt } from '../shared/tagging.mjs';
 import { urlProblem } from '../shared/urls.mjs';
+import Glance from './Glance';
 import Page, { type PageProps } from './Page';
 import SiteCogs, { type Part } from './SiteCogs';
-import SiteDrawer, { titleOf, VIEWS, type ListChange } from './SiteDrawer';
+import SiteDrawer, { titleOf, type ListChange } from './SiteDrawer';
 import { around, BANDS, elementOf, holderOf, itemsOn, locate, pathOf, placeOfWords, type Field, type Places } from './things';
 import { elementWith, typeIn, type Start } from './typing';
 
@@ -54,7 +55,7 @@ type DocMessage = {
   dirty: boolean;
   view: string;
   menus: boolean; // the menus and footer are what is being edited: a click on one of their links goes nowhere
-  focus: string; // what is to be edited at once: with the menus its place in them (e.g. 'nav.2'), or LOOK; for a new page 'body'
+  focus: string; // what is to be edited at once: with the menus its place in them (e.g. 'nav.2'), or MENUS or LOOK; for a new page 'body'
   under: string; // with the menus: the page they were opened from, drawn beneath them
   again: boolean; // someone comes back to it: it stands where it stood
   phone: boolean; // it is shown as on a phone
@@ -66,8 +67,6 @@ type DocMessage = {
 };
 /** The page that was edited last: it stays beneath the menus */
 type Beneath = { kind: Kind; docId: string; data: any };
-/** What the cog on the site's name opens: the looks of the whole site */
-const LOOK = 'look';
 
 const KINDS_HERE = ['page', 'story', 'home', 'site'];
 const PICTURE = /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
@@ -298,8 +297,8 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
         typing.current?.end();
         setDoc((now) => now && { ...now, locked: true });
       } else if (m.type === 'settings') {
-        const { kind, view, turn } = docNow.current || ({} as Partial<DocMessage>);
-        const at = view ? VIEWS[view] : '';
+        const { kind, view, menus, focus, turn } = docNow.current || ({} as Partial<DocMessage>);
+        const at = !menus ? VIEWS[view!] || '' : focus === LOOK ? LOOK : '';
         if (kind === 'page' || kind === 'story') ask();
         else setOpen((now) => (now?.at === at && now.turn === turn ? null : { turn: turn!, at, first: '' }));
       } else if (m.type === 'go' && Array.isArray(m.path)) {
@@ -342,7 +341,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
   }, [editor, post]);
 
   /** The menus, the footer and the looks of the whole site are changed in the settings of the site, wherever they are seen */
-  const openSite = useCallback((at: string) => post({ type: 'open', docId: 'settings.site', menus: true, focus: at || LOOK }), [post]);
+  const openSite = useCallback((at: string) => post({ type: 'open', docId: 'settings.site', menus: true, focus: at || MENUS }), [post]);
 
   // While editing, nothing on the page does what it normally does. A click on words puts the cursor into them, and a
   // click on a photo or on a thing without words opens its drawer
@@ -425,6 +424,38 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seen]);
 
+  // In another width, as on a phone or on a tablet that is turned, the same part of the page is in the middle
+  useEffect(() => {
+    let [width, later] = [window.innerWidth, 0];
+    let middle: Element | undefined;
+    const note = () => {
+      let least = Infinity;
+      if (window.innerWidth !== width) return;
+      document.querySelectorAll('main :is(h1, h2, h3, p, li, figure, img)').forEach((el) => {
+        const { top, height } = el.getBoundingClientRect();
+        const far = Math.abs(top + height / 2 - window.innerHeight / 2);
+        if (height && far < least) [least, middle] = [far, el];
+      });
+    };
+    const onScroll = () => {
+      window.clearTimeout(later);
+      later = window.setTimeout(note, 200);
+    };
+    const onResize = () => {
+      if (window.innerWidth === width) return;
+      if (Math.abs(window.innerWidth - width) > 40 && window.scrollY > 0 && middle?.isConnected) middle.scrollIntoView({ block: 'center', behavior: 'instant' });
+      width = window.innerWidth;
+      onScroll();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.clearTimeout(later);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
   const safe = useMemo(() => (doc ? harmless(doc.kind, doc.data, urlProblem) : null), [doc]);
   /** For the boxes of the panels: an address stays there as it was typed, also one that is wrong. (A picture is shown there, too) */
   const written = useMemo(() => (doc ? harmless(doc.kind, doc.data, (value: string, type: string) => (type === 'image' ? urlProblem(value, type) : null)) : null), [doc]);
@@ -470,10 +501,24 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
   useEffect(() => {
     if (!doc?.focus || doc.kind !== 'site' || doc.locked || focused.current === `${doc.turn} ${doc.focus}`) return;
     focused.current = `${doc.turn} ${doc.focus}`;
-    const at = doc.focus === LOOK ? '' : doc.focus;
+    const at = doc.focus === MENUS ? '' : doc.focus;
     const isThing = !at || !!fieldsAt(doc.kind, pathOf(at)).fields;
     if (isThing || !type(places.current.get(at)?.[0], at, 'all')) show(isThing ? at : around(at));
   }, [doc, type, show]);
+
+  // where the menu is folded away it unfolds for its panel, and that of an entry
+  const isMenu = !!open && !!doc?.menus && /^(nav([.]|$)|$)/.test(open.at);
+  useEffect(() => {
+    const toggle = document.querySelector<HTMLElement>('.nav-toggle');
+    if (!isMenu || !toggle?.offsetWidth) return;
+    const isUnfolded = () => document.documentElement.classList.contains('nav-open');
+    if (!isUnfolded()) toggle.click();
+    return () => (isUnfolded() ? toggle.click() : undefined);
+  }, [isMenu]);
+  // and the entry stands over the panel that comes from below (it scrolls by itself, not with the page)
+  useEffect(() => {
+    if (isMenu && open!.at && document.documentElement.classList.contains('nav-open')) elementOf(places.current, open!.at)?.scrollIntoView({ block: 'nearest' });
+  }, [isMenu, open]);
 
   // in an earlier version, what is another than before is marked, and the first of it is in sight
   const changed = doc?.changed;
@@ -496,12 +541,22 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     return () => cancelAnimationFrame(later);
   }, [changed, doc?.kind, doc?.formKey]);
 
+  // the page that lists the stories has those that were published since the website was built, and not the ones taken off
+  const newer = doc?.stories;
+  const list = useMemo(() => {
+    if (!newer) return stories;
+    const cards = Object.entries(newer).flatMap(([id, story]) => (story ? [cardOf(slugOf(id), harmless('story', story, urlProblem))] : []));
+    return [...stories.filter(({ slug }) => !(`story.${slug}` in newer)), ...withNotes(cards)] as StoryCard[];
+  }, [stories, newer]);
+  const themes = useMemo(() => [...new Set(list.flatMap(({ tags }) => tags))].sort(), [list]);
+
   const index = doc ? doc.index : null;
   const phone = !!doc?.phone;
   const forms: FormContext = useMemo(
     () => ({
       index: index || [],
       photoAt,
+      themes,
       phone,
       onPhone: (on) => post({ type: 'phone', on }),
       say: (words, canUndo) => setNote({ words, canUndo }),
@@ -516,16 +571,8 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
         return to ? () => post({ type: 'open', ...to }) : undefined;
       },
     }),
-    [index, photoAt, phone, post],
+    [index, photoAt, themes, phone, post],
   );
-  // the page that lists the stories has those that were published since the website was built, and not the ones taken off
-  const newer = doc?.stories;
-  const list = useMemo(() => {
-    if (!newer) return stories;
-    const cards = Object.entries(newer).flatMap(([id, story]) => (story ? [cardOf(slugOf(id), harmless('story', story, urlProblem))] : []));
-    return [...stories.filter(({ slug }) => !(`story.${slug}` in newer)), ...withNotes(cards)] as StoryCard[];
-  }, [stories, newer]);
-
   if (!doc || !shown) return <style dangerouslySetInnerHTML={{ __html: frameCss }} />;
 
   const site = doc.kind === 'site' ? shown : harmless('site', doc.site || builtSite, urlProblem);
@@ -553,7 +600,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     );
 
   /** Is a thing in the settings of the site, and not on the page that is open? */
-  const isOfSite = (at: string) => (doc.kind === 'site' ? at.split('.')[0] !== VIEWS[doc.view] : /^(footer|nav[.].*)?$/.test(at));
+  const isOfSite = (at: string) => (doc.kind === 'site' ? at.split('.')[0] !== VIEWS[doc.view] : /^(look|footer|nav[.].*)?$/.test(at));
   const nameOf = (at: string) => (doc.kind === 'home' && !isOfSite(at) ? titleOf('home', safe, at) : titleOf('site', siteNow.current, at));
   const openThing = (at: string) => {
     typing.current?.end();
@@ -590,6 +637,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
         )}
       {note && createPortal(<Note words={note.words} onUndo={note.canUndo ? () => post({ type: 'undo' }) : undefined} onEnd={() => setNote(null)} />, document.body)}
       {createPortal(<Tips />, document.body)}
+      {!doc.locked && <Glance />}
     </Forms.Provider>
   );
 }

@@ -95,8 +95,11 @@
     mask-image: var(--run-out);
   }
   /* nothing lies on a whole one, and its own shape says how high it is */
-  .page-hero--whole { --window: min(100vw / var(--shape, 1.5), 72vh); --clear: 100%; --words-in: -2.25rem; --glass: 0; }
+  .page-hero--whole { --window: min(100vw / var(--frame), 72vh); --clear: 100%; --words-in: -2.25rem; --glass: 0; }
 }
+/* but from a tablet on it is never higher than 3 : 2. What a taller photo has below that is floor; its focal point says which part is kept */
+.page-hero--whole { --frame: var(--shape, 1.5); }
+@media (min-width: 600px) { .page-hero--whole { --frame: max(var(--shape, 1.5), 1.5); } }
 /* (a whole one with a focal point of its own for phones is cut there like the others) */
 @media (max-width: 700px) { .page-hero--image:is(:not(.page-hero--whole), [style*='--hero-pos-phone']) { --window: min(64vw, 56vh); --clear: 44%; --words-in: 3.4rem; --glass: 0.1; } }
 
@@ -118,6 +121,23 @@
     -webkit-mask-image: linear-gradient(transparent, rgba(0, 0, 0, 0.2) 9rem, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.66));
     mask-image: linear-gradient(transparent, rgba(0, 0, 0, 0.2) 9rem, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.66));
   }
+  /* Clear: the light falls where the photo's focal point lies. Towards the sides it runs out into the page's green, a white
+     wall too, and the glass lies only as wide as the words */
+  .page-hero--clear .page-hero-bg {
+    background:
+      linear-gradient(to left, var(--head-1), #fff 15%),
+      radial-gradient(74% 150% at var(--hero-pos, 50% 22%), #fff 26%, color-mix(in srgb, var(--head-1) 20%, #fff) 40%, color-mix(in srgb, var(--head-1) 55%, #fff) 62%, var(--head-1) 96%),
+      var(--hero-photo) var(--hero-pos, 50% 22%) / cover no-repeat;
+    background-blend-mode: multiply;
+  }
+  .page-hero--clear .page-hero-inner::before {
+    --upwards: linear-gradient(rgba(0, 0, 0, 0.1) 51rem, rgba(0, 0, 0, 0.2) 53.4rem, rgba(0, 0, 0, 0.52) 56.4rem, rgba(0, 0, 0, 0.83) 60rem, rgba(0, 0, 0, 0.9) 67rem, #000);
+    --beside: linear-gradient(to right, rgba(0, 0, 0, 0.4) calc(50% - 44rem), #000 calc(50% - 29rem) calc(50% + 27rem), rgba(0, 0, 0, 0.4) calc(50% + 40rem));
+    -webkit-mask-image: var(--upwards), var(--beside);
+    mask-image: var(--upwards), var(--beside);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
 }
 
 /* Whole: the photo stands at the right as it was taken, and the words beside it, from the page's edge on. Its shape
@@ -126,9 +146,9 @@
 @media (min-width: 960px), (min-width: 600px) and (max-height: 600px) {
   .page-hero.page-hero--whole {
     --glass: 0;
-    --photo: min(60vw, 72vh * var(--shape, 1.5), 48rem * var(--shape, 1.5));
+    --photo: min(60vw, 72vh * var(--frame), 48rem * var(--frame));
     --beside: calc(100vw - var(--photo) - max(var(--gutter), (100vw - var(--page-width)) / 2) - clamp(2rem, 4vw, 4rem));
-    min-height: calc(var(--photo) / var(--shape, 1.5));
+    min-height: calc(var(--photo) / var(--frame));
     padding-block: 2rem;
     text-align: left;
   }
@@ -228,8 +248,12 @@
   --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 3rem), transparent calc(50% - var(--words) + 2.5rem));
   background: var(--art-header-tent) left top / auto 100% no-repeat;
 }
-/* (a tablet has less room beside the title: there the hem and the second rope end before it) */
-@media (min-width: 701px) and (max-width: 1199px) { .page-hero--tent::before { --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 4.5rem), transparent calc(50% - var(--words) - 0.25rem)); } }
+/* (on a small laptop there is less room beside the title: the hem and the second rope end before it. On a tablet there is none: it hangs in above the title, as on a phone) */
+@media (min-width: 700.02px) and (max-width: 959.98px) {
+  .page-hero--tent { padding-block: 7.75rem 3rem; }
+  .page-hero--tent::before { --clear: linear-gradient(#000 6rem, transparent 9.75rem); background-size: auto 14.5rem; }
+}
+@media (min-width: 960px) and (max-width: 1199px) { .page-hero--tent::before { --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 4.5rem), transparent calc(50% - var(--words) - 0.25rem)); } }
 /* Carved stair: climbs to the right edge */
 .page-hero--stair::before { background: var(--art-header-stair) right bottom / auto min(112%, 30.3vw) no-repeat; }
 
@@ -239,19 +263,27 @@
   .page-hero--crystal::before { background-size: auto min(125%, 36vw - 8rem); -webkit-mask-image: none; mask-image: none; }
   .page-hero--stair::before { background-size: auto min(112%, 30.3vw - 6.5rem); -webkit-mask-image: none; mask-image: none; }
 }
+/* the words stay in three lines up to 1279, so the crystal has more room */
+@media (min-width: 700.02px) and (max-width: 1279.98px) { .page-hero--crystal::before { background-size: auto min(125%, 33vw - 3.7rem); } }
+@media (min-width: 960px) and (max-width: 1279.98px) { .page-hero--crystal p { max-width: 24rem; } }
 @media (min-width: 700.02px) and (max-width: 1439.98px) {
+  /* a little nearer: its great column stands beside the title, and the next ones only shine through behind it */
   .page-hero--colonnade::before {
-    --size: calc(22vw - 4.6rem);
-    --clear: linear-gradient(to top, #000 calc(var(--size) * 0.55), transparent calc(var(--size) * 0.96));
-    background-position: right bottom;
-    background-size: auto var(--size);
+    --reach: calc(0.76 * var(--words));
+    --clear: linear-gradient(to left, #000 calc(50% - var(--reach) - 2.5rem), rgba(0, 0, 0, 0.26) calc(50% - var(--reach) + 1rem), rgba(0, 0, 0, 0.1) calc(50% - var(--reach) + 7rem), transparent 62%);
+    background-position: right min(0px, 50vw - var(--reach) - 15rem) bottom;
+    background-size: auto 100%;
   }
 }
 @media (min-width: 700.02px) and (max-width: 1199.98px) {
   .page-hero--arcade::before {
-    --clear: linear-gradient(to right, #000 calc(50% - var(--words)), transparent calc(50% - var(--words) + 2.5rem));
-    background-size: auto clamp(10rem, 48vw - 12.8rem, 18rem);
+    --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 5rem), rgba(0, 0, 0, 0.26) calc(50% - var(--words) + 2rem), rgba(0, 0, 0, 0.08) calc(50% - var(--words) + 8rem), transparent 50%);
+    background-size: auto max(18rem, 94%);
   }
+}
+/* (on a tablet it is gone sooner, because the words begin sooner) */
+@media (min-width: 700.02px) and (max-width: 959.98px) {
+  .page-hero--arcade::before { --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 5.5rem), rgba(0, 0, 0, 0.14) calc(50% - var(--words) + 2rem), transparent calc(50% - var(--words) + 7rem)); }
 }
 
 /* ---------- on phones ----------

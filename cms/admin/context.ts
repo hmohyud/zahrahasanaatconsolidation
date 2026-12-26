@@ -1,11 +1,33 @@
 /** What the screens of the editor's own window share */
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Backend, SiteId } from '../backend/types';
 import type { Ask } from './Dialog';
 import type { Steps } from './steps';
 import type { Other } from './Unpublished';
 import type { Row } from './Pages';
 import type { MediaEntry } from './util';
+
+const hearLine = (tell: () => void) => {
+  window.addEventListener('online', tell);
+  window.addEventListener('offline', tell);
+  return () => {
+    window.removeEventListener('online', tell);
+    window.removeEventListener('offline', tell);
+  };
+};
+/** Whether there is internet, as far as the browser knows */
+export const useOnline = () => useSyncExternalStore(hearLine, () => window.navigator.onLine !== false, () => true);
+/** Tries again, by itself, what could not be loaded, once there is internet again */
+export function useAgainOnline(again: () => void, isWanted = true) {
+  const now = useRef(again);
+  now.current = again;
+  useEffect(() => {
+    if (!isWanted) return;
+    const go = () => now.current();
+    window.addEventListener('online', go);
+    return () => window.removeEventListener('online', go);
+  }, [isWanted]);
+}
 
 /** The window that shows the site (Stage.tsx) */
 export type Stage = {
@@ -25,6 +47,7 @@ export type CmsContextValue = {
   backend: Backend;
   site: SiteId;
   me: string; // the signed-in person's address
+  live: string; // where visitors see the page that is open
   /** Before anything is published: asks the person to sign in again if their sign-in is too old for it. False if they did not. */
   confirm: () => Promise<boolean>;
   ask: Ask;
@@ -46,7 +69,10 @@ export type CmsContextValue = {
     list: Other[];
     isOpen: boolean;
     toggle: () => void;
-    open: (other: Other) => void;
+    /** `setting`: goes to that one of its settings */
+    open: (other: Other, setting?: string) => void;
+    /** Somebody wants to sign out, and sees the list first */
+    signOut?: () => void;
     /** Publishes some of those on this site, and says that so `many` pages were published in all. Fails with words for the person */
     publish: (ids: string[], many: number) => Promise<void>;
   };

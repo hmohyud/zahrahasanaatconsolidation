@@ -50,8 +50,8 @@ async function main() {
   const blocks = await import('../admin/text/blocks');
   const pictures = await import('../admin/text/pictures');
   const { together } = await import('../../lib/words');
-  const { found, suited } = await import('../admin/text/suits');
-  const { telling } = await import('../admin/text/Tiles');
+  const { found, suited, unfit } = await import('../admin/text/suits');
+  const { telling } = await import('../admin/text/alike');
   const { blank } = await import('../admin/NewDoc');
   const { PageEditing, withLine } = await import('../admin/text/editing');
   const { placeIn } = await import('../admin/text/ways');
@@ -579,14 +579,16 @@ async function main() {
   for (const page of cut) {
     const text = open(page);
     const all = text.sections();
-    const used = all.map((s) => s.look.art);
     for (const s of all) {
       const words = [s.headed ? text.editor.state.doc.nodeAt(s.from)!.textContent : '', `${page.doc.title} ${text.editor.state.doc.textBetween(s.from, s.to, ' ')}`];
+      const inside: any[] = [];
+      text.editor.state.doc.slice(s.from, s.to).content.forEach((node) => void inside.push(node));
+      const out = [...unfit(inside, false), ...all.map((one) => one.look.art)];
       for (const [name, options] of Object.entries({ ART, HEADERS, DRAWINGS, ENDINGS })) {
-        const few = suited(options, words, name === 'ART' ? used : []);
+        const few = suited(options, words, name === 'ART' ? out : []);
         offered++;
         if (few.length < 6 || new Set(few).size !== few.length) fail(`${page.name}: too little is offered for "${words[0]}" (${few})`);
-        if (few.some((v) => !options.some((o) => o.value === v) || (name === 'ART' && used.includes(v)))) fail(`${page.name}: ${few} is offered for "${words[0]}", and ${used} stand there`);
+        if (few.some((v) => !options.some((o) => o.value === v) || (name === 'ART' && out.includes(v)))) fail(`${page.name}: ${few} is offered for "${words[0]}", though ${out} are out of place there`);
       }
     }
   }
@@ -604,6 +606,23 @@ async function main() {
   same('and go back there after a single piece', withDrawing({ art: beside }, ground, 'centre'), { art: ground, text: 'centre' });
   same('or when nothing is drawn any more', withDrawing({ art: beside }, undefined, 'centre'), { art: undefined, text: 'centre' });
   console.log(`${offered} times drawings are offered for a place: enough of them, none twice, none that stand there`);
+
+  /* ---- 7: a letter from a word processor ---- */
+
+  const { readied } = await import('../admin/text/pasting');
+  const point = (level: number, sign: string, words: string) =>
+    `<p class=MsoListParagraph style='margin-left:.5in;mso-list:l0 level${level} lfo1'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>${sign}<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp; </span></span></span><![endif]>${words}<o:p></o:p></p>`;
+  const word = `<html><body lang=EN-US><!--StartFragment--><h1>Our winter camp<o:p></o:p></h1><p class=MsoNormal>Dear friends,<o:p></o:p></p><p class=MsoNormal><o:p>&nbsp;</o:p></p>${point(1, '·', 'Meals')}${point(2, 'o', 'for 40 families')}${point(1, '·', 'Blankets')}<h2>How to help</h2>${point(1, '1.', 'Write to us')}${point(1, '2.', 'Come along')}<p class=MsoNormal>Thank you!</p><img src="file:///C:/clip_image001.png"><!--EndFragment--></body></html>`;
+  const google = `<meta charset='utf-8'><b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span style="font-size:11pt">Dear friends,</span></p><br><ul><li dir="ltr" aria-level="1"><p dir="ltr" role="presentation"><span>Meals</span></p></li></ul><p dir="ltr"><span style="font-weight:700">Thank you!</span></p></b>`;
+  const bones = (html: string, top?: number) => {
+    const made = readied(html, top).html.replace(/<!--.*?-->|<\/?(o:p|span|br|html|body|meta)\b[^>]*>|(&nbsp;|\u00a0)+/g, '').replace(/<(\w+)[^>]*>/g, '<$1>');
+    return made.replace(/\s+/g, ' ').trim();
+  };
+  same('a letter from Word', bones(word), '<h2>Our winter camp</h2><p>Dear friends,</p><ul><li>Meals<ul><li>for 40 families</li></ul></li><li>Blankets</li></ul><h3>How to help</h3><ol><li>Write to us</li><li>Come along</li></ol><p>Thank you!</p>');
+  same('its headings on a page whose sections begin a level lower', (bones(word, 3).match(/<h\d>/g) || []).join(''), '<h3><h4>');
+  if (!readied(word).isLess || readied(google).isLess) fail('pasting says that pictures stayed behind when they did, and only then');
+  same('a document from Google', bones(google), '<p>Dear friends,</p><ul><li><p>Meals</p></li></ul><p>Thank you!</p>');
+  console.log('letters from Word and Google Docs keep their lists and headings');
   console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
   process.exit(failures ? 1 : 0);
 }

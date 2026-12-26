@@ -10,13 +10,13 @@ import { PlusIcon } from '../admin/icons';
 import { chosen } from '../admin/text/arrange';
 import Drawer, { Arrow, groupsOf, inRow, type Action, type Aim, type Change, type Field, type Group } from '../admin/text/Drawer';
 import { sitePicture, type Picture } from '../admin/text/pictures';
+import { LOOK, VIEWS } from '../admin/util';
 import { fieldsAt, valueAt } from '../shared/tagging.mjs';
 import type { PageProps } from './Page';
 import { bandPicture, cardPicture, figurePicture, listPicture } from './pictures';
 import { around, BANDS, pathOf } from './things';
 
-/** The settings of a listing page, by what its address is called */
-export const VIEWS: Record<string, string> = { stories: 'storiesPage', sitemap: 'sitemapPage', search: 'searchPage', notfound: 'notFoundPage' };
+/** The settings that are those of a listing page */
 const LISTINGS = Object.values(VIEWS);
 const isItem = (at: string) => /\d$/.test(at);
 const isMore = ({ type }: Field) => type === 'list' || type === 'object';
@@ -26,7 +26,7 @@ const isShown = ({ type }: Field) => type === 'image' || type === 'focus' || typ
 
 /** What a thing is called: a card by its title, a section by what the schema says */
 export function titleOf(kind: PageProps['kind'], doc: any, at: string): string {
-  if (!at) return kind === 'home' ? 'Homepage' : 'Whole site';
+  if (!at) return kind === 'home' ? 'Homepage' : 'Menus and footer';
   const path = pathOf(at);
   const { field } = fieldsAt(kind, path);
   const { name } = parted(field.label);
@@ -126,7 +126,7 @@ export default function SiteDrawer({ page, at, aim, elementOf, onOpen, onChange,
     if (kind === 'home') return group('ways', { ways: Object.keys(BANDS).map(way) });
     // the entries of the menu are here at once: they are what most come for
     const [lists, parts] = [more.filter(([{ type }]) => type === 'list'), more.filter(([{ type }]) => type !== 'list')];
-    return [...lists.flatMap(entries), ...group('ways', { ways: parts.map(([, place]) => way(place)) }), ...looksOf(page, onChange), ...words];
+    return [...lists.flatMap(entries), ...group('ways', { ways: parts.map(([, place]) => way(place)) }), ...words];
   };
 
   const actions = (): Action[] => {
@@ -145,9 +145,9 @@ export default function SiteDrawer({ page, at, aim, elementOf, onOpen, onChange,
   const face = {
     id: `thing:${at}`,
     title,
-    up: at && !LISTINGS.includes(at) ? way(around(at)) : undefined,
+    up: at && at !== LOOK && !LISTINGS.includes(at) ? way(around(at)) : undefined,
     at: () => elementOf(at)?.getBoundingClientRect(),
-    groups: at ? groups() : whole(),
+    groups: at === LOOK ? looksOf(page, onChange) : at ? groups() : whole(),
     actions: isItem(at) ? actions() : [],
     onDelete: isItem(at) ? () => onList({ list: at.replace(/\.\d+$/, ''), op: 'remove', index: Number(pathOf(at).pop()) }) : undefined,
     looks: siteClasses(site.look),

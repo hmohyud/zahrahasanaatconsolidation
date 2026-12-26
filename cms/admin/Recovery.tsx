@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { ConflictError, DocMeta, storedChange } from '../backend/types';
-import { useCms } from './context';
+import { useAgainOnline, useCms } from './context';
 import { NOT_KEPT, saying, Wrong, type Said } from './Dialog';
 import { Unsent, dropUnsent, keepUnsent, readUnsent } from './local';
 import { Why } from './Tip';
@@ -37,6 +37,7 @@ export default function Recovery({ entry, meta, trouble, onSaved, onStale, onReo
     cover(true);
     return () => cover(false);
   }, [cover]);
+  useAgainOnline(onReopen);
   const ref = { id: entry.id, kind: entry.kind, title: entry.title };
   const sure = { why: 'The website stays as it is. This cannot be undone.', yes: 'Throw away' };
 

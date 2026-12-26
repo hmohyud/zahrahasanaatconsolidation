@@ -47,7 +47,10 @@ export default function People({ backend, me, confirm, onClose }: { backend: Bac
   };
   // the database refuses a request about oneself and an over-long address: neither can be sent
   const email = form.email.trim().toLowerCase();
-  const isReady = /^[^@ /]+@[^@ /]+[.][^@ /]+$/.test(email) && email.length <= 150 && email !== me.toLowerCase() && form.sites.length > 0;
+  const wrong = email === me.toLowerCase() ? 'This is your own address' : /^[^@ /]+@[^@ /]+[.][^@ /]+$/.test(email) && email.length <= 150 ? '' : 'This is no email address';
+  const isReady = !wrong && form.sites.length > 0;
+  const [isLeft, setLeft] = useState(false); // (said once the box is left, not while one is typing in it)
+  const said = isLeft && email && wrong ? { words: wrong } : null;
   const add = () =>
     attempt(async () => {
       await backend.requestPerson({ ...form, email, name: form.name.trim(), action: 'add' });
@@ -111,16 +114,21 @@ export default function People({ backend, me, confirm, onClose }: { backend: Bac
         </p>
       )}
       <form className="cms-add-person" onSubmit={(e) => (e.preventDefault(), isReady && add())}>
-        <input className="cms-input" type="email" aria-label="Google account" placeholder="name@gmail.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+        <div>
+          <input className="cms-input" type="email" aria-label="Google account" placeholder="name@gmail.com" value={form.email} aria-invalid={!!said || undefined} onBlur={() => setLeft(true)} onChange={(e) => (setLeft(false), setForm({ ...form, email: e.target.value }))} />
+          <Wrong said={said} />
+        </div>
         <input className="cms-input" aria-label="Name" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        {SITES.map((s) => (
-          <label className="cms-check" key={s.id}>
-            <input type="checkbox" checked={form.sites.includes(s.id)} onChange={(e) => may(s.id, e.target.checked)} /> {s.label}
+        <div className="cms-rights">
+          {SITES.map((s) => (
+            <label className="cms-check" key={s.id}>
+              <input type="checkbox" checked={form.sites.includes(s.id)} onChange={(e) => may(s.id, e.target.checked)} /> {s.label}
+            </label>
+          ))}
+          <label className="cms-check" data-tip="May also change this list">
+            <input type="checkbox" checked={form.role === 'owner'} onChange={(e) => setForm({ ...form, role: e.target.checked ? 'owner' : 'editor' })} /> Owner
           </label>
-        ))}
-        <label className="cms-check" data-tip="May also change this list">
-          <input type="checkbox" checked={form.role === 'owner'} onChange={(e) => setForm({ ...form, role: e.target.checked ? 'owner' : 'editor' })} /> Owner
-        </label>
+        </div>
         <button type="submit" className="cms-btn cms-btn--primary" disabled={!isReady}>
           Ask to add
         </button>

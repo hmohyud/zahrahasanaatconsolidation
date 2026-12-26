@@ -24,6 +24,8 @@ const editorName = (block: string) => block[0].toLowerCase() + block.slice(1);
 const OWN = Object.fromEntries(Object.entries(BLOCKS).map(([name, def]) => [editorName(name), def as any]));
 /** What lib/blocks.mjs says about one of the site's own blocks */
 export const blockOf = (node: PMNode): any => OWN[node.type.name];
+/** What it is called at its cog and over its panel: a photo is one with words beside it too */
+export const nameOf = (node: PMNode): string => (/^(mediaText|image)$/.test(node.type.name) ? 'Photo' : blockOf(node)?.label || '');
 
 /** Does a line still say what it was given to begin with, or a block still hold nothing? */
 export function isUnfinished(node: PMNode): boolean {

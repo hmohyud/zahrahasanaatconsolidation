@@ -59,7 +59,8 @@
 .prose--lead strong { font-weight: 600; }
 /* a heading as long as a sentence, wherever it stands */
 .page-content :is(.part, .part-words, .prose, .media-row-body) > .sentence:is(h2, h3, h4) { max-width: 34em; font-size: clamp(1.3rem, 1.1rem + 0.9vw, 1.85rem); font-weight: 500; line-height: 1.42; color: var(--color-secondary); text-wrap: pretty; }
-.page-content .sentence--quoted { font-style: italic; }
+.page-content .sentence--quoted { font-style: italic; font-size: clamp(1.4rem, 1.2rem + 1vw, 2rem); }
+.page-content .sentence--quoted > .dash:has(+ em:last-child)::before { content: '\A'; white-space: pre; }   /* who said it, on a line of its own */
 
 /* a link that is a line of its own: as high as a finger needs, and the lines around it stay where they are */
 :not(.btn-row) > .onward > a { display: inline-block; padding-block: 0.8rem; margin-block: -0.8rem; }

@@ -3,9 +3,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, us
 import { clearDemoData } from '../backend/demo';
 import { Access, Backend, CmsUser, DocMeta, Problem, SITES, SiteId } from '../backend/types';
 import Activity from './Activity';
-import { startOf, useClosesWithBack, useTrail } from './address';
-import { CmsContext, type CmsContextValue } from './context';
-import { Asking, Line, Notice, type Ask, type Note, type Question } from './Dialog';
+import { liveAddress, startOf, useClosesWithBack, useTrail } from './address';
+import { CmsContext, useAgainOnline, type CmsContextValue } from './context';
+import { Asking, Line, Notice, saying, type Ask, type Note, type Question } from './Dialog';
 import DocEditor, { OpenHow, titleOf } from './DocEditor';
 import HekEditor from './HekEditor';
 import { BackIcon, ChevronDownIcon, ChevronUpIcon, DotsIcon, HomeIcon } from './icons';
@@ -22,7 +22,7 @@ import { goesOn, noSteps, type Steps } from './steps';
 import { useMedia } from './text/beside';
 import { tip } from './Tip';
 import { whyLook, type Other } from './Unpublished';
-import { BaselineEntry, checkUploads, docIdFor, MediaEntry, loadBaselineIndex, loadMediaList, mergeMetas, nameOf, slugOf } from './util';
+import { BaselineEntry, checkUploads, docIdFor, LOOK, MediaEntry, loadBaselineIndex, loadMediaList, mergeMetas, nameOf, slugOf } from './util';
 
 // set while the bar at the top is folded away, so a new tab opens the same way
 const BAR_HIDDEN = 'zh-cms-bar-hidden';
@@ -70,6 +70,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   const [uploaded, setUploaded] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useAgainOnline(() => window.location.reload(), !!error);
 
   // what is open; `count` goes up every time a document is opened, so that opening one again loads it afresh instead of reusing what was on screen
   const [open, setOpen] = useState<{ place: Place | null; count: number }>({ place: null, count: 0 });
@@ -88,7 +89,8 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   const { listen, send, enter } = stage;
   const [drawn, setDrawn] = useState(0);
 
-  const [menu, setMenu] = useState<'pages' | 'account' | 'publish' | null>(null);
+  // ('leave': what is not published is shown to somebody who wants to sign out)
+  const [menu, setMenu] = useState<'pages' | 'account' | 'publish' | 'leave' | null>(null);
   const [screen, setScreen] = useState<'people' | 'activity' | 'page' | 'story' | null>(null);
   const [question, setQuestion] = useState<(Question & { done: (is: boolean) => void }) | null>(null);
   // publishing waits for this: the person signs in again, here, because their sign-in is too old for it
@@ -98,6 +100,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const isSmall = useMedia('(max-width: 719px)');
+  const isNarrow = useMedia('(max-width: 999px)'); // (the state of the page is part of its name there, and nothing to press)
   // the page as on a phone, or as on a computer: a screen shows it its own way unless somebody wants the other
   const [isOther, setOther] = useState(false);
   const phone = isSmall !== isOther;
@@ -336,7 +339,9 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count]);
   const current = rows.find((r) => r.id === place?.id) || null;
-  const name = current && place ? nameOf(current, place.menus ? '' : place.view) : 'Opening…';
+  // (which of the pages that are kept with the menus and footer it is)
+  const part = !place?.menus ? place?.view || '' : place.focus === LOOK ? LOOK : '';
+  const name = current ? nameOf(current, part) : 'Opening…';
   useEffect(() => {
     if (current && place) trail.arrive(place, name);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -356,11 +361,11 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
   // the list now has a newer record than the open editor started from: what it shows is no longer the latest
   const stale = !!current && liveRev > openFrom.current.rev;
   const changedByMe = !!current?.meta && current.meta.by === user.email;
-  const changer = current?.meta?.by ? (changedByMe ? 'You (in another window)' : current.meta.by) : 'Someone else';
   // A newer record of the person's own is nearly always this window's own
   // change, read back a moment before its answer arrived. Only if it is still
-  // newer a few seconds on was it made somewhere else, and worth a line.
+  // newer a few seconds on was it made somewhere else.
   const [mineElsewhere, setMineElsewhere] = useState(false);
+  const isElsewhere = stale && (!changedByMe || mineElsewhere);
   useEffect(() => {
     setMineElsewhere(false);
     if (!stale || !changedByMe) return;
@@ -463,22 +468,20 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
     refresh().catch(() => undefined);
   }, [refresh]);
 
-  // When someone else changes the open document and nothing is unsaved in it,
+  // When the open document is changed elsewhere and nothing is unsaved in it,
   // it is simply opened again, so nobody starts typing into an old copy.
-  // Unsaved changes are never touched: then (and when the editor has not said whether it has any,
-  // or the newer record is the person's own) a line above the document says
-  // what happened, and the person decides. Done before the screen is painted,
-  // so the line does not flash up first.
+  // Unsaved changes are never touched: then a line above the document says
+  // what happened, and the person decides (`newer` in its editor). Done before
+  // the screen is painted, so the line does not flash up first.
   useLayoutEffect(() => {
-    if (!stale || !place) return;
-    if (!editor.current.told || editor.current.dirty || changedByMe) return;
+    if (!isElsewhere || !place || editor.current.dirty) return;
     const justRefused = Date.now() - refusedAt.current < 15000;
     refusedAt.current = 0;
     show({ ...place, focus: '' });
-    const why = 'The page was opened again, as it is now.';
-    setNote(justRefused ? { words: `Not done: ${changer} was quicker`, why } : { words: `${changer} has just changed this page`, why });
+    const words = changedByMe ? 'You changed this page in another window' : `${current?.meta?.by || 'Someone else'} has just changed this page`;
+    setNote({ words: justRefused ? `Not done. ${words}` : words, why: 'It was opened again, as it is now.' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stale, place]);
+  }, [isElsewhere, place]);
 
   // every site's own list of pages, for "All pages" (this site's also comes with its records, read above)
   const siteIds = allowed.map((s) => s.id).join(',');
@@ -565,6 +568,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
       backend,
       site,
       me: user.email,
+      live: place ? liveAddress(place) : '',
       confirm: () => confirmFor('publish'),
       ask,
       index: rows,
@@ -579,15 +583,33 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
       closeMenus: () => setMenu(null),
       others: {
         list: others,
-        isOpen: menu === 'publish',
-        toggle: () => setMenu((now) => (now === 'publish' ? null : 'publish')),
-        open: ({ site: of, row }) => go({ site: of, id: row.id, menus: row.kind === 'site' }),
+        isOpen: menu === 'publish' || menu === 'leave',
+        toggle: () => setMenu((now) => (now === 'publish' || now === 'leave' ? null : 'publish')),
+        open: ({ site: of, row }, setting = '') => go({ site: of, id: row.id, menus: row.kind === 'site', focus: setting }),
+        signOut: menu === 'leave' ? () => backend.signOut() : undefined,
         publish: publishOthers,
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [backend, site, user.email, confirmFor, ask, rows, media, uploaded, stage, phone, setPhone, stateSlot, barSlot, menuSlot, others, menu, go],
+    [backend, site, user.email, place, confirmFor, ask, rows, media, uploaded, stage, phone, setPhone, stateSlot, barSlot, menuSlot, others, menu, go],
   );
+
+  /** From the list: a page that was taken off comes back as it was, and opens */
+  const putBack = async ({ id, kind, title, meta }: Row) => {
+    setMenu(null);
+    try {
+      if (!(await confirmFor('publish'))) return;
+      take([await backend.publish(site, { id, kind, title }, 'restore', null, meta!.rev)]);
+      leaving.current = () => setNote({ words: 'Back on the website in a few minutes.' });
+      go({ id });
+    } catch (e) {
+      refresh().catch(() => undefined);
+      setNote(saying(e));
+    }
+  };
+
+  /** Whoever has something that is not published sees it first */
+  const leave = () => ((others.length || editor.current.dirty) && barSlot?.childElementCount ? setMenu('leave') : backend.signOut());
 
   const isOwner = access.role === 'owner';
   // requests about the People list that wait for this owner: looked at when the editor opens, and after that window closes
@@ -602,7 +624,7 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
       {label} {count > 0 && <span className="cms-badge">{count}</span>}
     </button>
   );
-  const editorProps = current && { entry: current, meta: current.meta, onSaved: saved, onStale: refused, onReopen: reopen };
+  const editorProps = current && { entry: current, meta: current.meta, newer: isElsewhere ? current.meta : null, onSaved: saved, onStale: refused, onReopen: reopen };
   const isHek = current?.kind === 'hek';
 
   return (
@@ -643,22 +665,27 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
                 </div>
               </>
             )}
+            {isNarrow && ctx.live && current && !current.meta?.deleted && (!current.isNew || !!current.meta?.publishedRev) && (
+              <a className="cms-menu-item" role="menuitem" href={ctx.live} target="_blank" rel="noopener noreferrer" onClick={() => setMenu(null)}>
+                See it on the website
+              </a>
+            )}
             <div className="cms-menu-who">{user.email}</div>
             {isOwner && item('Activity', () => setScreen('activity'))}
             {isOwner && item('People', () => setScreen('people'), false, requests)}
-            {item('Sign out', () => backend.signOut())}
+            {item('Sign out', leave)}
           </div>
         )}
         {menu === 'pages' && (
           <div className="cms-drop cms-pages" role="dialog" aria-label="All pages">
             <Pages
               me={user.email}
-              lists={allowed.map((s) => ({ ...s, rows: s.id === site ? rows : (indexes[s.id] as Row[]) || [] }))}
-              here={{ site, id: wanted || place?.id || null, view: place?.menus ? '' : place?.view || '' }}
-              changed={unsentIds(user.email, site)}
+              lists={allowed.map((s) => ({ ...s, rows: s.id === site ? rows : (indexes[s.id] as Row[]) || [], changed: unsentIds(user.email, s.id) }))}
+              here={{ site, id: wanted || place?.id || null, view: part }}
               isLoading={loading}
               onGo={go}
               onNew={(kind) => (setMenu(null), setScreen(kind))}
+              onPutBack={putBack}
             />
           </div>
         )}
@@ -690,14 +717,6 @@ export default function Workspace({ backend, user, access }: { backend: Backend;
         </Line>
       )}
       {isOwner && <NoEmail backend={backend} sites={allowed} onActivity={() => setScreen('activity')} />}
-      {current && stale && (!changedByMe || mineElsewhere) && (
-        <Line name="stale" why={editor.current.dirty ? `Your changes are kept. Publishing them replaces what ${changedByMe ? 'was changed there' : `${changer} did`}; throw them away to see it.` : 'What you see is no longer the latest.'}>
-          {changer} changed this page meanwhile{' '}
-          <button type="button" className="cms-link" onClick={reopen}>
-            {editor.current.dirty ? 'Reload, keep mine' : 'Show it'}
-          </button>
-        </Line>
-      )}
       <main className="cms-main">
         {note && !stale && <Notice {...note} onGone={() => setNote(null)} />}
         {error && (

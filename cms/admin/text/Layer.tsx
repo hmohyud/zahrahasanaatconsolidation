@@ -12,6 +12,8 @@ export type Cog = {
   icon?: React.ReactNode;
   /** Looked for again whenever something has moved */
   thing: () => Element | null | undefined;
+  /** All of what it opens, if the thing is only its heading */
+  whole?: () => Element | null | undefined;
   /** In its upper corner at the right or at the left (`start`: the large ones for fingers on its edge, for the words begin there), on
    *  that corner (for something small), after the first line of its words, or in the middle of its lower edge */
   where: 'corner' | 'start' | 'badge' | 'end' | 'gap';
@@ -36,41 +38,70 @@ function spotOf(thing: Element, where: Cog['where'], size: number, page: DOMRect
 /** `keep`: whoever is writing goes on writing */
 export default function Layer({ cogs, keep = false }: { cogs: Cog[]; keep?: boolean }) {
   const layer = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
   const now = useRef(cogs);
   now.current = cogs;
   const place = () => {
     const page = document.querySelector('.cms-page');
-    if (!page || !layer.current?.childElementCount) return;
+    if (!page || !layer.current || !now.current.length) return;
     const edges = page.getBoundingClientRect();
-    const size = is(FINGER) ? 40 : 30;
-    Array.from(layer.current.children as HTMLCollectionOf<HTMLElement>).forEach((el, i) => {
-      const cog = now.current[i];
-      const thing = cog?.thing();
-      el.style.visibility = thing ? '' : 'hidden';
-      if (!thing) return;
-      const { x, y } = spotOf(thing, cog.where, size, edges);
-      el.style.left = `${Math.max(edges.left + 4, Math.min(x, edges.right - size - 8)) + window.scrollX}px`;
-      el.style.top = `${Math.max(edges.top + 4, y) + window.scrollY}px`;
+    const size = is(FINGER) ? 44 : 30;
+    const bar = document.querySelector('.site-header');
+    const free = bar ? bar.getBoundingClientRect().bottom + 6 : 0;
+    layer.current.querySelectorAll('button').forEach((el, i) => {
+      const { thing: find, whole = find, where } = now.current[i];
+      const thing = find();
+      const spot = thing && spotOf(thing, where, size, edges);
+      // under the site's own bar none is seen. The cog of what goes on below it stays there, at the right where few words end
+      const isUnder = !!spot && spot.y < free && !bar?.contains(thing!);
+      const rest = isUnder && !/gap|badge/.test(where) ? whole()!.getBoundingClientRect() : undefined;
+      el.style.visibility = spot && (!isUnder || (rest && rest.bottom - free > 3 * size)) ? '' : 'hidden';
+      if (!spot) return;
+      const x = rest ? rest.right - size - 10 : spot.x;
+      el.style.position = rest ? 'fixed' : '';
+      el.style.left = `${Math.max(edges.left + 4, Math.min(x, edges.right - size - 8)) + (rest ? 0 : window.scrollX)}px`;
+      el.style.top = `${rest ? free : Math.max(edges.top + 4, spot.y) + window.scrollY}px`;
     });
   };
   useLayoutEffect(place);
+  /** The line around what a press opens */
+  const surround = (cog?: Cog) => {
+    const box = cog && cog.where !== 'gap' ? (cog.whole || cog.thing)()?.getBoundingClientRect() : undefined;
+    line.current!.hidden = !box;
+    if (box) Object.assign(line.current!.style, { left: `${box.left + window.scrollX}px`, top: `${box.top + window.scrollY}px`, width: `${box.width}px`, height: `${box.height}px` });
+  };
+  const keys = cogs.map(({ key }) => key).join();
+  useEffect(() => surround(), [keys]);
   // photos that load, the switch to the phone, and the drawer beside the page move everything
   useEffect(() => {
     const eye = new ResizeObserver(place);
     eye.observe(document.querySelector('.cms-page')!);
     window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, { passive: true });
     return () => {
       eye.disconnect();
       window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place);
     };
   }, []);
   return (
     <div ref={layer} data-cms-ui="">
-      {cogs.map(({ key, kind, title, icon, on }) => (
-        <button key={key} type="button" data-cog={kind} className="cms-gear cms-gear--page" {...tip(title)} onMouseDown={(e) => keep && e.preventDefault()} onClick={on}>
-          {icon || <GearIcon />}
+      {cogs.map((cog) => (
+        <button
+          key={cog.key}
+          type="button"
+          data-cog={cog.kind}
+          className="cms-gear cms-gear--page"
+          {...tip(cog.title)}
+          onMouseEnter={() => surround(cog)}
+          onMouseLeave={() => surround()}
+          onMouseDown={(e) => keep && e.preventDefault()}
+          onClick={() => (surround(), cog.on())}
+        >
+          {cog.icon || <GearIcon />}
         </button>
       ))}
+      <span ref={line} className="cms-line" hidden />
     </div>
   );
 }

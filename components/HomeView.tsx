@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Arrow from './Arrow';
 import Layout, { SiteSettings } from './Layout';
 import PageMeta from './PageMeta';
+import { Film } from './blocks/video';
 import StoryCard from './StoryCard';
 import { asset, cssUrl, link } from '../lib/url';
 import { DARK_GROUNDS, drawsGold, GROUNDS, HOME_ART, HOME_FIGURES, HOME_PLATES } from '../lib/looks.mjs';
@@ -277,12 +278,8 @@ export default function HomeView({
                 <Title>{home.film.title}</Title>
                 {home.film.text && <p>{said(home.film.text)}</p>}
               </div>
-              {/* preload="none" so the film costs nothing until it is played; its cover, far
-                  below the first screen, waits for the rest of the page like the film above */}
               <div className="home-film-frame reveal">
-                <video controls playsInline preload="none" data-poster={asset(home.film.poster)} aria-label={home.film.title || undefined}>
-                  <source src={asset(home.film.src)} type="video/mp4" />
-                </video>
+                <Film page={asset(home.film.src)!} title="" label={home.film.title} poster={home.film.poster} />
                 {home.film.caption && <p>{home.film.caption}</p>}
               </div>
             </div>

@@ -153,7 +153,7 @@ export default function Versions({ id, kind, before, changed = 0, part = (data) 
           </li>
         )}
         {rows.map((row) => {
-          const badge = row.badge || (row === last ? 'Published' : '');
+          const badge = row.badge || (row === last ? 'On the website' : '');
           const says = (
             <>
               <strong>{row.name}</strong>

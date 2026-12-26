@@ -31,15 +31,23 @@ function makeLists(root: Element) {
   }
 }
 
-/** `isLess`: a picture stayed behind. One that is kept on another website cannot be shown here */
-export function readied(html: string): { html: string; isLess: boolean } {
+/** `top`: the level of the headings that begin the page's sections. `isLess`: a picture stayed behind, since one that is kept on another
+ *  website cannot be shown here */
+export function readied(html: string, top = 2): { html: string; isLess: boolean } {
   if (/^(\s*<meta [^>]*>)*\s*<(t[dhrbf]|col|caption)/i.test(html)) return { html, isLess: false }; // pieces of a table, which would fall apart here
   const { body } = document.implementation.createHTMLDocument('');
   body.innerHTML = html;
   makeLists(body);
   const pictures = Array.from(body.querySelectorAll('img')).filter((img) => urlProblem(img.getAttribute('src') || '', 'image'));
-  const empty = Array.from(body.querySelectorAll('p')).filter((p) => !p.textContent!.trim() && !p.querySelector('img'));
+  const empty = Array.from(body.querySelectorAll('p, h1, h2, h3, h4, h5, h6')).filter((line) => !line.textContent!.trim() && !line.querySelector('img'));
   for (const el of [...pictures, ...empty]) el.parentNode!.removeChild(el);
+  // the title of a letter begins a section, and the headings under it stand below that (the title of a page is its own)
+  const headings = body.querySelector('h1') ? Array.from(body.querySelectorAll('h1, h2, h3, h4, h5, h6')) : [];
+  for (const old of headings) {
+    const heading = body.ownerDocument.createElement(`h${Math.min(4, top - 1 + Number(old.tagName[1]))}`);
+    while (old.firstChild) heading.appendChild(old.firstChild);
+    old.parentNode!.replaceChild(heading, old);
+  }
   // Google's documents come in one bold element that is not meant to be bold
   for (const el of Array.from(body.querySelectorAll('b[id^="docs-internal-guid"]'))) {
     while (el.firstChild) el.parentNode!.insertBefore(el.firstChild, el);

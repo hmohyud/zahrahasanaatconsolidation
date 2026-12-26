@@ -19,9 +19,10 @@
 .page-hero--dish, .tile--dish { --large: var(--art-header-dish); --small: var(--art-header-dish-small); } /* these hold greens of the scheme */
 
 :is(.page-hero--door, .page-hero--dome, .page-hero--niche, .page-hero--courtyard, .page-hero--arches, .page-hero--knocker, .page-hero--tree)::before {
-  --high: clamp(4rem + 14vw, (50vw - var(--words)) / var(--wide), 6rem + 22.5vw);
+  --room: calc(50vw - var(--words) - 1.1rem);   /* it begins a finger's breadth after the words */
+  --high: clamp(4rem + 14vw, var(--room) / var(--wide), 6rem + 22.5vw);
   --clear: radial-gradient(calc(1.3 * var(--words)) 64% at 50% 52%, transparent 78%, #000);
-  background: var(--large) right min(0px, 50vw - var(--words) - var(--wide) * var(--high)) bottom / auto min(100%, var(--high)) no-repeat;
+  background: var(--large) right min(0px, var(--room) - var(--wide) * var(--high)) bottom / auto min(100%, var(--high)) no-repeat;
 }
 .page-hero--knocker::before { background-position-y: top; } /* it hangs */
 /* The bowl's rim begins where the words end, and its middle lies at the window's edge or behind it. The wider the room, the larger the bowl */

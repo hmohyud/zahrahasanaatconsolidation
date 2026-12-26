@@ -123,6 +123,8 @@ function editorFiles(code) {
     for (const doc of listIn(`${base}/index.json`)) {
       if (!doc || typeof doc.id !== 'string' || !DOC_ID.test(doc.id)) throw new Error(`${base}/index.json names a document in a way that cannot be a file name: ${JSON.stringify(doc && doc.id)}`);
       files.push(`${base}/${doc.id}.json`);
+      // (what it was before anything was published from the editor, if anything was: loadByHand)
+      if (isFile(`${base}/${doc.id}.before.json`)) files.push(`${base}/${doc.id}.before.json`);
     }
     // The Humrahe Khair pictures offered in its picture chooser
     // (cms/admin/HekEditor.tsx). Its pages and its editing script are NOT

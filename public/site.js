@@ -336,8 +336,8 @@
     });
   });
 
-  /* The films on the homepage and the picture of the large one wait for the rest of the page, which they would only slow
-     down: until then their addresses stand in data-src and data-poster */
+  /* The film at the top of the homepage waits for the rest of the page, which it would only slow
+     down: until then its address stands in data-src */
   function afterLoad(then) {
     if (document.readyState === 'complete') then(); else window.addEventListener('load', then);
   }
@@ -346,9 +346,6 @@
       if (source.getAttribute('src') === source.dataset.src) return;
       source.src = source.dataset.src;
       source.parentElement.load();
-    });
-    document.querySelectorAll('[data-poster]').forEach(function (film) {
-      if (film.getAttribute('poster') !== film.dataset.poster) film.poster = film.dataset.poster;
     });
   }
   whenDrawn(function () { afterLoad(fetchFilms); });

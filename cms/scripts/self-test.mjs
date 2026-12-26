@@ -97,6 +97,7 @@ function madeUpBuild(root) {
   put(out, 'cms-data/zh/index.json', JSON.stringify(docs.map((id) => ({ id, kind: 'page', title: id }))));
   put(out, 'cms-data/zh/media.json', JSON.stringify([{ path: '/assets/uploads/zh/a.jpg', bytes: 1 }]));
   for (const id of docs) put(out, `cms-data/zh/${id}.json`, '{}');
+  put(out, 'cms-data/zh/page.about.before.json', '{}'); // it was published from the editor since
   // things in the data folder that the editor's lists do not name
   put(out, 'cms-data/zh/notes.html');
   put(out, 'cms-data/zh/page.not-listed.json', '{}');
@@ -120,6 +121,7 @@ const EDITOR = [
   'cms-data/hek/site/images/hek2025/b (1).png',
   'cms-data/zh/index.json',
   'cms-data/zh/media.json',
+  'cms-data/zh/page.about.before.json',
   'cms-data/zh/page.about.json',
   'cms-data/zh/settings.home.json',
   'cms-data/zh/settings.site.json',

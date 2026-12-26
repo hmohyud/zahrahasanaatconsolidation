@@ -65,7 +65,7 @@ class FakeTarget {
   removeEventListener() {}
   /** What a person did (isTrusted) unless the test says a script made the event up. */
   fire(type: string, event: any = {}) {
-    for (const fn of this.listeners[type] || []) fn({ type, isTrusted: true, preventDefault() {}, ...event });
+    for (const fn of this.listeners[type] || []) fn({ type, isTrusted: true, preventDefault() {}, stopPropagation() {}, ...event });
   }
 }
 class FakeNode extends FakeTarget {
@@ -623,13 +623,17 @@ async function main() {
   el(b, heading).fire('input', { isTrusted: false });
   b.runTimers();
   check(b.of('text').length === 0, 'an event made up by a script is not reported as an edit');
+  el(b, heading).fire('blur');
+  check(b.of('text').length === 0, 'a text that nobody typed in is not reported when it is left');
   el(b, heading).fire('input');
   b.runTimers();
   const typedText = last(b.of('text'));
   check(!!typedText && typedText.key === heading.key && typedText.changed === true && JSON.stringify(typedText.nodes) === JSON.stringify([{ t: 'text', v: 'A heading typed by a person' }]), 'what a person types is reported as plain data');
   b.doc.fire('click', { target: el(b, contributeLink), isTrusted: false });
   check(b.of('select').length === 0, 'a click made up by a script selects nothing');
-  b.doc.fire('click', { target: el(b, contributeLink) });
+  let stopped = 0;
+  b.doc.fire('click', { target: el(b, contributeLink), preventDefault: () => (stopped += 1), stopPropagation: () => (stopped += 10) });
+  check(stopped === 11, "a click on a link leads nowhere, and the page's own code does not hear of it");
   check(JSON.stringify(last(b.of('select'))) === JSON.stringify({ type: 'select', kind: 'link', key: contributeLink.key, source: 'hek-frame', to: EDITOR }), `a click on a link reports which link, and nothing read off the page (${JSON.stringify(last(b.of('select')))})`);
   b.tell({ type: 'set', kind: 'link', key: mail.key, value: 'https://example.org/form' });
   check(el(b, mail).getAttribute('href') === 'https://example.org/form' && last(b.posted).type === 'shown' && last(b.posted).how === 'ok', 'a link changed in the side panel is shown on the page, and the page says so');
@@ -775,11 +779,11 @@ async function main() {
       'the page is told when it is locked, and when it is open again',
     );
     check(
-      flat.includes("const sent = toStore(changesRef.current, page); const found = publishProblems(sent, page, shownRef.current); if (found.length) {") && (screen.match(/backend[.]publish[(]/g) || []).length === 1 && screen.includes("(await confirm()) ? backend.publish(site, ref(), 'publish', sent, rev) : null"),
+      flat.includes("const sent = toStore(changesRef.current, page); const found = publishProblems(sent, page, shownRef.current); if (found.length) {") && (screen.match(/backend[.]publish[(]/g) || []).length === 1 && flat.includes("const over = await catchUp(); return (await confirm()) ? backend.publish(site, ref(), 'publish', sent, over) : null;"),
       'publishing takes exactly the changes that were checked, and only from a person whose sign-in is recent',
     );
     check(
-      flat.includes('forget(); // what was kept here is now published setDirty(false); await reload(m);') && flat.includes('closeVersions(); forget(); return reload(state);'),
+      flat.includes('forget(); // what was kept here is now published setDirty(false); await reload(m);') && flat.includes('await open(newer || state, true); forget();'),
       'after publishing or discarding, the screen is loaded again from what is stored',
     );
     check(

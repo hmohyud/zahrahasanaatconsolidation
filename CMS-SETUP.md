@@ -49,6 +49,10 @@ Besides the deployment above:
 5. **Humrahe Khair is published by hand**, on the computer of the owner of the
    Google project, where one of the safeguards below does not hold ("Humrahe
    Khair").
+6. **What is not published yet is in one browser only.** If that browser is
+   cleared or the computer breaks, it is lost, and it cannot be gone on with on
+   another device. Keeping it in the database, too, is possible, but it is for
+   the group to decide.
 
 ## Try it now (no accounts needed)
 
@@ -219,40 +223,56 @@ but it is saved in that browser only and nothing reaches a website.
 
 Every page is edited as it looks on the website: pages, stories, the homepage,
 the menus and footer (all three menu levels), and the stories, search, site
-index and "page not found" pages. Click any text and type; click a picture,
-button or menu item to change it or add, move and remove items. The mouse
-resting on a button for a moment brings up what it does, and a "?" beside a
-few words says more about them.
+index and "page not found" pages. Press any words and type. The cog beside a
+thing opens everything else about it ("Styling a page"). It is the same with a
+mouse, on a tablet and on a phone. The mouse resting on a button for a moment,
+or a finger held on it, brings up what it does, and a "?" beside a few words
+says more about them.
 
 - **Getting around.** `/admin` on the website opens the editor
   (`public/admin/index.html` sends people to the editor's own address; if the
-  editor moves, change that address too). The editor opens on the homepage.
-  Click a menu tab or link to go to that page, as on the website; Back
-  returns. A small cog on each menu item, shown when the mouse is over it,
-  edits the menus and footer. The name of the page you are on, at the left of
-  the bar, opens "All pages": every page and story of both sites, with a + to
-  add one.
-- **The bar** at the top holds everything. The arrow at its right end folds
-  it into a thin strip to show more of the page; the small tab in the middle
-  of the strip brings it back. The editor remembers which way it was left.
+  editor moves, change that address too). It opens where you left off. The
+  website's own menus and links lead from page to page, and the arrow in the
+  bar and the browser's Back and Forward go through the pages you were on. The
+  name of the page, in the bar, opens the list of all pages: what is not
+  published yet, "Look of the site", "Menus and footer" and all the others,
+  with a search, and with "+ Page" and "+ Story" for a new one.
+- **A new page or story** needs a title and can begin with photos: "+ Photos"
+  takes them from this computer, the sign beside it from the website. Its web
+  address is made from the title. One that was made by mistake goes with
+  "Throw this page away", at the end of the panel "This page".
+- **The bar** holds everything. On a phone, what it has no room for is behind
+  the "…" at its right end. "Hide the bar", the arrow at its right end, folds
+  it into a thin strip to show more of the page; a press on the strip brings
+  it back. The editor remembers which way it was left.
 - **Undo and Redo** (also Ctrl+Z and Ctrl+Y, on the page too) go back and
   forth in steps: typing in one place is one step until a pause of a second
-  and a half, the end of a sentence, or work somewhere else.
-- **The words beside the page's name** say how it stands: "On the website"
-  (never changed from here), "Saved here" (changed on this computer, and not
-  published), "Online soon" (published a moment ago), "Published", "New page"
-  or "Off the website". "Published" says what was done here, not what the
-  website shows. When it matters, look at the page on the website itself.
+  and a half, the end of a sentence, or work somewhere else. They still work
+  after a visit to another page.
+- **The words beside the page's name** say how it stands: "On the website",
+  "Online soon" (published a moment ago), "Saved here" (changed on this
+  computer, and not published), "New page", "Off the website" or "No
+  internet". The first two are a link to the page as visitors see it. On a
+  phone or an upright tablet the link is "See it on the website", in the menu
+  at the right end of the bar. "Online soon" becomes "On the website" after
+  four minutes: the editor does not look at the website itself. When it
+  matters, follow the link. A Humrahe Khair page says "Published" until that
+  site is next published by hand.
 - **Changes.** What you change is kept in this browser, on this computer,
-  until you publish it: moving to another page, closing the tab or being
-  signed out loses nothing, and nothing is asked first. To forget it, open
-  "Earlier versions" (the clock in the bar) and choose "Throw away".
+  until you publish it: moving to another page, closing the tab, being signed
+  out or losing the internet loses nothing, and nothing is asked first. To
+  forget it, open "Earlier versions" (the clock in the bar) and choose "Throw
+  away". Undo brings it back.
 - **Publish** puts the open page on the website, in your name, within a few
   minutes (a Humrahe Khair page the next time that site is published by
-  hand). Everyone on the People list gets an email about it. If you signed
-  in more than 12 hours ago, you are asked to sign in again: with the same
-  account and the authenticator code. Then publishing carries on. One person
-  can publish 30 times within an hour.
+  hand). Everyone on the People list gets an email about it. If other pages
+  were changed, too, the button says how many there are, and opens them as a
+  list: take the tick off those that should wait. A pale "No photo, no date"
+  beside a story is only a hint, and leads to the place. What does have to be
+  put right first is named over the page, and a press on it leads there. If
+  you signed in more than 12 hours ago, you are asked to sign in again: with
+  the same account and the authenticator code. Then publishing carries on. One
+  person can publish 30 times within an hour.
 - **Earlier versions** lists everything that was published of a page, by whom
   and when, beside the page itself. Choose one and the page is shown as it was
   then, with what was new in it marked. "Bring back" keeps it on the screen,
@@ -260,72 +280,93 @@ few words says more about them.
   stood before anyone changed it from here.
 - **Other people's work shows up by itself**, normally as it happens. If
   someone publishes the page you have open and you have no changes on it, it
-  is opened again with a note. If you have changes they are left alone: a
-  line above the page says who changed it and offers "Reload, keep mine".
-  Publishing yours then replaces theirs, and the editor asks before it does
-  that. It is the same when a page's file was changed in this repository after
-  you had started on it.
+  is opened again with a note. If you have changes they are left alone, and a
+  line says who changed the page. "Show theirs" puts yours aside, and Undo
+  brings them back. "Keep mine" goes on with yours; theirs is replaced only
+  when you publish. Whoever presses Publish without choosing is asked first.
+  It is the same when a page's file was changed in this repository after you
+  had started on it ("Show it" and "Keep this").
 - **Drafts from before 25 Dec 2026.** The editor no longer saves drafts to the
   database. One that an earlier version left there, or a change that was still
   waiting for approval (which only the person who made it sees), never opens
-  by itself. The page opens as the website has it, and a line above it says
-  who left the draft and when, with "Open" and "Throw away".
-  "All pages" marks such a page "draft". Whoever publishes one does so in
-  their own name, so check all of it first.
+  by itself. The page opens as the website has it, and a line says who left
+  the draft and when, with "Open" and "Throw away". In the list of all pages
+  such a page is marked "draft". Whoever publishes one does so in their own
+  name, so check all of it first.
 - **"Nobody was emailed about the last change."** Every owner sees this line
   until an email goes out again. "Email to everyone" says what to do.
+- **Signing in for the first time** links an authenticator app to the account:
+  scan the square with it, or, on the phone or tablet that has the app, press
+  "Add it on this device". The last of the six digits sends the code.
 - **Staying signed in.** The editor remembers you on this computer. Closing
   the tab or the browser does not sign you out, and neither does being away.
   Every 30 days it asks for Google and the authenticator code again. On a
-  computer other people use, click Sign out when you finish.
+  computer other people use, choose "Sign out" when you finish: it ends the
+  sign-in in every window. If something is not published yet, it is listed
+  first. It stays on that computer, and is there again when you sign in.
 - **A page that will not open** shows why, with what still works: "Try
   again", "Earlier versions", and throwing away what was never published. So
   one bad draft cannot lock a page for everyone.
-- **Taking a page off the website** is done at the gear in the bar ("This
-  page"): its panel has the button "Take off the website", for pages and
-  stories only. It works like publishing: at once, in your name, and everyone
-  is told. The page is kept: "Taken off", at the end of the list in "All
-  pages", shows it, and "Put back on the website" is then in the same panel.
+- **Taking a page off the website** is done at the cog in the bar ("This
+  page"; on a phone it is behind the "…"): at the end of its panel stands
+  "Take off the website", for pages and stories only. It works like
+  publishing: at once, in your name, and everyone is told. The page is kept:
+  "Taken off", at the end of the list of all pages, shows it, with "Put back"
+  beside it.
 
 ## Styling a page
 
 While it is edited, a page or story looks as it does to visitors. Whatever can
-be styled shows a small cog when the mouse or the cursor is on it:
+be styled has one small cog. With a mouse it shows when the pointer or the
+cursor is on the thing; on a tablet or a phone it is always there. A press on a
+photo, or on the gold of a section, opens the same panel without the cog.
 
 - **Beside the page's title:** the photo or the pattern behind it, the drawing
   beside the first words, the mark over the headings, and the links that close
-  the page. (Those links also have a cog of their own, where they stand.)
+  the page. (Those links also have a cog of their own, where they stand.) The
+  cog in the bar, "This page", opens the same.
 - **At a section,** which is a heading and what is under it up to the next one:
   its background, a photo behind it, gold, the mark over its heading, and how
   its text, topics and lists are set.
 - **On a photo, gallery, card, video, row of buttons or other block:** what it
-  shows, and its frame or style. A click on a picture opens the same.
-- **Beside the site's name, at the top:** the colours, gold, headings and
-  spacing of the whole website.
+  shows, and its frame or style.
+- **Beside the site's name, at the top:** the "Look of the site", which is the
+  colours, gold, headings and spacing of the whole website.
 
-The cog opens a panel along the foot of the window. Its choices are pictures,
-drawn from the page itself, and a click on one shows it on the page at once.
+The panel opens at the right of the page, or along the foot of a smaller
+window. Its pictures show what each choice does in this very place; one that
+would change nothing there is not offered. A press on one shows it on the page
+at once.
 
-- **Automatic,** the first choice, leaves it to the website, which sets every
-  page out by itself. Most sections need nothing else.
-- **A long list of choices** can be searched, or looked through by kind. "On
-  this page" shows what other sections of the page have already.
-- **Up, down, copy and delete,** at the right of the panel, are for the section
-  or block that is named at its left. The names before it lead to the section
+- **Auto,** the first choice, leaves it to the website, which sets every page
+  out by itself. Most sections need nothing else.
+- **All,** beside a choice that has many, opens the whole list with a search.
+  The gold is in two parts there: single pieces, which the words make room
+  for, and patterns in the ground.
+- **Up, down, copy and delete,** at the top of the panel, are for the section
+  or block that is named there. The arrow before the name leads to the section
   that a block stands in, and to the page.
-- **The round + between two sections** adds one there: text, photo and text,
-  points, large figures, steps, a quotation, a gallery, buttons or a video. Its
-  second tab, and the + among the tools for text, put these and a few more
-  where the cursor is. "New section from here" makes the text from the cursor
-  on a section of its own.
+- **The round + between two sections** adds a section there: text, photo and
+  text, points, large figures, steps, a quotation, a gallery, buttons or a
+  video. The + among the tools for text puts these and a few more where the
+  cursor is. "New section from here", the last of them, makes the text from
+  the cursor on a section of its own.
+- **Photos** are chosen in "Pictures". "Upload" adds some from this computer;
+  the search finds those of the website by their caption, their description or
+  the title of a page they are on. A press on a place that has no photo yet
+  opens it at once.
+- **What must be seen of a photo:** the ring on it is dragged there. It stays
+  in sight where the photo is cropped, on a computer and on a phone.
+- **A link** is the name of a page, chosen from the list below the box, or a
+  web address, an email address or a phone number, as people write them.
 - **The words that come with something new** only keep its place. The page
   cannot be published until all of them are written over.
 - **A video from YouTube:** paste its address as YouTube gives it.
 - **One press of Undo** takes back one choice, one move or one thing added.
-- **Phone,** in the bar, shows the page as on a phone. Everything can be changed
-  there too.
+- **"As on a phone",** in the bar, shows the page as on a phone. Everything can
+  be changed there too. On a phone, "As on a computer" is behind the "…".
 - **Without a mouse:** Esc goes from the text to its tools and back, Enter opens
-  what is selected there, and the arrow keys go through tabs and choices.
+  what is selected there, and the arrow keys go through the choices.
 
 ## What the editor will not accept
 
@@ -380,8 +421,8 @@ was broken in a few words, and explains it behind a "?" (the explanations are in
   story's must, and neither can use a name the site keeps for itself or one
   that another page or story has. A name cannot be changed later.
 - **A homepage or menu with a main part missing.** The homepage keeps its
-  hero, feature band and bottom call-to-action; the menus keep the site title,
-  the main menu and the footer.
+  top, its highlight and the invitation at its end; the menus keep the site
+  title, the main menu and the footer.
 - **An email or web address typed as plain text that runs straight into other
   words or formatting.** Put a space either side of it, or make it a link.
 
@@ -1048,9 +1089,10 @@ project. Steps 2 and 4 and the last part of step 8 take two owners.
      `cms/scripts/configure.mjs` is wrong: `git log -p` on that file shows the
      one before. One refused script is expected and intended: the contribution
      button's loader from contribute.zahrahasanaat.org.
-6. **Look for drafts from before.** In "All pages" they are marked "draft".
-   Open each one's page and read the line above it. Publish what is still
-   wanted, and throw away the rest, above all what nobody remembers writing.
+6. **Look for drafts from before.** They are at the top of the list of all
+   pages, marked "draft". Open each of these pages and read the line about it.
+   Publish what is still wanted, and throw away the rest, above all what
+   nobody remembers writing.
    (A change that was waiting for approval is seen only by the person who
    made it, so everyone looks once.)
 7. **Harden.** Do step 7 of "Connecting it" as it is now written. If the web
@@ -1064,7 +1106,8 @@ project. Steps 2 and 4 and the last part of step 8 take two owners.
      Activity (under your account, at the right end of the bar), the email to
      everyone, the next "Publish edits from the site editor" run with all three
      jobs green, its commit (that page, the picture and
-     `content/.cms-manifest.json`, nothing else), and the page on the website.
+     `content/.cms-manifest.json`, nothing else), and the page on the website:
+     a press on "Online soon", beside its name, leads there.
    - **A publish with an old sign-in.** More than 12 hours after signing in,
      change something and press Publish. The editor should ask you to sign in
      again, take the authenticator code, and then publish without anything

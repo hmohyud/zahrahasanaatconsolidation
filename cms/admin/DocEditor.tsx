@@ -12,15 +12,17 @@ import { applyChange, changeProblem } from '../shared/tagging.mjs';
 import { whyOf } from '../shared/why.mjs';
 import { readBackProblems, render } from '../shared/format';
 import { useCms } from './context';
-import { Line, Notice, NOT_KEPT, saying, Troubles, type Said, type Trouble } from './Dialog';
+import { Newer, Notice, NOT_KEPT, saying, Troubles, type Note, type Said, type Trouble } from './Dialog';
+import { ForwardIcon, TrashIcon } from './icons';
 import LeftBehind from './LeftBehind';
 import { dropUnsent, keepUnsent, OLD_FILE, readUnsent, type Unsent } from './local';
 import { blank } from './NewDoc';
-import PageBar, { stateOf } from './PageBar';
+import PageBar, { stateOf, type Tool } from './PageBar';
 import Pictures from './Pictures';
 import Recovery from './Recovery';
 import { goesOn, useSteps, type From } from './steps';
 import { BaselineEntry, checkUploads, historyKey, isSaving, loadBaselineIfAny, loadByHand, nameOf, newerStories, pendingMedia, resolveMedia, tooMuch, VIEWS } from './util';
+import { hintOf } from './Unpublished';
 import Versions, { type Version } from './Versions';
 
 /** The way to something in a document: names of fields, and places in lists */
@@ -71,6 +73,7 @@ function cannotShow(content: any): string {
 export default function DocEditor({
   entry,
   meta,
+  newer,
   isNew,
   turn,
   view,
@@ -87,6 +90,8 @@ export default function DocEditor({
 }: {
   entry: BaselineEntry;
   meta: DocMeta | null;
+  /** Its record since someone changed it elsewhere, while it is open here */
+  newer: DocMeta | null;
   isNew: boolean;
   /** Which opening of a page this is: what is still said about an earlier one is not meant for this one */
   turn: number;
@@ -94,7 +99,7 @@ export default function DocEditor({
   view: string;
   /** Opened with a cog: the menus and footer are what is being edited, so clicking them selects them. */
   menus: boolean;
-  /** With the menus: the item whose cog was clicked ('nav.2'), opened at once. */
+  /** With the menus: the item whose cog was clicked ('nav.2'), opened at once. For a page or a story one of its settings, or 'body' */
   focus: string;
   /** With the menus: the page they were opened from, which stays beneath them. */
   under: string;
@@ -124,7 +129,7 @@ export default function DocEditor({
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   // what has to be put right before it can be published
   const [unready, setUnready] = useState<ReturnType<typeof wouldBeRefused>>([]);
-  const [notice, setNotice] = useState<Said | null>(null);
+  const [notice, setNotice] = useState<Note | null>(null);
   const [showVersions, setShowVersions] = useState(false);
   // an earlier version, shown in place of the page
   const [looking, setLooking] = useState<Version | null>(null);
@@ -139,7 +144,7 @@ export default function DocEditor({
   const asOpened = useRef('');
   // every change on screen is kept on this computer (false for the moment between a change and keeping it)
   const [saved, setSaved] = useState(false);
-  const { steps, begin, add, go } = useSteps(stepsOf(entry.id));
+  const { steps, begin, add, go, goOn } = useSteps(stepsOf(entry.id));
 
   // A change that was left in the database, never published (see LeftBehind), and whether it is what is on the screen
   const leftover = storedChange(state, me);
@@ -170,32 +175,31 @@ export default function DocEditor({
     [backend, site, entry.id, index],
   );
 
-  /** What to show: the changes kept on this computer, else what is published, else the site as built. */
+  /** What the website has: what was published last, else the site as built */
+  const onWebsite = useCallback(
+    async (m: DocMeta | null) => {
+      const isPublished = !!m && m.publishedRev > 0;
+      const d = (isPublished && (await stored('published'))) || (await built());
+      if (d) return d;
+      // Only something that has never been on the website may start empty. A page that is, or was, on the
+      // website must not open as a blank one: whatever was then typed would replace the whole page.
+      if (isPublished) throw new Problem('What the website has could not be loaded', 'It is not opened, because an empty page here could replace the real one.');
+      return blank(kind, entry.title);
+    },
+    [stored, built, kind, entry.title],
+  );
+  /** What to show: the changes kept on this computer, else what the website has. */
   const open = useCallback(
     async (m: DocMeta | null) => {
       // changes not published yet are kept on this computer, and shown in place of what is stored
       const kept = readUnsent(me, site, entry.id);
       const u = kept && !cannotShow(kept.data) ? kept : null;
       if (kept && !u) dropUnsent(me, site, entry.id);
-      let d: any = null;
-      let unread = false;
-      if (m && m.publishedRev > 0) {
-        try {
-          d = await stored('published');
-        } catch (e) {
-          if (!u) throw e;
-          unread = true; // what is kept here opens all the same: it may be an older version, brought back to take its place
-        }
-      }
-      if (!d && !unread) d = await built();
-      if (!d && !unread) {
-        // Only something that has never been on the website may start empty. A page that is, or was, on the
-        // website must not open as a blank one: whatever was then typed would replace the whole page.
-        if (m && m.publishedRev > 0) throw new Problem('What the website has could not be loaded', 'It is not opened, because an empty page here could replace the real one.');
-        d = blank(kind, entry.title);
-      }
-      const storedVersion = d;
-      if (u) d = u.data;
+      const storedVersion = await onWebsite(m).catch((e) => {
+        if (!u) throw e;
+        return null; // what is kept here opens all the same: it may be an older version, brought back to take its place
+      });
+      const d = u ? u.data : storedVersion;
       const why = cannotShow(d);
       if (why) throw new Problem(why);
       // written out only once known to be sound: a document nested without end cannot even be written out
@@ -210,7 +214,7 @@ export default function DocEditor({
       setSaved(!!u);
       setLoadError(null);
     },
-    [backend, site, me, entry.id, entry.title, entry.changed, stored, built, kind],
+    [backend, site, me, entry.id, entry.changed, onWebsite],
   );
   /** Loads the document again after its record changed. If that fails, the recovery view takes over. */
   const reload = (m: DocMeta | null) => open(m).catch((e: any) => setLoadError(saying(e)));
@@ -306,19 +310,34 @@ export default function DocEditor({
 
   const ref = () => ({ id: entry.id, kind, title: titleOf(kind, dataNow.current, entry.title) });
 
+  /** This is the page's record now, as far as this editor goes by it */
+  const goBy = (m: DocMeta) => {
+    setRev(m.rev);
+    setState(m);
+    onSaved(m);
+  };
+  /** The page is compared with what the website has by now. Answers which version of the record that is */
+  const catchUp = async (): Promise<number> => {
+    if (newer || !onSite.current) {
+      const now = await onWebsite(newer || state);
+      const why = cannotShow(now);
+      if (why) throw new Problem(why);
+      onSite.current = JSON.stringify(now);
+    }
+    if (newer) goBy(newer);
+    return newer ? newer.rev : rev;
+  };
   /** Carries out one action. An action that answers null was called off by the person: nothing has changed. */
-  async function run(label: string, action: () => Promise<DocMeta | null>, done: Said | null): Promise<DocMeta | null> {
+  async function run(label: string, action: () => Promise<DocMeta | null>, done: Note | null): Promise<DocMeta | null> {
     setBusy(label);
     setTrouble(null);
     setNotice(null);
     try {
       const next = await action();
       if (!next) return null;
-      setRev(next.rev);
-      setState(next);
+      goBy(next);
       goesOn(steps, rev, next.rev);
       setNotice(done);
-      onSaved(next);
       return next;
     } catch (e: any) {
       setTrouble({ list: [saying(e)] });
@@ -330,7 +349,7 @@ export default function DocEditor({
   }
 
   /** Changes the website, once the person has confirmed it is them if their sign-in is too old for that. */
-  const toWebsite = async (action: PublishAction, content: any | null): Promise<DocMeta | null> => ((await confirm()) ? backend.publish(site, ref(), action, content, rev) : null);
+  const toWebsite = async (action: PublishAction, content: any | null, over = rev): Promise<DocMeta | null> => ((await confirm()) ? backend.publish(site, ref(), action, content, over) : null);
   /** Answers whether it was published. (What it asks or refuses has its counterpart in whyLook, Unpublished.tsx) */
   const publish = async (isWithOthers = false): Promise<boolean> => {
     closeVersions();
@@ -345,16 +364,15 @@ export default function DocEditor({
       return false;
     }
     // nobody looks at it after them, so someone else's change is never replaced without a word
-    if (isOldFile && !(await ask({ title: 'Replace the newer version?', why: "The page's file was changed after you started.", yes: 'Replace' }))) return false;
-    if (isOlder && !isOldFile && !(await ask({ title: `Replace what ${changer} published?`, why: 'This page was changed after you started.', yes: 'Replace', look: ['Look first', () => setShowVersions(true)] }))) return false;
+    if (isOlder && !(await ask({ title: by && by !== me ? `Replace what ${by} published?` : 'Replace the newer version?', why: 'This page was changed after you started.', yes: 'Replace', look: by ? ['Look first', () => setShowVersions(true)] : undefined }))) return false;
     if (leftover && !onDraft && !(await ask({ title: 'This also throws away the old draft', yes: 'Publish' }))) return false;
     const m = await run(
       'publish',
       async () => {
         await checkUploads(backend, site, sent, media);
-        return toWebsite('publish', sent);
+        return toWebsite('publish', sent, await catchUp());
       },
-      isWithOthers ? null : { words: 'Published. Online in a few minutes.', why: 'Everyone on the list gets an email about it.' },
+      isWithOthers ? null : { words: 'Published. Online in a few minutes.', why: 'Everyone on the list gets an email about it.', hint: isOnSite ? undefined : hint },
     );
     if (!m) return false;
     onSite.current = JSON.stringify(sent);
@@ -375,11 +393,27 @@ export default function DocEditor({
       setDirty(false);
       return onGone({ data: dataNow.current, from: steps.from.rev, file: entry.changed, steps: steps.past });
     }
-    const stored = JSON.parse(onSite.current);
-    await resolveMedia(backend, site, stored);
-    replace(stored, { rev });
-    closeVersions();
-    setNotice({ words: 'Thrown away.', why: 'Undo brings it back.' });
+    try {
+      const now = await catchUp();
+      const theirs = JSON.parse(onSite.current);
+      await resolveMedia(backend, site, theirs);
+      replace(theirs, { rev: now });
+      closeVersions();
+      setTrouble(null);
+      setNotice({ words: isOlder ? 'Yours is put aside.' : 'Thrown away.', undo: () => undo() });
+    } catch (e: any) {
+      setTrouble({ list: [saying(e)] });
+    }
+  };
+  /** What was changed elsewhere has been noticed: these changes are to take its place */
+  const keepMine = async () => {
+    try {
+      goOn(await catchUp());
+      setTrouble(null);
+      keepSoon();
+    } catch (e: any) {
+      setTrouble({ list: [saying(e)] });
+    }
   };
   /** Shows an earlier version in place of the page, or the page again */
   const lookAt = async (version: Version | null) => {
@@ -445,9 +479,9 @@ export default function DocEditor({
     return run('remove', () => toWebsite('remove', null), { words: 'Off the website in a few minutes.' });
   };
   // (what was changed here while the page was off is still kept, and still to be published)
-  const putBack = async () => {
+  const putBack = async (isSure = false) => {
     if (busy || !removed) return;
-    if (!(await ask({ title: `Put “${titleOf(kind, data, entry.title)}” back on the website?`, yes: 'Put back' }))) return;
+    if (!isSure && !(await ask({ title: `Put “${titleOf(kind, data, entry.title)}” back on the website?`, yes: 'Put back' }))) return;
     if (await run('restore', () => toWebsite('restore', null), { words: 'Back on the website in a few minutes.' })) keepNow();
   };
   /** Goes one step back (or forward again): the page is drawn afresh from that version. */
@@ -496,10 +530,10 @@ export default function DocEditor({
   const isOnSite = !isNew || !!(state && state.publishedRev > 0);
   const isOnlyHere = isNew && !state;
   // these changes were begun on an older version than the one they would replace
-  const isOlder = dirty && steps.from.rev !== rev;
-  // (its file was changed in the repository: nobody published that from here, and Earlier versions does not have it)
-  const isOldFile = isOlder && steps.from.rev === OLD_FILE;
-  const changer = (state && (state.publishedBy || state.by)) || 'someone else';
+  const isOlder = dirty && (!!newer || steps.from.rev !== rev);
+  // who changed it since. Nobody from here, if it was its file in the repository: Earlier versions does not have that
+  const last = newer || state;
+  const by = steps.from.rev === OLD_FILE && !newer ? '' : (last && (last.publishedBy || last.by)) || 'Someone else';
 
   /* ---- the page's own window */
 
@@ -554,11 +588,26 @@ export default function DocEditor({
   useEffect(() => listen((m) => hear.current(m)), [listen]);
   const locked = !!busy || !!looking; // while something is on its way the page takes no changes
   const stand = removed ? 'off' : isOnSite ? 'on' : 'new';
+  const toStand: Tool | undefined =
+    kind !== 'page' && kind !== 'story'
+      ? undefined
+      : {
+          on: { name: 'Take off the website', icon: <TrashIcon />, on: takeOff, off: !!busy || dirty, isDanger: true },
+          off: { name: 'Put back on the website', icon: <ForwardIcon />, on: () => putBack(true), off: !!busy },
+          new: { name: `Throw this ${kind} away`, icon: <TrashIcon />, on: discard, off: !!busy, isDanger: true },
+        }[stand];
   useEffect(() => {
     if (!data || !started) return;
     const shown = looking ? { data: looking.data, changed: looking.changed } : { data };
     send({ type: 'doc', turn, kind, docId: entry.id, ...shown, formKey, locked, stand, dirty, view, menus, focus, under, again, phone, ack: ack.current, site: shared.site, home: shared.home, stories, index, media, uploaded, pending: pendingMedia() });
   }, [started, send, turn, kind, entry.id, data, looking, formKey, locked, stand, dirty, view, menus, focus, under, again, phone, shared, stories, index, media, uploaded, refusals]);
+  // opened for one of its settings
+  const isShown = !!data && !!started;
+  useEffect(() => {
+    if (isShown && focus && focus !== 'body' && (kind === 'page' || kind === 'story')) lead([focus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isShown]);
+  const hint = hintOf(kind, data, (setting) => lead([setting]));
   const picked = (paths: string[]) => {
     send({ type: 'picked', id: picking!.id, paths, pending: pendingMedia() });
     setPicking(null);
@@ -585,6 +634,7 @@ export default function DocEditor({
       <PageBar
         name={nameOf({ kind, title: titleOf(kind, data, entry.title) })}
         state={looking ? { words: 'Earlier version' } : stateOf({ meta: state, dirty, saved, busy, isNew })}
+        hint={hint}
         undo={undo}
         redo={redo}
         canUndo={!locked && !removed && steps.past.length > 0}
@@ -594,24 +644,13 @@ export default function DocEditor({
         onVersions={() => (showVersions ? closeVersions() : setShowVersions(true))}
         isLooking={showVersions}
         onSettings={() => send({ type: 'settings' })}
+        toStand={toStand}
         onPublish={publish}
         canPublish={!locked && !removed && dirty}
         isBusy={locked}
       />
       <LeftBehind id={entry.id} meta={state} opened={onDraft} busy={!!busy} onOpen={openDraft} onThrowAway={throwDraftAway} />
-      {isOldFile && (
-        <Line name="older" why="Its file was changed after you started. Your changes are kept. Publishing them replaces what was changed there; throw them away to see it.">
-          The website has a newer version of this page
-        </Line>
-      )}
-      {isOlder && !isOldFile && (
-        <Line name="older" why={`Your changes are kept. Publishing them replaces what ${changer} did.`}>
-          {changer} changed this page after you started{' '}
-          <button type="button" className="cms-link" onClick={() => setShowVersions(true)}>
-            Look
-          </button>
-        </Line>
-      )}
+      {isOlder && !busy && <Newer by={by} me={me} onShow={discard} onKeep={keepMine} />}
       {unready.length > 0 && !trouble && (
         <Troubles
           title="Not published yet. Please put this right:"

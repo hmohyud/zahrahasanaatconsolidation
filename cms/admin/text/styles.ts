@@ -10,7 +10,7 @@ html.cms-frame .part[data-cms-sel] { outline-offset:-3px; }
 /* (what the bin is about to take) */
 html.cms-frame:has(.cms-drawer [aria-label="Delete"]:is(:hover, :focus-visible)) [data-cms-sel] { outline-color:var(--c-warn) !important; }
 .cms-text .selectedCell { background:rgba(216,155,43,.18); }
-.cms-text .opening-art, .cms-text img, html:has(.cms-text) .page-hero { cursor:pointer; }
+.cms-text :is(.opening-art, .part.art), .cms-text img, html:has(.cms-text) .page-hero { cursor:pointer; }
 /* what ProseMirror puts beside a photo that stands among words. On the site a photo is a line of its own */
 .cms-text :is(img.ProseMirror-separator, img + br.ProseMirror-trailingBreak) { display:none !important; }
 /* nothing is written yet */
@@ -69,7 +69,11 @@ blockquote > cms-line:not(:only-child) { display:block; }
 html.cms-frame .cms-gear { position:absolute; display:flex; align-items:center; justify-content:center; width:var(--c-tap); height:var(--c-tap); padding:0; border:1px solid var(--c-line); border-radius:50%; background:#fff; color:var(--c-ink); box-shadow:0 2px 8px rgba(0,0,0,.22); }
 html.cms-frame .cms-gear:hover { background:var(--c-ok-bg); color:var(--c-accent); }
 .cms-gear--page { z-index:850; }
-.cms-moving .cms-gear--page { visibility:hidden; }
+/* one thin gold line, inside its edge, around whatever a press opens */
+.cms-line { position:absolute; z-index:840; border:2px solid #d89b2b; pointer-events:none; }
+.cms-line[hidden] { display:none; }
+@media (hover: hover) { .cms-text :is(.opening-art, img):hover { outline:2px solid #d89b2b; outline-offset:-2px; } }
+.cms-moving :is(.cms-gear--page, .cms-line) { visibility:hidden; }
 html.cms-frame :is(.menu li, div.site-title) { position:relative; }
 html.cms-frame :is(.menu li, div.site-title) > .cms-gear { top:-6px; right:-8px; z-index:20; width:22px; height:22px; }
 html.cms-frame :is(.menu li, div.site-title) > .cms-gear svg { width:13px; height:13px; }
@@ -77,8 +81,25 @@ html.cms-frame .menu > li > .cms-gear { top:calc(50% - 25px); }
 html.cms-frame div.site-title > .cms-gear { top:calc(50% - 11px); right:-24px; }
 @media (min-width: 960px) { html.cms-frame .submenu li { width:fit-content; max-width:100%; } }
 @media (hover: hover) { html.cms-frame :is(.menu li, div.site-title):not(:hover) > .cms-gear:not(:focus-visible) { opacity:0; pointer-events:none; } }
-@media ${NO_HOVER} {
+/* in the menu that is folded away on a small window each stands in its row, before the arrow */
+@media (max-width: 959.98px) {
+  html.cms-frame .menu li { --row:2.9rem; }
+  html.cms-frame .menu > li { --row:4rem; }
+  html.cms-frame .menu li > .cms-gear { top:calc(var(--row) / 2 - var(--c-tap) / 2); right:2.25rem; width:var(--c-tap); height:var(--c-tap); border-color:transparent; background:none; box-shadow:none; }
+}
+@media (max-width: 959.98px) { html.cms-frame body:has(> .cms-drawer) .site-nav { bottom:var(--drawer); } }
+@media (min-width: 37.5em) and (min-height: 40em) and (max-width: 959.98px) {
+  html.cms-frame .menu li { --row:3.1rem; }
+  html.cms-frame .menu > li { --row:5.25rem; }
+}
+/* without a mouse there is one for all of a menu that is not folded away: its entries are too close for a finger */
+.site-nav > .cms-gear { display:none !important; }
+@media ${NO_HOVER} and (min-width: 960px) {
   html.cms-frame .menu li > .cms-gear { display:none; }
+  html.cms-frame .site-nav { position:relative; }
+  html.cms-frame .site-nav > .cms-gear { display:flex !important; top:calc(50% - var(--c-tap) / 2); right:calc(-6px - var(--c-tap)); }
+}
+@media ${NO_HOVER} {
   html.cms-frame div.site-title > .cms-gear { top:calc(50% - var(--c-tap) / 2); right:calc(-6px - var(--c-tap)); width:var(--c-tap); height:var(--c-tap); }
   html.cms-frame div.site-title > .cms-gear svg { width:16px; height:16px; }
 }
@@ -118,6 +139,7 @@ body:has(> .cms-drawer) { padding-bottom:var(--drawer); }
 .cms-sideways { display:inline-flex; transform:rotate(-90deg); }
 .cms-drawer-body { position:relative; flex:1; min-height:0; padding:12px 16px 20px; overflow:hidden auto; overscroll-behavior:contain; scrollbar-width:thin; }
 .cms-part + .cms-part { margin-top:18px; }
+.cms-part:has(> .cms-part-head:only-child) { display:none; }
 .cms-part-head { display:flex; align-items:center; gap:6px; min-height:24px; margin-bottom:6px; }
 .cms-more { min-height:var(--c-tap); margin:-6px 0 -6px auto; padding:0 0 0 14px; border:0; background:none; color:var(--c-accent); font-size:13px; font-weight:600; }
 .cms-more:hover { text-decoration:underline; }
@@ -143,7 +165,13 @@ body:has(> .cms-drawer) { padding-bottom:var(--drawer); }
 .cms-mini { position:relative; display:block; width:100%; aspect-ratio:16 / 10; overflow:hidden; border-radius:6px; background:var(--color-background, #fff); box-shadow:0 0 0 1px var(--c-line); pointer-events:none; contain:strict; }
 .cms-tile:hover .cms-mini { box-shadow:0 0 0 2px #aab3ab; }
 .cms-tile[aria-checked="true"] .cms-mini { box-shadow:0 0 0 1px #fff, 0 0 0 3px var(--c-accent); }
-.cms-auto { position:absolute; left:4px; bottom:4px; padding:1px 5px; border-radius:4px; background:rgba(255,255,255,.88); color:var(--c-soft); font-size:10px; line-height:1.4; }
+.cms-alike { position:absolute; left:0; top:0; width:100px; height:0; overflow:hidden; visibility:hidden; }
+/* the gold of a ground or a header is seen by itself (goldOf in Tiles.tsx) */
+.cms-text .part.art > * { cursor:text; }
+.cms-gold { position:absolute; inset:7%; }
+.cms-tiles--background .part { min-height:70vw; align-content:center; }
+.cms-tiles--art .part > *, .cms-tiles--header .page-hero:only-child > * { visibility:hidden; }
+:is(.cms-tiles--art .part, .cms-tiles--art .part > *, .cms-tiles--header .page-hero:only-child)::before, :is(.cms-tiles--art .part, .cms-tiles--art .part > *, .cms-tiles--header .page-hero:only-child)::after { visibility:hidden !important; }
 .cms-tile--photo .cms-mini { display:grid; place-items:center; background:var(--c-hover); color:var(--c-soft); }
 :is(.cms-tiles--heading, .cms-tiles--headings) .cms-mini { aspect-ratio:1; }
 /* the top of a page is wide and low, but not on a phone */
@@ -157,10 +185,9 @@ body:has(> .cms-drawer) { padding-bottom:var(--drawer); }
 /* gold is drawn as on a small window, where it takes more of the room, and at its full strength */
 @media (min-width: 960px) {
   :is(.cms-tiles--art, .cms-tiles--section) .cms-mini-sheet { --sheet:max(70vw, 900px); }
-  :is(.cms-tiles--header, .cms-tiles--photo) .cms-mini-sheet { --sheet:900px; }
+  :is(.cms-tiles--header, .cms-tiles--photo, .cms-tiles--topics) .cms-mini-sheet { --sheet:900px; }
+  .cms-tiles--text .cms-mini-sheet { --sheet:max(75vw, 960px); }
 }
-.cms-tiles--art .art::before, .cms-tiles--art .art::after { opacity:1 !important; }
-.cms-tiles--art :is(.part, .home) > * { opacity:.4; }
 /* one of the figures on the homepage, by itself */
 .cms-tiles--figure .home::before, .cms-tiles--figure .home-points > div > * { display:none; }
 .cms-tiles--figure .home-points > div { display:block; width:calc(var(--wide) * var(--u)); --before:0px; --after:0px; }
@@ -169,11 +196,14 @@ body:has(> .cms-drawer) { padding-bottom:var(--drawer); }
 .cms-tiles--ending .cms-mini-sheet { --sheet:28rem; }
 .cms-tiles--ending .page-content > .part:last-child:not(.art, .on-dark) { --size:26rem; padding:0; color:transparent; }
 .cms-tiles--ending .page-content > .part:last-child:not(.art, .on-dark)::after { aspect-ratio:308 / 200; background-image:var(--small); }
-/* a mark by itself, without its heading and what else is in the section. What the site takes by itself is seen on the page */
-:is(.cms-tiles--heading, .cms-tiles--headings) .cms-auto { inset:0; display:grid; place-items:center; background:none; }
-:is(.cms-tiles--heading, .cms-tiles--headings) .cms-tile:has(.cms-auto) .part > * { visibility:hidden; }
+/* how topics and lists are set is seen without the heading over them */
+:is(.cms-tiles--topics, .cms-tiles--lists) .part--headed > :first-child { display:none; }
+/* so small, the pale gold of a card would hardly be seen */
+.cms-tiles--style .cms-mini-sheet:not(:has(.on-dark)) { filter:brightness(.86) contrast(1.45); }
+.cms-tiles--art .cms-mini:not(:has(.on-dark)) > .cms-gold { filter:brightness(.78) saturate(1.2); }
+/* a mark by itself, without its heading and what else is in the section */
 :is(.cms-tiles--heading, .cms-tiles--headings) .part::before, :is(.cms-tiles--heading, .cms-tiles--headings) .part::after { display:none; }
-:is(.cms-tiles--heading, .cms-tiles--headings) .page-content > .part { min-height:var(--sheet); }
+:is(.cms-tiles--heading, .cms-tiles--headings) .page-content > .part { min-height:var(--sheet); align-content:center; }
 :is(.cms-tiles--heading, .cms-tiles--headings) .part > :not(:first-child) { display:none; }
 :is(.cms-tiles--heading, .cms-tiles--headings) .part--headed > :first-child { display:grid; justify-items:center; max-width:none; padding:0; font-size:0 !important; }
 :is(.cms-tiles--heading, .cms-tiles--headings) .part--headed > :first-child::before { position:static; width:2.5rem; margin:0; transform:none; }

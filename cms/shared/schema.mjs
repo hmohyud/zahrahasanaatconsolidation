@@ -24,9 +24,9 @@ export { BLOCKS, LEAF_BLOCKS };
 
 const linkItem = (extra = []) => [f('string', 'label', 'Label'), f('link', 'href', 'Link (e.g. education.html)'), ...extra];
 const pageHead = [
-  f('string', 'eyebrow', 'Eyebrow'),
+  f('string', 'eyebrow', 'Line above the title'),
   f('string', 'title', 'Title'),
-  f('text', 'subtitle', 'Subtitle'),
+  f('text', 'subtitle', 'Line below the title'),
 ];
 
 /** How a page or story looks as a whole; each section, block and photo has choices of its own (lib/looks.mjs) */
@@ -48,9 +48,9 @@ const homeLook = f('object', 'look', 'Look of the sections', {
     ['film', 'Film section'],
     ['programs', 'Program cards', look('rows', 'Photos', HOME_ROWS)],
     ['figures', 'Impact numbers'],
-    ['feature', 'Feature band'],
+    ['feature', 'Highlight'],
     ['stories', 'Latest stories'],
-    ['call', 'Bottom call-to-action'],
+    ['call', 'Invitation at the end'],
   ].map(([name, label, ...own]) => f('object', name, label, { fields: [look('background', 'Background', GROUNDS), look('art', 'Drawing', HOME_ART), ...own] })),
 });
 
@@ -60,11 +60,11 @@ export const KINDS = {
     plural: 'Pages',
     fields: [
       f('string', 'title', 'Title', { required: true }),
-      f('string', 'eyebrow', 'Eyebrow (small label above the title)'),
-      f('text', 'subtitle', 'Subtitle (short line under the title)'),
-      f('image', 'heroImage', 'Banner photo'),
-      f('focus', 'heroFocus', 'Focal point'),
-      f('focus', 'heroFocusPhone', 'Focal point on phones'),
+      f('string', 'eyebrow', 'Line above the title'),
+      f('text', 'subtitle', 'Line below the title'),
+      f('image', 'heroImage', 'Photo at the top'),
+      f('focus', 'heroFocus', 'What must be seen in the photo'),
+      f('focus', 'heroFocusPhone', 'What must be seen in the photo on a phone'),
       pageLook(),
       f('richtext', 'body', 'Page content', { blocks: 'all' }),
       f('list', 'related', 'Related links (shown at the bottom)', {
@@ -78,12 +78,12 @@ export const KINDS = {
     plural: 'Stories',
     fields: [
       f('string', 'title', 'Title', { required: true }),
-      f('string', 'eyebrow', 'Eyebrow (small label above the title)'),
-      f('string', 'date', 'Display date (e.g. July 2022)'),
+      f('string', 'eyebrow', 'Line above the title'),
+      f('string', 'date', 'Date (e.g. July 2022)'),
       f('tags', 'tags', 'Themes'),
-      f('image', 'heroImage', 'Banner / card photo'),
-      f('focus', 'heroFocus', 'Focal point'),
-      f('focus', 'heroFocusPhone', 'Focal point on phones'),
+      f('image', 'heroImage', 'Photo (at the top, and on its card)'),
+      f('focus', 'heroFocus', 'What must be seen in the photo'),
+      f('focus', 'heroFocusPhone', 'What must be seen in the photo on a phone'),
       pageLook(look('ending', 'At the end', ENDINGS)),
       f('richtext', 'body', 'Story', { blocks: 'all' }),
     ],
@@ -96,16 +96,16 @@ export const KINDS = {
     label: 'Homepage',
     single: true,
     fields: [
-      f('object', 'hero', 'Hero', {
+      f('object', 'hero', 'Top of the homepage', {
         required: true,
         fields: [
-          f('string', 'eyebrow', 'Eyebrow'),
+          f('string', 'eyebrow', 'Line above the title'),
           f('text', 'title', 'Headline'),
           f('text', 'text', 'Intro text'),
           f('image', 'image', 'Background photo'),
           f('video', 'video', 'Background video (mp4), optional'),
           f('video', 'videoPhone', 'Background video for phones (mp4), optional'),
-          f('image', 'videoPoster', 'Video poster frame'),
+          f('image', 'videoPoster', 'Cover picture (shown until the video plays)'),
           f('list', 'buttons', 'Buttons', { itemLabel: 'label', fields: linkItem([f('boolean', 'outline', 'Outline style')]) }),
         ],
       }),
@@ -114,14 +114,14 @@ export const KINDS = {
           f('string', 'title', 'Heading'),
           f('text', 'text', 'Intro text'),
           f('video', 'src', 'Video file (mp4)'),
-          f('image', 'poster', 'Poster image'),
+          f('image', 'poster', 'Cover picture (shown until it is played)'),
           f('string', 'caption', 'Caption under the video (optional)'),
         ],
       }),
       f('object', 'why', 'Why we exist', {
         fields: [
-          f('text', 'heading', 'Lead line'),
-          f('text', 'intro', 'Supporting paragraph'),
+          f('text', 'heading', 'Heading'),
+          f('text', 'intro', 'Text'),
           f('list', 'differentiators', 'What sets us apart', {
             itemLabel: 'heading',
             fields: [f('string', 'heading', 'Heading'), f('text', 'text', 'Text'), look('figure', 'Drawing', HOME_FIGURES)],
@@ -145,7 +145,7 @@ export const KINDS = {
           f('string', 'title', 'Title'),
           f('text', 'text', 'Description'),
           f('link', 'href', 'Link'),
-          f('focus', 'focus', 'Focal point'),
+          f('focus', 'focus', 'What must be seen in the photo'),
           zoom,
           look('icon', 'Drawing', HOME_PLATES),
         ],
@@ -155,20 +155,20 @@ export const KINDS = {
         fields: [f('string', 'number', 'Number (e.g. 296+)'), f('string', 'label', 'Label')],
       }),
       f('slugs', 'featuredStories', 'Featured stories'),
-      f('object', 'feature', 'Feature band', {
+      f('object', 'feature', 'Highlight', {
         required: true,
         fields: [
-          f('string', 'eyebrow', 'Eyebrow'),
+          f('string', 'eyebrow', 'Line above the title'),
           f('string', 'title', 'Title'),
           f('text', 'text', 'Text'),
           f('image', 'image', 'Photo'),
           f('text', 'alt', 'Description (for screen readers)'),
-          f('focus', 'focus', 'Focal point of the photo (e.g. "50% 30%")'),
+          f('focus', 'focus', 'What must be seen in the photo'),
           f('string', 'buttonLabel', 'Button label'),
           f('link', 'buttonHref', 'Button link'),
         ],
       }),
-      f('object', 'cta', 'Bottom call-to-action', {
+      f('object', 'cta', 'Invitation at the end', {
         required: true,
         fields: [
           f('string', 'title', 'Title'),
@@ -184,7 +184,7 @@ export const KINDS = {
     single: true,
     fields: [
       f('string', 'siteTitle', 'Site title', { required: true }), // part of every page's title
-      f('object', 'look', 'Look of the whole site', {
+      f('object', 'look', 'Look of the site', {
         fields: [
           look('colours', 'Colours', SITE_LOOKS.colours),
           look('gold', 'Gold', SITE_LOOKS.gold),
@@ -196,16 +196,16 @@ export const KINDS = {
         required: true,
         itemLabel: 'label',
         fields: linkItem([
-          f('list', 'children', 'Dropdown items', {
+          f('list', 'children', 'Entries', {
             itemLabel: 'label',
-            fields: linkItem([f('list', 'children', 'Flyout items', { itemLabel: 'label', fields: linkItem() })]),
+            fields: linkItem([f('list', 'children', 'Entries', { itemLabel: 'label', fields: linkItem() })]),
           }),
         ]),
       }),
       f('object', 'footer', 'Footer', {
         required: true,
         fields: [
-          f('text', 'brandText', 'Brand paragraph'),
+          f('text', 'brandText', 'Text below the name'),
           f('string', 'contactEmail', 'Contact email', { pattern: 'email' }),
           f('list', 'social', 'Social media links', {
             itemLabel: 'label',

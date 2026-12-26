@@ -22,7 +22,7 @@ import { urlProblem } from '../shared/urls.mjs';
 import { validateDoc } from '../shared/validate.mjs';
 import { whyOf } from '../shared/why.mjs';
 import { useCms } from './context';
-import { Dialog, Line, Notice, NOT_KEPT, saying, Troubles, type Said, type Trouble } from './Dialog';
+import { Dialog, Line, Newer, Notice, NOT_KEPT, saying, Troubles, type Note, type Said, type Trouble } from './Dialog';
 import { OpenHow } from './DocEditor';
 import { FieldForm, Forms, type FormContext } from './FieldForm';
 import { CloseIcon, PictureIcon, UndoIcon } from './icons';
@@ -181,6 +181,7 @@ export function fromFrame(m: any, page: Page, locked: boolean): FrameSays | null
 export default function HekEditor({
   entry,
   meta,
+  newer,
   onSaved,
   onOpen,
   onDirty,
@@ -189,6 +190,8 @@ export default function HekEditor({
 }: {
   entry: BaselineEntry;
   meta: DocMeta | null;
+  /** Its record since someone changed it elsewhere, while it is open here */
+  newer: DocMeta | null;
   onSaved: (meta: DocMeta) => void;
   /** Goes to the page a link leads to */
   onOpen: (docId: string, how?: OpenHow) => void;
@@ -222,7 +225,7 @@ export default function HekEditor({
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState('');
   const [trouble, setTrouble] = useState<Trouble | null>(null);
-  const [notice, setNotice] = useState<Said | null>(null);
+  const [notice, setNotice] = useState<Note | null>(null);
   const [loadError, setLoadError] = useState<Said | null>(null);
   const [showVersions, setShowVersions] = useState(false);
   // an earlier version, shown in place of the page
@@ -236,7 +239,7 @@ export default function HekEditor({
   const onSite = useRef('');
   // every change on screen is kept on this computer (false for the moment between a change and keeping it)
   const [saved, setSaved] = useState(false);
-  const { steps, begin, add, go } = useSteps(stepsOf(entry.id));
+  const { steps, begin, add, go, goOn } = useSteps(stepsOf(entry.id));
   const historyNow = useRef<{ undo: () => void; redo: () => void }>({ undo: () => undefined, redo: () => undefined });
   const file = FILES[entry.id];
   // A change that was left in the database, never published (see LeftBehind), and whether it is what is on the screen
@@ -306,9 +309,10 @@ export default function HekEditor({
     [backend, site, entry.id],
   );
 
-  /** What to show: the changes kept on this computer, else what is published, else the page as written. */
+  /** What to show: the changes kept on this computer, else what is published, else the page as written.
+   *  `isStep`: what is published, in place of the changes on the screen, which Undo brings back */
   const open = useCallback(
-    async (m: DocMeta | null) => {
+    async (m: DocMeta | null, isStep = false) => {
       // the page as the editor was built with it: every piece a change may belong to, and the page's fingerprint
       let built: Page | null = pageRef.current;
       if (!built) {
@@ -318,7 +322,7 @@ export default function HekEditor({
         setPage(built);
       }
       // changes not published yet are kept on this computer, and shown in place of what is stored
-      const kept = readUnsent(me, site, entry.id);
+      const kept = isStep ? null : readUnsent(me, site, entry.id);
       const u = kept && !tooMuch(kept.data) ? kept : null;
       if (kept && !u) dropUnsent(me, site, entry.id);
       let d: any = {};
@@ -338,7 +342,9 @@ export default function HekEditor({
       // written out only once known to be sound: changes nested without end cannot even be written out
       onSite.current = storedVersion && typeof storedVersion === 'object' && !tooMuch(storedVersion) ? JSON.stringify(onlyChanges(storedVersion)) : '';
       await load(d);
-      begin(changesRef.current, u ? { rev: u.from, isDraft: u.draft } : { rev: m ? m.rev : 0 }, u?.steps);
+      const from = u ? { rev: u.from, isDraft: u.draft } : { rev: m ? m.rev : 0 };
+      if (isStep) add(changesRef.current, '', { from });
+      else begin(changesRef.current, from, u?.steps);
       setLoadError(null);
       // made on an earlier copy of the page: shown on the page as it is now, and to be published again
       setDirty(!!u || (count(d) > 0 && d.base !== built.base));
@@ -519,6 +525,21 @@ export default function HekEditor({
   }, [dirty]);
 
   const ref = () => ({ id: entry.id, kind: 'hek' as const, title: entry.title });
+  /** This is the page's record now, as far as this editor goes by it */
+  const goBy = (m: DocMeta) => {
+    setRev(m.rev);
+    setState(m);
+    onSaved(m);
+  };
+  /** The page is compared with what is published by now. Answers which version of the record that is */
+  const catchUp = async (): Promise<number> => {
+    if (!newer) return rev;
+    const now = newer.publishedRev > 0 ? await read('published') : {};
+    if (!now || typeof now !== 'object' || tooMuch(now)) throw new Problem('What is stored for this page is damaged');
+    onSite.current = JSON.stringify(onlyChanges(now));
+    goBy(newer);
+    return newer.rev;
+  };
   /** Carries out one action. An action that answers null was called off by the person: nothing has changed. */
   async function run(label: string, action: () => Promise<DocMeta | null>, done: Said | null): Promise<DocMeta | null> {
     setBusy(label);
@@ -527,11 +548,9 @@ export default function HekEditor({
     try {
       const next = await action();
       if (!next) return null;
-      setRev(next.rev);
-      setState(next);
+      goBy(next);
       goesOn(steps, rev, next.rev);
       setNotice(done);
-      onSaved(next);
       return next;
     } catch (e: any) {
       setTrouble({ list: [saying(e)] });
@@ -549,8 +568,9 @@ export default function HekEditor({
   if (!changes || !page) return <div className="cms-wait" role="status" aria-label="Opening" />;
 
   // these changes were begun on an older version than the one they would replace
-  const isOlder = dirty && steps.from.rev !== rev;
-  const changer = (state && (state.publishedBy || state.by)) || 'someone else';
+  const isOlder = dirty && (!!newer || steps.from.rev !== rev);
+  const last = newer || state;
+  const by = (last && (last.publishedBy || last.by)) || 'Someone else';
   /** Answers whether it was published */
   const publish = async (isWithOthers = false): Promise<boolean> => {
     // what is published is the change set as it stands, with the copy of the page it was made on
@@ -562,13 +582,14 @@ export default function HekEditor({
       return false;
     }
     // nobody looks at it after them, so someone else's change is never replaced without a word
-    if (isOlder && !(await ask({ title: `Replace what ${changer} published?`, why: 'This page was changed after you started.', yes: 'Replace', look: ['Look first', () => setShowVersions(true)] }))) return false;
+    if (isOlder && !(await ask({ title: by === me ? 'Replace the newer version?' : `Replace what ${by} published?`, why: 'This page was changed after you started.', yes: 'Replace', look: ['Look first', () => setShowVersions(true)] }))) return false;
     if (leftover && !onDraft && !(await ask({ title: 'This also throws away the old draft', yes: 'Publish' }))) return false;
     const m = await run(
       'publish',
       async () => {
         await checkUploads(backend, site, sent, onWebsite);
-        return (await confirm()) ? backend.publish(site, ref(), 'publish', sent, rev) : null;
+        const over = await catchUp();
+        return (await confirm()) ? backend.publish(site, ref(), 'publish', sent, over) : null;
       },
       isWithOthers ? null : { words: 'Published. Online with its next update.', why: 'Everyone on the list gets an email about it.' },
     );
@@ -588,11 +609,31 @@ export default function HekEditor({
     setShowVersions(false);
     if (looking) lookAt(null);
   };
+  /** The page is as the website has it again */
   const discard = async () => {
-    if (!(await ask({ title: 'Throw away your changes?', why: 'The website stays as it is. This cannot be undone.', yes: 'Throw away' }))) return;
     closeVersions();
-    forget();
-    return reload(state);
+    setBusy('load');
+    try {
+      await open(newer || state, true);
+      forget();
+      if (newer) goBy(newer);
+      setTrouble(null);
+      setNotice({ words: isOlder ? 'Yours is put aside.' : 'Thrown away.', undo: () => undo() });
+    } catch (e: any) {
+      setTrouble({ list: [saying(e)] });
+    } finally {
+      setBusy('');
+    }
+  };
+  /** What was changed elsewhere has been noticed: these changes are to take its place */
+  const keepMine = async () => {
+    try {
+      goOn(await catchUp());
+      setTrouble(null);
+      keepSoon();
+    } catch (e: any) {
+      setTrouble({ list: [saying(e)] });
+    }
   };
   /** Starts the page again from another set of changes, as a change made here: Undo brings back what was on screen. */
   const swapFor = async (data: any, from?: From) => {
@@ -634,12 +675,23 @@ export default function HekEditor({
     return reload(m);
   };
 
-  /** Goes one step back (or forward again): the page is drawn afresh with exactly that set of changes. */
+  /** Goes one step back (or forward again): the pieces that are different are put back where they stand, and the first of them is in sight. */
   const travel = (to: 'past' | 'future') => {
     const next = lockedRef.current || busy ? null : go(to);
     if (!next) return;
-    put(next.doc);
-    startAgain();
+    const [before, now] = [changesRef.current, next.doc];
+    put(now);
+    setSelected(null);
+    setTyped(null);
+    let see = true;
+    for (const [group, kind] of [['text', 'text'], ['links', 'link'], ['images', 'img']] as const) {
+      const [old, own] = [before[group] || {}, now[group] || {}] as Record<string, unknown>[];
+      for (const key of Object.keys({ ...old, ...own })) {
+        if (JSON.stringify(old[key]) === JSON.stringify(own[key])) continue;
+        post({ type: 'set', kind, key, value: own[key] ?? null, see });
+        see = false;
+      }
+    }
   };
   const undo = () => travel('past');
   const redo = () => travel('future');
@@ -716,14 +768,7 @@ export default function HekEditor({
         isBusy={lockedRef.current}
       />
       <LeftBehind id={entry.id} meta={state} opened={onDraft} busy={!!busy} onOpen={openDraft} onThrowAway={throwDraftAway} />
-      {isOlder && (
-        <Line name="older" why={`Your changes are kept. Publishing them replaces what ${changer} did.`}>
-          {changer} changed this page after you started{' '}
-          <button type="button" className="cms-link" onClick={() => setShowVersions(true)}>
-            Look
-          </button>
-        </Line>
-      )}
+      {isOlder && !busy && <Newer by={by} me={me} onShow={discard} onKeep={keepMine} />}
       {isMoved && (
         <Line name="moved" why="Your changes are shown on the page as it is now. Check that each is in its place, then publish: until then the website leaves them out.">
           This page was changed by hand

@@ -3,6 +3,7 @@
  * components/ContentView.tsx and looks like it; everything around it (the bar for text, the cogs, the panels)
  * lies over the page and takes no room in it.
  */
+import { TextSelection } from '@tiptap/pm/state';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Forms } from '../FieldForm';
@@ -124,9 +125,24 @@ export default function PageText({ info, stamp, readOnly, asked, changed, isNew,
     setAim({ first, ...more, n: ++taps.current });
     setOpen(subject);
   }, []);
+  // closing a drawer gives the cursor back to whoever was writing before, and to nobody else
+  const wasWriting = useRef(false);
+  useEffect(() => {
+    if (!text) return;
+    const onPress = ({ target }: Event) => {
+      if (!(target as Element).closest?.('.cms-drawer')) wasWriting.current = text.editor.isFocused && text.editor.state.selection instanceof TextSelection;
+    };
+    document.addEventListener('mousedown', onPress, true);
+    document.addEventListener('keydown', onPress, true);
+    return () => {
+      document.removeEventListener('mousedown', onPress, true);
+      document.removeEventListener('keydown', onPress, true);
+    };
+  }, [text]);
   const close = useCallback(() => {
     setOpen(null);
-    if (!is(FINGER)) text?.editor.view.focus(); // (it would bring the keyboard up)
+    // (on a phone it would bring the keyboard up)
+    if (wasWriting.current && !is(FINGER)) text?.editor.view.focus();
   }, [text]);
   useEffect(() => {
     if (!text) return;

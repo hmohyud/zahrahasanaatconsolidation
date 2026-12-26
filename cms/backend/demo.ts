@@ -108,11 +108,18 @@ function note(db: Db, entry: Omit<ActivityEntry, 'id' | 'by' | 'at' | 'device' |
 
 export function createDemoBackend(): Backend & { switchPerson(): void } {
   const listeners = new Set<(u: CmsUser | null) => void>();
-  const tell = () => {
+  let known = ''; // who this window was last told is here
+  const here = () => {
     const db = load();
-    const user = db.signedIn ? me(db) : null;
+    return db.signedIn ? me(db) : null;
+  };
+  const tell = () => {
+    const user = here();
+    known = user?.email || '';
     listeners.forEach((cb) => cb(user));
   };
+  // whoever signs in or out does it in every window, as with the real one
+  if (typeof window !== 'undefined') window.addEventListener('storage', (e) => e.key === KEY && (here()?.email || '') !== known && tell());
   if (typeof window !== 'undefined' && /[?&]twostep=1/.test(window.location.search)) {
     const db = load();
     if (!db.twoStep || !db.twoStep.on) {
@@ -178,8 +185,9 @@ export function createDemoBackend(): Backend & { switchPerson(): void } {
     },
     onUser(cb) {
       listeners.add(cb);
-      const db = load();
-      cb(db.signedIn ? me(db) : null);
+      const user = here();
+      known = user?.email || '';
+      cb(user);
       return () => listeners.delete(cb);
     },
     async signedInAt() {

@@ -100,6 +100,14 @@ function checkLine(v, max, path, r, multiline = false) {
 
 /* ------------------------------------------------------------------ fields */
 
+/** Does an entry of a list say nothing yet, or lead nowhere although it is there to lead somewhere? */
+function isUnfilled(fields, entry) {
+  const has = ({ name }) => (Array.isArray(entry[name]) ? entry[name].length > 0 : typeof entry[name] === 'string' ? entry[name].trim() !== '' : isObj(entry[name]));
+  const [words, links, lists] = [['string', 'text'], ['link'], ['list', 'richtext', 'object']].map((types) => fields.filter(({ type }) => types.includes(type)));
+  if (lists.some(has) || (lists.length && !links.length)) return false; // it only holds others together
+  return (words.length > 0 && !words.some(has)) || (links.length > 0 && !links.some(has));
+}
+
 function checkField(field, v, path, r, depth) {
   switch (field.type) {
     case 'string':
@@ -159,7 +167,10 @@ function checkField(field, v, path, r, depth) {
     case 'list':
       if (!Array.isArray(v)) return r.add(path, 'must be a list');
       if (v.length > LIMITS.listItems) r.add(path, 'has too many items');
-      v.forEach((item, i) => r.into([i], () => checkFields(field.fields, item, `${path} › ${i + 1}`, r, depth + 1)));
+      each(v, r, (item, i) => {
+        checkFields(field.fields, item, `${path} › ${i + 1}`, r, depth + 1);
+        if (isObj(item) && isUnfilled(field.fields, item)) r.add(`${path} › ${i + 1}`, 'is not filled in yet');
+      });
       return;
     case 'richtext':
       return checkRichRoot(v, field.blocks || 'none', path, r, depth + 1);

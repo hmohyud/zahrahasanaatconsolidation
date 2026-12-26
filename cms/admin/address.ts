@@ -5,6 +5,7 @@
  * the menus and footer are edited. All an address can do is open a page, wherever it comes from.
  */
 import { useEffect, useMemo, useRef } from 'react';
+import type { SiteId } from '../backend/types';
 import type { Place } from './Pages';
 import { destination, slugOf } from './util';
 
@@ -22,6 +23,11 @@ export function placeAt(address: string): Place | null {
   const { site, docId: id, view = '' } = to;
   return part === 'menus' ? { site, id: 'settings.site', view, menus: true, focus: '', under: view ? '' : id } : { site, id, view, menus: false, focus: '', under: '' };
 }
+
+// (Humrahe Khair's address is the one that links to it have: see destination in util.ts)
+const WEBSITE: Record<SiteId, string> = { zh: process.env.NEXT_PUBLIC_CMS_ASSET_BASE || '', hek: 'https://humrahekhair.zahrahasanaat.org' };
+/** Where visitors see a page: on the website that this editor was set up for (cms/scripts/configure.mjs) */
+export const liveAddress = (at: Place): string => `${WEBSITE[at.site]}/${addressOf({ ...at, menus: false }).replace(/^#(hek[/])?/, '')}.html`;
 
 /** What this browser remembers, for the next visit or only for this tab. Nothing where that is switched off */
 function memory(of: 'localStorage' | 'sessionStorage', key: string, value?: string): string {

@@ -97,6 +97,10 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
 }
 @media (max-width: 959px) { .part.art--sunlight:not(.on-dark):not(.page-hero--joined + .page-main .part:first-child)::before { background: var(--color-accent-deep); } }   /* it is small there: in the light gold it would hardly be seen on paper */
 @media (min-width: 600px) and (max-width: 959px) { .page-hero--joined:has(+ .page-main .part.art--sunlight:first-child) p:last-child { max-width: 20rem; } }
+/* on a tablet it is the light of the wide screen, as large as the room beside the title */
+@media (min-width: 720px) and (max-width: 959.98px) {
+  .page-hero--joined + .page-main .part.art--sunlight:first-child::before { --piece: url('../art/sunlight.svg'); inset: calc(var(--room-above) + 1.25rem - 44.6vw) 0 auto auto; width: 47vw; aspect-ratio: 760 / 720; }
+}
 @media (min-width: 960px) {
   .part.art--sunlight { --room-above: 0rem; }
   .part.art--sunlight::before { --piece: url('../art/sunlight.svg'); inset: auto 0 2.5rem auto; width: min(47.5rem, 48.5vw); aspect-ratio: 760 / 720; }

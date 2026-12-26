@@ -18,9 +18,10 @@ import * as blocks from './blocks';
 import type { PageInfo } from './drawing';
 import Drawer, { Arrow, groupsOf, inRow, type Action, type Aim, type Change, type Face, type Field, type Group } from './Drawer';
 import type { PageEditing } from './editing';
-import { blockOf, isUnfinished } from './nodes';
+import { blockOf, isUnfinished, nameOf } from './nodes';
 import { blockPicture, herePicture, linksPicture, pagePicture, readyBlock, readySection, sectionPicture } from './pictures';
 import * as sections from './sections';
+import { unfit } from './suits';
 
 export type Subject = 'page' | 'section' | 'block' | 'add';
 /** Is the page on the website, was it taken off, or was it never there? */
@@ -86,7 +87,7 @@ const atEnd = (room?: number) => edge(document.querySelector('.cms-text')!, 'bot
 const atCursor = ({ editor: { view, state } }: PageEditing) => new DOMRect(0, view.coordsAtPos(state.selection.head).top, 1, 40);
 /** Where the gold of a section is seen. Its ::before draws it (styles/looks/grounds.css), often in a box that begins
  *  at the section's top, with the drawing along its foot */
-function goldIn(part: Element): DOMRect {
+export function goldIn(part: Element): DOMRect {
   const box = part.getBoundingClientRect();
   const { top, height } = getComputedStyle(part, '::before');
   const [from, size] = [parseFloat(top) || 0, parseFloat(height) || 0];
@@ -127,7 +128,10 @@ function sectionFace(text: PageEditing, info: PageInfo, wordsBefore: Map<string,
   const groups = groupsOf(fields.filter((f) => !photo.includes(f) && (!NEEDS[f.name] || NEEDS[f.name](part))), about).map((group): Group => {
     if (group.name === 'background') return { ...group, form: photo };
     if (group.name !== 'art') return group;
-    return { ...group, words: aboutOf(title, info, plain.textBetween(section.from, section.to, ' ')), used: all.filter((s) => s !== section).map((s) => s.look.art) };
+    const inside: PMNode[] = [];
+    plain.slice(section.from, section.to).content.forEach((node) => void inside.push(node));
+    const out = [...unfit(inside, !!text.elementHere()?.classList.contains('on-dark')), ...all.filter((s) => s !== section).map((s) => s.look.art)];
+    return { ...group, words: aboutOf(title, info, plain.textBetween(section.from, section.to, ' ')), out };
   });
   return {
     id: `section ${section.index}`,
@@ -200,8 +204,11 @@ function blockFace(text: PageEditing, info: PageInfo): FaceOf | null {
   const isRow = stretch && !isAlone && inRow(text.elementOf(block.at));
   return {
     id: `block ${block.at}`,
-    title: def?.label || 'Picture',
-    at: () => text.elementOf(block.at)?.getBoundingClientRect(),
+    title: nameOf(node),
+    at() {
+      const thing = text.elementOf(block.at);
+      return (thing?.querySelector('img') || thing)?.getBoundingClientRect();
+    },
     groups: groupsOf(fields, {
       value: def ? node.attrs : { ...node.attrs, caption: stretch?.caption?.textContent },
       set: (changes, step) => act((e) => (!def && 'caption' in changes ? blocks.setCaption(e, block, changes.caption) : blocks.setBlock(e, block, changes)), step),

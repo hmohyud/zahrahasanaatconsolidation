@@ -148,15 +148,15 @@
   .art--markers.part--right::before { transform: scaleX(-1); }
 }
 
-/* The leaves of a manuscript, turning. Under the words they rise out of the ground, beside them they stand on the section's foot */
-.art--leaves { --piece: url('../art/leaves.svg'); --room-below: 14rem; }
+/* The leaves of a manuscript, turning: the whole open book, spine and all, stands on the section's foot, under the words or beside them */
+.art--leaves { --piece: url('../art/leaves.svg'); --wide: clamp(min(24.5rem, 102vw), 58vw, 34rem); --room-below: calc(var(--wide) * 0.72); }
 .on-dark.art--leaves { --piece: url('../art/leaves-dark.svg'); }
-.art--leaves::before {
-  inset: auto 0 0;
-  height: 17rem;
-  background: var(--piece) right top / 28rem auto no-repeat;
-  -webkit-mask-image: linear-gradient(to top, transparent, #000 45%);
-  mask-image: linear-gradient(to top, transparent, #000 45%);
+.art--leaves::before { inset: auto 0 0; height: calc(var(--wide) * 520 / 660); background: var(--piece) right bottom / var(--wide) auto no-repeat; }
+@media (min-width: 960px) {
+  .art--leaves { --wide: 38rem; --room-below: 24rem; }
+  .art--leaves:is(.part--left, .part--right) { --room-below: 0rem; }
+  .art--leaves:is(.part--left, .part--right)::before { inset: 1.5rem 0 0; height: auto; background: var(--piece) right bottom / contain no-repeat; }
+  .art--leaves.part--right::before { transform: scaleX(-1); }
 }
 @media (min-width: 960px) {
   .art--leaves { --room-below: 17rem; }

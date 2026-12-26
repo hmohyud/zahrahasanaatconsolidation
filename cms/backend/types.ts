@@ -153,7 +153,7 @@ export class Problem extends Error {
 /** Someone else changed the document since it was opened. */
 export class ConflictError extends Problem {
   constructor() {
-    super('Someone else was quicker', 'They changed this page after you opened it. Your changes are kept.');
+    super('Not done: this page was changed meanwhile', 'By someone else, or by you in another window. Your changes are kept.');
     this.name = 'ConflictError';
   }
 }

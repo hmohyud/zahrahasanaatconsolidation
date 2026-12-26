@@ -19,7 +19,7 @@ import { photoSizes, type PageInfo } from './drawing';
 import { add } from './blocks';
 import { blockOf, isUnfinished, placeOf, pointOut } from './nodes';
 import { readied } from './pasting';
-import { sectionAt, sectionsOf, type Section } from './sections';
+import { levelOf, sectionAt, sectionsOf, type Section } from './sections';
 
 /** Enter at the end of a quotation goes on below it, and after a heading in the line that waits there to be written */
 function goOn({ state, view }: Editor): boolean {
@@ -352,6 +352,13 @@ export class PageEditing {
     return true;
   }
 
+  private isPressed = false;
+  private onPress(): boolean {
+    this.isPressed = true;
+    window.addEventListener('mouseup', () => setTimeout(() => (this.isPressed = false)), { once: true });
+    return false;
+  }
+
   /** A click on a photo or on a block without words selects it, and opens its settings */
   private onClick(event: MouseEvent): boolean {
     const el = event.target as Element;
@@ -411,7 +418,9 @@ export class PageEditing {
             decorations: ({ doc, selection: { from, to } }) => (text.isMarked && from < to ? DecorationSet.create(doc, [Decoration.inline(from, to, { class: 'cms-marked' })]) : null),
             handleKeyDown: (_, event) => text.onKey(event),
             // (its own handler of clicks takes no notice of fingers)
-            handleDOMEvents: { click: (_view, event) => text.onClick(event as MouseEvent) },
+            handleDOMEvents: { click: (_view, event) => text.onClick(event as MouseEvent), mousedown: () => text.onPress() },
+            // what is pressed is in sight, and the page stays under the finger, wherever the cursor goes
+            handleScrollToSelection: () => text.isPressed,
             handleTextInput: (view, _from, _to, typed) => acrossLines(view.state.selection) && text.run(({ state, view }) => (view.dispatch(state.tr.insertText(typed)), true)),
             handlePaste: (_view, _event, slice) =>
               text.run(
@@ -425,8 +434,8 @@ export class PageEditing {
             handleDrop: (_, event, slice, moving) => text.onDrop(event as DragEvent, slice, moving),
             // what is copied is the text itself, without what the site puts around it
             transformCopied: (slice, view) => (slice.eq(view.state.selection.content()) ? text.plain().selection.content() : new Slice(undress(slice.content), slice.openStart, slice.openEnd)),
-            transformPastedHTML(html) {
-              const { html: ready, isLess } = readied(html);
+            transformPastedHTML(html, { state: { doc } }) {
+              const { html: ready, isLess } = readied(html, levelOf(flatten(doc).doc, sectionsOf(doc)));
               if (isLess) text.onNote('Pictures left out. Add your own copies.');
               return ready;
             },

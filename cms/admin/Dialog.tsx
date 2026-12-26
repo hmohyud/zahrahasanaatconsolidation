@@ -132,9 +132,9 @@ export function Troubles({ title, list, onClose }: Trouble & { onClose: () => vo
   );
 }
 
-/** What has been done, and perhaps the way back from it. It goes by itself, unless the pointer or the keyboard is on it */
-export type Note = Said & { undo?: () => void };
-export function Notice({ words, why, undo, onGone }: Note & { onGone: () => void }) {
+/** What has been done, and perhaps the way back from it, or `hint`, to something that is missing. It goes by itself, unless the pointer or the keyboard is on it */
+export type Note = Said & { undo?: () => void; hint?: { words: string; go: () => void } };
+export function Notice({ words, why, undo, hint, onGone }: Note & { onGone: () => void }) {
   const [held, hold] = useState(false);
   const gone = useRef(onGone);
   gone.current = onGone;
@@ -152,8 +152,29 @@ export function Notice({ words, why, undo, onGone }: Note & { onGone: () => void
           Undo
         </button>
       )}{' '}
+      {hint && (
+        <button type="button" className="cms-link" onClick={() => (onGone(), hint.go())}>
+          {hint.words}
+        </button>
+      )}{' '}
       {why && <Why>{why}</Why>}
     </div>
+  );
+}
+
+/** Said above a page that was changed since its changes here were begun: by someone else, by the same person elsewhere, or in its file (`by` is empty) */
+export function Newer({ by, me, onShow, onKeep }: { by: string; me: string; onShow: () => void; onKeep: () => void }) {
+  const isTheirs = !!by && by !== me;
+  return (
+    <Line name="newer" why={`Undo brings yours back. ${isTheirs ? 'Theirs' : 'The other one'} is replaced only when you publish.`}>
+      {isTheirs ? `${by} changed this page` : by ? 'You changed this page in another window' : 'The website has a newer version of this page'}{' '}
+      <button type="button" className="cms-link" onClick={onShow}>
+        {isTheirs ? 'Show theirs' : 'Show it'}
+      </button>{' '}
+      <button type="button" className="cms-link" onClick={onKeep}>
+        {isTheirs ? 'Keep mine' : 'Keep this'}
+      </button>
+    </Line>
   );
 }
 

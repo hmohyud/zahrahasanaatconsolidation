@@ -171,7 +171,7 @@ export function fieldsAt(kind, path) {
   return { field, fields };
 }
 
-/** Where something is, in words: "Main menu › 2 › Dropdown items › 1 › Label". */
+/** Where something is, in words: "Main menu › 2 › Entries › 1 › Label". */
 export function pathInWords(kind, path) {
   const out = [];
   for (let i = 0; i < path.length; i++) {

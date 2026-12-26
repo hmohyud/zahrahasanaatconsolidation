@@ -125,15 +125,17 @@ await Promise.all(Array.from({ length: 4 }, async () => { for (let p; (p = queue
 // for any letter the rest of the list lacks, so they are taken out.
 const { look } = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'settings', 'site.json'), 'utf8'));
 const EARLY = look?.titles === 'amiri' ? /Amiri|Inter/ : /Cormorant Garamond|Inter/;
+const SLANTED = /font-style:\s*italic/;   // only quotations are set in these: they come when one is there
 const facesIn = (css) => (css.match(/@font-face\s*\{[^}]*\}/g) || []).filter((face) => /\.woff2\)/.test(face) && !face.includes('<'));
 
 /** The fonts that the address of a list asks for and the list does not have: "Inter 400" */
 function missing(faces, address) {
   return new URL(address).searchParams.getAll('family').flatMap((family) => {
-    const [name, weights] = family.split(':wght@');
-    return (weights || '400').split(';')
-      .filter((weight) => !faces.some((face) => face.includes(`'${name}'`) && face.replace(/\s/g, '').includes(`font-weight:${weight};`) && face.includes('U+0000-00FF')))
-      .map((weight) => `${name} ${weight}`);
+    // "500;600", or where slanted letters are wanted too "0,500;1,500": 1 stands for those
+    const [name, given = '400'] = family.split(/:(?:ital,)?wght@/);
+    return given.split(';').map((one) => one.split(',').reverse())
+      .filter(([weight, slanted]) => !faces.some((face) => face.includes(`'${name}'`) && face.replace(/\s/g, '').includes(`font-weight:${weight};`) && SLANTED.test(face) === (slanted === '1') && face.includes('U+0000-00FF')))
+      .map(([weight, slanted]) => `${name} ${weight}${slanted === '1' ? ' italic' : ''}`);
   });
 }
 
@@ -163,7 +165,7 @@ for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
   const faces = await wholeList(list[2], list[1].replace(/&amp;/g, '&'));
   const fonts = new Set();
   for (const face of faces) {
-    const url = EARLY.test(face) && /unicode-range:\s*U\+0000-00FF/i.test(face) && /url\((https:\/\/fonts\.gstatic\.com\/[A-Za-z0-9/._-]+\.woff2)\)/.exec(face);
+    const url = EARLY.test(face) && !SLANTED.test(face) && /unicode-range:\s*U\+0000-00FF/i.test(face) && /url\((https:\/\/fonts\.gstatic\.com\/[A-Za-z0-9/._-]+\.woff2)\)/.exec(face);
     if (url) fonts.add(url[1]);
   }
   const early = [...fonts].map((url) => `<link rel="preload" as="font" type="font/woff2" href="${url}" crossorigin="anonymous">`).join('');

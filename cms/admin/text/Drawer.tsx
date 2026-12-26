@@ -8,10 +8,11 @@ import { WORDS_BESIDE } from '../../../lib/looks.mjs';
 import { FieldForm, Forms, isFrom, parted } from '../FieldForm';
 import { BackIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, PictureIcon, PlusIcon, TrashIcon } from '../icons';
 import { tip, Why } from '../Tip';
+import { telling } from './alike';
 import { FINGER, is, reveal, useBeside } from './beside';
 import type { Picture } from './pictures';
 import { found, suited } from './suits';
-import Tiles, { NOTHING, telling, type Option } from './Tiles';
+import Tiles, { NOTHING, type Option } from './Tiles';
 import type { Path } from './ways';
 
 export type Field = { type: string; name: string; label: string; [more: string]: any };
@@ -38,9 +39,9 @@ export type Group = About & {
   ways?: [title: string, open: () => void][];
   /** Another one of them */
   add?: () => void;
-  /** The words that a long choice is about. What suits them is offered, but for what is `used` nearby, and the rest is behind "All" */
+  /** The words that a long choice is about. What suits them is offered, but for what is `out` of place here or used nearby, and the rest is behind "All" */
   words?: string[];
-  used?: string[];
+  out?: string[];
   /** The pictures are things to add, and not choices */
   things?: boolean;
 };
@@ -108,24 +109,30 @@ function controlOf(body: HTMLElement, first: string, setting: Path): HTMLElement
 /** The first ones of a long choice: automatic, nothing, the present one, and what suits the place best. That row stays as it
  *  is while the drawer is open (`rows`), unless another one was chosen elsewhere */
 function Few({ group, rows, id, ...tiles }: { group: Group; rows: Map<string, Option[]>; id: string } & Omit<React.ComponentProps<typeof Tiles>, 'parts' | 'choice'>) {
-  const { words = [''], used } = group;
+  const { words = [''], out } = group;
   const choice = group.choice!;
   const { value, of, picture, things } = tiles;
   const shown = useMemo((): (Option | null)[] => {
     const options: Option[] = choice.options;
     if (things) return options;
-    if (!isLong(choice)) return [null, ...telling(options, picture, value)];
+    if (!isLong(choice)) return [null, ...telling(options, picture, value, choice.name)];
     let row = rows.get(id);
-    if (!row || (value && !row.some((o) => o.value === value))) {
-      const names = new Set([NOTHING, ...(value ? [value] : []), ...suited(options, words, used)].slice(0, FEW));
+    const own = options.find((o) => o.value === value);
+    if (!row) {
+      const names = new Set([NOTHING, ...(value ? [value] : []), ...suited(options, words, out)].slice(0, FEW));
       row = telling([...names].flatMap((name) => options.find((o) => o.value === name) || []), picture, value).slice(0, FEW - 1);
-      rows.set(id, row);
     }
+    // one that was chosen elsewhere comes after them
+    if (own && !row.includes(own)) row = [...row, ...telling([own], picture)];
+    rows.set(id, row);
     return [null, ...row];
     // (`of` says what the pictures depend on)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choice.options, value, of, rows, id, things]);
-  return <Tiles {...tiles} choice={choice} parts={[['', shown]]} />;
+  // where nothing would change anything there is nothing to choose
+  if (!things && shown.length < 2 && !tiles.children) return null;
+  // a choice that comes out as the automatic one is that one
+  return <Tiles {...tiles} value={shown.some((o) => o?.value === value) ? value : undefined} choice={choice} parts={[['', shown]]} />;
 }
 
 /** All of them, with a box to look for one. The drawings for a section are patterns in its ground, or single pieces that the words make room for */
@@ -136,8 +143,8 @@ function Whole({ group, ...tiles }: { group: Group } & Omit<React.ComponentProps
   const pieces = group.name === 'art' ? options.filter(isPiece) : [];
   const all: [string, (Option | null)[]][] = pieces.length
     ? [
-        ['In the ground', [null, ...options.filter((o) => !isPiece(o))]],
-        ['Single pieces', pieces],
+        ['Single pieces', [null, ...pieces]],
+        ['In the ground', options.filter((o) => !isPiece(o))],
       ]
     : [['', [null, ...options]]];
   const wanted = words.trim();

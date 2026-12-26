@@ -174,27 +174,42 @@
   .art--trunk::before { inset: 0 -2.5rem 0 0; height: auto; background-position: 100% 50%; background-size: 40rem auto; }
   .art--trunk.part--left::before { inset: 0 0 0 -2.5rem; scale: -1 1; }
 }
-@media (min-width: 1500px) {   /* it fills its room; beside many words that lead to photos it stands whole */
+@media (min-width: 1500px) {   /* it fills its room */
   .art--trunk::before { background-size: max(40rem, 100%) auto; }
-  .art--trunk:has(> .gallery:not(:last-child))::before { background-position: 0 50%; background-size: contain; }
+}
+/* beside many words that lead to photos it stands whole at the window's edge and goes along with the reader as far as the
+   photos, which keep to the words' own column. The margin holds it off what follows them */
+@media (min-width: 1100px) {
+  .part.art.art--trunk.part--right:has(> .part-words + .gallery:not(:last-child))::before {
+    --tall: min(100svh - var(--header-height) - 2rem, 70rem);
+    position: sticky;
+    inset: calc(var(--header-height) + 1rem) auto auto;
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: start;
+    height: min(100%, var(--tall));
+    margin: 0 -2.5rem 24rem calc(-1 * var(--to-window));
+    background-position: 0 50%;
+    background-size: min(100%, 0.72 * var(--tall)) auto;
+  }
+  .part.art--trunk.part--right:has(> .gallery:not(:last-child)) > .gallery { grid-column: 2; }
+  .part.art--trunk.part--right:has(> .gallery:not(:last-child)) > .gallery .img-gallery { max-width: none; }
 }
 
 /* the river leaves at the foot of the section; however long the text is, its streams come in further up. On phones and tablets
-   it runs below the words, and has dissolved before it comes to them */
-.art--streams { --room-below: 17rem; }
+   it lies along the foot, below the words: the streams rise out of the ground one after the other and leave as one river through
+   the window's right edge */
+.art--streams { --high: clamp(15rem, 6rem + 32vw, 23rem); --room-below: calc(var(--high) - 1.5rem); }
 .art--streams::before {
-  inset: auto 0 0;
-  height: 20rem;
-  background: url('../art/gather-streams.svg') 62% 100% / 27rem auto no-repeat;
-  mask-image: linear-gradient(to top, #000 52%, transparent 88%);
-}
-@media (min-width: 480px) {
-  .art--streams { --room-below: 25rem; }
-  .art--streams::before { height: 28rem; background-position: 0 100%; background-size: min(116%, max(42rem, 82%)) auto; mask-image: linear-gradient(to top, #000 56%, transparent 90%); }
+  inset: auto 0 var(--high) auto;
+  width: var(--high);
+  height: 60rem;
+  background: url('../art/gather-streams.svg') 100% 100% / 100% auto no-repeat;
+  transform-origin: 100% 100%;
+  rotate: -90deg;
 }
 @media (min-width: 960px) {
   .art--streams { --room-below: 0rem; }
-  .art--streams::before { inset: 0 -1rem 0 0; height: auto; background-position: 100% 100%; background-size: max(38rem, 100%) auto; mask-image: none; }
+  .art--streams::before { inset: 0 -1rem 0 0; width: auto; height: auto; background-size: max(38rem, 100%) auto; rotate: none; }
 }
 
 /* ---------- a card that stands beside the words, like a printed sheet as high as they are ---------- */
@@ -224,6 +239,11 @@
   .part--with-photo > .part-words + .media-row > .media-row-body { display: block; grid-area: 3 / var(--words); margin-top: 1.4rem; }
   .part--with-photo > .part-words + .media-row > .media-row-media { display: grid; grid-area: 1 / var(--photo) / -1; align-items: center; }
   .part--with-photo > .part-words + .media-row > .media-row-media:has(> figcaption) { align-content: center; }   /* what is left of the height goes round the two, not between them */
+}
+/* on a tablet held upright, where such a photo is about as high as it is wide (photos.css): two small headings with a paragraph each stand side by side above it */
+@media (min-width: 720px) and (max-width: 959px) {
+  .part--with-photo:has(> .media-row--high) > .part-words > .prose:has(> :is(h3, h4):first-child):has(> :is(h3, h4):nth-child(3)):has(> p:nth-child(4):last-child) { display: grid; grid: auto auto / auto-flow minmax(0, 1fr); column-gap: 2.5rem; margin-bottom: 2.5rem; }
+  .part--with-photo:has(> .media-row--high) > .part-words > .prose:has(> p:nth-child(4):last-child) > :is(h3, h4) { align-self: end; margin-top: 0; }
 }
 /* the photo, if it has no frame, fills the other side of the section as far as the window's edge. Not beside large
    letters: the section would be so high that the photo loses the people at its sides */

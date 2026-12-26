@@ -29,6 +29,8 @@ export type FormContext = {
   setting?: Path;
   /** Says something for a few seconds. `canUndo`: what was just done can be taken back from there */
   say?: (words: string, canUndo?: boolean) => void;
+  /** The themes that stories have */
+  themes?: string[];
   /** Is the page shown as on a phone, and the way to show it so, or not */
   phone?: boolean;
   onPhone?: (phone: boolean) => void;
@@ -355,20 +357,38 @@ const Chip = ({ name, onRemove }: { name: string; onRemove: () => void }) => (
     </button>
   </span>
 );
-function Words({ id, value = [], onChange }: { id: string; value?: string[]; onChange: (v?: string[]) => void }) {
-  const [text, setText] = useState('');
-  const add = () => {
-    const word = text.trim();
-    if (word && !value.includes(word)) onChange([...value, word]);
-    setText('');
-  };
+/** All the themes there are, the ones it has filled. One that is new is typed behind the plus */
+function Themes({ name, value = [], onChange }: { name: string; value?: string[]; onChange: (v?: string[]) => void }) {
+  const { themes = [] } = useContext(Forms);
+  const [isAdding, setAdding] = useState(false);
+  const all = [...new Set([...themes, ...value])];
   const keep = (next: string[]) => onChange(next.length ? next : undefined);
+  const add = (typed: string) => {
+    const word = typed.trim();
+    const theme = all.find((one) => one.toLowerCase() === word.toLowerCase()) || word;
+    if (theme && !value.includes(theme)) keep([...value, theme]);
+    setAdding(false);
+  };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    add(e.key === 'Enter' ? e.currentTarget.value : '');
+  };
   return (
-    <div className="cms-chips">
-      {value.map((word, i) => (
-        <Chip key={`${word}-${i}`} name={word} onRemove={() => keep(value.filter((_, j) => j !== i))} />
+    <div className="cms-chips" role="group" aria-label={name}>
+      {all.map((theme) => (
+        <button type="button" key={theme} className="cms-chip" aria-pressed={value.includes(theme)} onClick={() => keep(value.includes(theme) ? value.filter((one) => one !== theme) : [...value, theme])}>
+          {theme}
+        </button>
       ))}
-      <input id={id} className="cms-input" value={text} placeholder="Add, then Enter" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ',') && (e.preventDefault(), add())} onBlur={add} />
+      {isAdding ? (
+        <input className="cms-input" autoFocus aria-label="New theme" onBlur={(e) => add(e.target.value)} onKeyDown={onKeyDown} />
+      ) : (
+        <button type="button" className="cms-chip" {...tip('New theme')} onClick={() => setAdding(true)}>
+          <PlusIcon />
+        </button>
+      )}
     </div>
   );
 }
@@ -466,7 +486,9 @@ function Text({ id, value, placeholder, onChange }: { id: string; value: string;
     const { style, scrollHeight, offsetHeight, clientHeight } = box.current!;
     if (scrollHeight > clientHeight) style.height = `${Math.min(scrollHeight + offsetHeight - clientHeight, 260)}px`;
   }, [value]);
-  return <textarea ref={box} id={id} className="cms-input" rows={2} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
+  // whoever comes into it goes on after the words that are there (a press puts the cursor elsewhere after this)
+  const toEnd = ({ target }: React.FocusEvent<HTMLTextAreaElement>) => target.setSelectionRange(target.value.length, target.value.length);
+  return <textarea ref={box} id={id} className="cms-input" rows={2} value={value} placeholder={placeholder} onFocus={toEnd} onChange={(e) => onChange(e.target.value)} />;
 }
 
 function Field({ field, value, onChange, onPage }: { field: FieldDef; value: any; onChange: (v: any) => void; onPage: LinkProps['onPage'] }) {
@@ -513,7 +535,7 @@ function Field({ field, value, onChange, onPage }: { field: FieldDef; value: any
       control = <input id={id} className="cms-input cms-input--short" type="number" value={value ?? ''} min={field.min} max={field.max} onChange={(e) => onChange(e.target.value === '' || Number.isNaN(Number(e.target.value)) ? undefined : Number(e.target.value))} />;
       break;
     case 'tags':
-      control = <Words id={id} value={value} onChange={onChange} />;
+      control = <Themes name={name} value={value} onChange={onChange} />;
       break;
     case 'slugs':
       control = <Stories id={id} value={value} onChange={onChange} />;

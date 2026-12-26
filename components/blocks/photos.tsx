@@ -74,6 +74,10 @@ export const MediaText: Block = (props: any) => {
   const look = frame === 'art' ? `media-row--art${props.picture?.ink ? ' media-row--ink' : ''}` : `frame--${frame}${line ? ' media-row--line' : ''}`;
   const words = textOf([props?.before, props?.children, props?.after]).length;
   const plain = props?.plain ? ` media-row--plain${props.note ? ' media-row--note' : words > 800 ? ' media-row--even' : ''}` : '';
+  // on a tablet held sideways a photo and a longer text have the row by halves
+  const long = layout === 'split' && words > 420 ? ' media-row--long' : '';
+  // one that is about as high as it is wide would fill a tablet held upright
+  const high = layout === 'split' && frame === 'none' && !!shape && shape < 1.25 ? ' media-row--high' : '';
   // all of them come before it, and are not very many
   const last = props?.mediaRight && shape && words <= 800 && !props.caption && !textOf([props.children, props.after]) ? ' media-row--last' : '';
   // on a tablet several lines of them would stand under the photo beside them, not just the last
@@ -87,7 +91,7 @@ export const MediaText: Block = (props: any) => {
   const drawn = sizes([broad ? [[959, 90]] : narrow, wide], filling(props?.picture, 1, 1 / (shape || 1), zoom));
   return (
     <div
-      className={`media-row media-row--${layout}${plain}${flow}${broad ? ' media-row--broad' : ''}${props?.mediaRight ? ' media-row--right' : ''} ${look}`}
+      className={`media-row media-row--${layout}${plain}${long}${high}${flow}${broad ? ' media-row--broad' : ''}${props?.mediaRight ? ' media-row--right' : ''} ${look}`}
       style={{ '--r': shape, '--w': props?.plain && props.picture ? `${props.picture.w}px` : undefined } as Vars}
     >
       {props?.before?.length > 0 && (

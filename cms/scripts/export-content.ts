@@ -8,6 +8,7 @@ import path from 'path';
 import { listPageSlugs, listStorySlugs } from '../../lib/content';
 import { fileAsOf, lastByHand } from '../pipeline/by-hand';
 import { readBack } from '../shared/format';
+import { pictureList, saidOf } from '../shared/pictures.mjs';
 
 const root = process.cwd();
 const outRoot = path.join(root, 'public', 'cms-data');
@@ -15,7 +16,8 @@ const out = path.join(outRoot, 'zh');
 fs.rmSync(outRoot, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
-const index: { id: string; kind: string; title: string; changed?: number }[] = [];
+const index: { id: string; kind: string; title: string; changed?: number; date?: string }[] = [];
+const said = new Map<string, string[]>(); // of each picture
 const byHand = lastByHand(root, 'content');
 const sameLines = (text: string) => text.split('\r\n').join('\n');
 /**
@@ -36,7 +38,9 @@ function write(id: string, kind: string, name: string, ...file: string[]) {
   const [last] = ['content/', 'content/.removed/'].map((folder) => ({ file: folder + place, at: 0, commit: '', ...byHand.get(folder + place) })).sort((a, b) => b.at - a.at);
   const then = last.at ? fileAsOf(root, last.commit, last.file) : '';
   if (then && sameLines(then) !== sameLines(text)) fs.writeFileSync(path.join(out, `${id}.before.json`), JSON.stringify(readBack(kind, then)));
-  index.push({ id, kind, title: (kind === 'page' || kind === 'story') && data.title ? data.title : name, changed: last.at || undefined });
+  const title = (kind === 'page' || kind === 'story') && data.title ? data.title : name;
+  saidOf(title, data, said);
+  index.push({ id, kind, title, changed: last.at || undefined, ...(kind === 'story' && data.date && { date: String(data.date) }) });
 }
 
 for (const slug of listPageSlugs()) write(`page.${slug}`, 'page', slug, 'pages', `${slug}.mdx`);
@@ -68,8 +72,8 @@ write('settings.home', 'home', 'Homepage', 'settings', 'home.json');
 write('settings.site', 'site', 'Menus & footer', 'settings', 'site.json');
 fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify(index));
 
-// pictures already on the website, newest first, for the picture chooser
-const media: { path: string; bytes: number; at: number }[] = [];
+// pictures already on the website, for the picture chooser
+const media: { path: string; bytes: number }[] = [];
 const uploads = path.join(root, 'public', 'assets', 'uploads');
 (function walk(dir: string) {
   if (!fs.existsSync(dir)) return;
@@ -78,11 +82,10 @@ const uploads = path.join(root, 'public', 'assets', 'uploads');
     const stat = fs.statSync(full);
     if (stat.isDirectory()) walk(full);
     else if (/\.(jpe?g|png|webp|gif|avif)$/i.test(name)) {
-      media.push({ path: '/' + path.relative(path.join(root, 'public'), full).split(path.sep).join('/'), bytes: stat.size, at: stat.mtimeMs });
+      media.push({ path: '/' + path.relative(path.join(root, 'public'), full).split(path.sep).join('/'), bytes: stat.size });
     }
   }
 })(uploads);
-media.sort((a, b) => b.at - a.at);
-fs.writeFileSync(path.join(out, 'media.json'), JSON.stringify(media.map(({ path: p, bytes }) => ({ path: p, bytes }))));
+fs.writeFileSync(path.join(out, 'media.json'), JSON.stringify(pictureList(media, said)));
 
 console.log(`editor data: ${index.length} documents${removed ? ` (${removed} of them kept from pages taken off the website)` : ''}, ${media.length} pictures`);
