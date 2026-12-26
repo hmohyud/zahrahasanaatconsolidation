@@ -1,7 +1,10 @@
 /**
  * Each page of the built site brings the part of the stylesheet it needs (scripts/page-styles.mjs). What a page could
- * need must be in that part, for a phone draws the page with it alone. Run: node cms/tests/styles.test.mjs
+ * need must be in that part, for a phone draws the page with it alone. And nothing grows or moves under a finger that
+ * only wants to scroll. Run: node cms/tests/styles.test.mjs
  */
+import fs from 'node:fs';
+import postcss from 'postcss';
 import pageStyles from '../../scripts/page-styles.mjs';
 
 let failures = 0;
@@ -56,5 +59,21 @@ let refused = false;
 try { pageStyles('.cards::after{content:"</style>"}')(PAGE); } catch { refused = true; }
 if (!refused) failures++, console.log('  FAIL a style that closes the tag it stands in is not refused');
 
-console.log(failures ? `${failures} failed` : "ok: a page's own styles hold everything it could need");
+/* A phone counts what a finger rests on as :hover, and keeps doing so after the finger has scrolled on */
+const MOUSE = /\(hover: hover\) and \(pointer: fine\)/;
+const MOVES = /^(transform|translate|scale|rotate|zoom|font-size|gap|top|right|bottom|left|(min-|max-)?(width|height)|(margin|padding|inset).*)$/;
+const underMouse = (node) => Boolean(node) && ((node.type === 'atrule' && MOUSE.test(node.params)) || underMouse(node.parent));
+const movesUnderFinger = (css) => {
+  const found = [];
+  postcss.parse(css).walkDecls(MOVES, (decl) => { if (/:hover/.test(decl.parent.selector) && !underMouse(decl)) found.push(`${decl.parent.selector} { ${decl} }`); });
+  return found;
+};
+if (movesUnderFinger('.card:hover img{transform:scale(1.03)}').length !== 1) failures++, console.log('  FAIL a photo that grows under a finger is not noticed');
+if (movesUnderFinger('@media (hover: hover) and (pointer: fine){.card:hover img{transform:scale(1.03)}}.card:hover{color:red}').length) failures++, console.log('  FAIL what only a mouse sets off is taken for a fault');
+const sheets = new URL('../../styles/', import.meta.url);
+for (const file of fs.readdirSync(sheets, { recursive: true }).filter((name) => name.endsWith('.css'))) {
+  for (const rule of movesUnderFinger(fs.readFileSync(new URL(file.replaceAll('\\', '/'), sheets), 'utf8'))) failures++, console.log('  FAIL grows or moves under a finger, too:', file, rule);
+}
+
+console.log(failures ? `${failures} failed` : "ok: a page's own styles hold everything it could need, and nothing moves under a finger");
 process.exit(failures ? 1 : 0);

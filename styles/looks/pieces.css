@@ -164,15 +164,18 @@
   overflow: hidden;
   transition: border-color var(--transition), color var(--transition);
 }
-.related-links a:hover { border-color: var(--color-accent); color: var(--color-secondary); }
 .related-links a::after { content: ''; flex: none; width: 14px; height: 10px; margin-left: auto; background: var(--gold-ink); -webkit-mask: var(--arrow) center / contain no-repeat; mask: var(--arrow) center / contain no-repeat; transition: transform var(--transition); }
-.related-links a:hover::after { transform: translateX(4px); }
 /* for names below their picture; unseen at every width, or it would flash up when a window grows wide */
 .related-label { text-decoration: underline transparent 1px; text-underline-offset: 0.2em; transition: text-decoration-color var(--transition); overflow-wrap: anywhere; }
 /* the picture gives way where words 9rem wide would not fit beside it: longer ones are rare, and break */
 .tile { position: relative; flex: 0 0 min(116px, 100% - 11.4rem); align-self: stretch; margin: -0.75rem 0 -0.75rem -1.1rem; overflow: hidden; background: linear-gradient(140deg, var(--ground-2), var(--ground-5)); }
 .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 30%); scale: var(--zoom, none); transform-origin: var(--focus, 50% 30%); transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); }
-.related-links a:hover .tile img { transform: scale(1.04); }
+/* only under a mouse: a finger that rests here is there to scroll */
+@media (hover: hover) and (pointer: fine) {
+  .related-links a:hover { border-color: var(--color-accent); color: var(--color-secondary); }
+  .related-links a:hover::after { transform: translateX(4px); }
+  .related-links a:hover .tile img { transform: scale(1.04); }
+}
 /* stories without a photo all have the vine: one after the other in a list, each shows another part of it */
 .related--list a:nth-child(3n + 2) .tile--vine::before { background-position: 48% 78%; background-size: auto 250%; }
 .related--list a:nth-child(3n) .tile--vine::before { background-position: 100% 100%; background-size: auto 330%; }
@@ -216,9 +219,9 @@
   .related--tall a { flex-direction: column; align-items: flex-start; gap: 0.9rem; padding: 0; border: 0; background: none; font-size: clamp(1.45rem, 1.9vw, 1.85rem); line-height: 1.1; }
   .related--tall .tile { flex: none; width: 100%; height: clamp(18rem, 31vw, 27rem); margin: 0; }
   .related--tall .related-label { text-wrap: balance; }
-  .related--tall a:hover .related-label { text-decoration-color: var(--color-accent); }
   .related--tall a::after { display: none; }
 }
+@media (min-width: 45em) and (hover: hover) and (pointer: fine) { .related--tall a:hover .related-label { text-decoration-color: var(--color-accent); } }
 /* narrower pictures: the name keeps clear of the arrow, but takes no more lines than it must */
 @media (min-width: 45em) and (max-width: 74.99em) {
   .related--tiles a::after { margin-right: 1.1rem; }

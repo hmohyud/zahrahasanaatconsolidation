@@ -247,7 +247,7 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
 }
 .page-content .btn-row--panels a::after { content: ''; flex: none; width: 1.75rem; height: 1.25rem; background: var(--color-accent-pale); -webkit-mask: var(--arrow) center / contain no-repeat; mask: var(--arrow) center / contain no-repeat; transition: transform var(--transition); }
 .page-content .btn-row.btn-row--panels a:hover { background: linear-gradient(97deg, var(--ground-1), var(--green-1) 55%, var(--green-2)); color: #fff; }
-.page-content .btn-row--panels a:hover::after { transform: translateX(0.3rem); }
+@media (hover: hover) and (pointer: fine) { .page-content .btn-row--panels a:hover::after { transform: translateX(0.3rem); } }
 .btn-row--panels a { --size: 13.5rem; --piece: url('../art/sunlight.svg') right calc(var(--size) * -0.05) top calc(var(--size) * -0.43) / calc(var(--size) * 1.1) auto; }
 .btn-row--panels a:nth-child(3n + 2), .btn-row--panels p:nth-child(3n + 2) > a:only-child { --piece: url('../art/rope.svg') 100% calc(var(--size) * -0.4) / var(--size) auto; }
 .btn-row--panels a:nth-child(3n), .btn-row--panels p:nth-child(3n) > a:only-child { --piece: url('../art/ears.svg') right calc(var(--size) * -0.45) top calc(var(--size) * -0.05) / calc(var(--size) * 1.35) auto; }
