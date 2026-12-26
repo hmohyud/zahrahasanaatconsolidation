@@ -8,6 +8,8 @@ export const textCss = `
 .cms-text.ProseMirror-focused .ProseMirror-selectednode { outline:3px solid #d89b2b; outline-offset:3px; }
 html.cms-frame .part[data-cms-sel] { outline-offset:-3px; }
 /* (what the bin is about to take) */
+/* on the page itself the keyboard's gold ring may lie on dark green: a white one round it is seen on every ground */
+html.cms-frame [data-cms-ui] :is(button, input, select, textarea, a):focus-visible { box-shadow:0 0 0 4px #fff; }
 html.cms-frame:has(.cms-drawer [aria-label="Delete"]:is(:hover, :focus-visible)) [data-cms-sel] { outline-color:var(--c-warn) !important; }
 .cms-text .selectedCell { background:rgba(216,155,43,.18); }
 .cms-text :is(.opening-art, .part.art), .cms-text img, html:has(.cms-text) .page-hero { cursor:pointer; }
