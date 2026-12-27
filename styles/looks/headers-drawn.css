@@ -28,16 +28,14 @@
 /* The bowl's rim begins where the words end, and its middle lies at the window's edge or behind it. The wider the room, the larger the bowl */
 .page-hero--dish::before { background: var(--large) left calc(50vw + var(--words) - 1rem) center / auto max(100%, (50vw - var(--words) + 1rem) / 1.142) no-repeat; }
 
-/* ---------- on phones: the small picture below the words ---------- */
+/* ---------- on phones: the small picture at the foot, and on behind the words ---------- */
 @media (max-width: 700px) {
-  :is(.page-hero--door, .page-hero--dome, .page-hero--niche, .page-hero--courtyard, .page-hero--arches, .page-hero--knocker, .page-hero--tree, .page-hero--dish) { padding-block: 3rem 8.25rem; }
   :is(.page-hero--door, .page-hero--dome, .page-hero--niche, .page-hero--courtyard, .page-hero--arches, .page-hero--knocker, .page-hero--tree, .page-hero--dish)::before {
-    --clear: none;
+    --clear: var(--rising);
     background: var(--small) right bottom / auto 8rem no-repeat;
   }
-  /* the knocker hangs from the upper edge there, too, over the words */
-  .page-hero--knocker { padding-block: 8.75rem 3rem; }
-  .page-hero.page-hero--knocker::before { background-position: right top; background-size: auto 8.5rem; }
+  /* the knocker hangs from the upper edge there, too, its bolt above the short line over the title */
+  .page-hero.page-hero--knocker::before { --clear: var(--hanging); background-position: right min(0px, 100vw - 344px) top -1.5rem; background-size: auto 8.5rem; }
 }
 
 /* ---------- in the tile beside a link to the page ----------

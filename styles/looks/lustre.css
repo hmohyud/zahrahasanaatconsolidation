@@ -5,7 +5,7 @@
    Each is composed twice from one drawing. Where the words stand on one side
    it fills the other, as far as the edge of the window. Elsewhere, and on
    phones, it is `--wide` and rises from the foot of the section, or comes
-   down from its top, in room of its own.
+   down from its top, behind the words.
    ======================================================================== */
 :is(.art--lustre, .art--crystal, .art--glass, .art--brass, .art--ivory, .art--shards, .art--beads, .art--jars)::before {
   background: var(--sheen, var(--gold-line));
@@ -18,14 +18,14 @@
   clip-path: inset(1px); /* turned or mirrored, a mask leaves a hairline along its box */
   opacity: var(--art);
 }
-.part.art--lustre { --drawing: url('../art/lustre.svg'); --art: 0.85; --wide: clamp(12rem, 24vw, 19rem); --room-below: calc(var(--wide) - 1rem); }
-.part.art--crystal { --drawing: url('../art/crystal.svg'); --art: 0.95; --wide: clamp(21rem, 46vw, 32rem); --room-below: calc(var(--wide) * 0.6); }
-.part.art--shards { --drawing: url('../art/shards.svg'); --art: 0.85; --wide: clamp(21rem, 46vw, 32rem); --room-below: calc(var(--wide) * 0.62); }
-.part.art--jars { --drawing: url('../art/jars.svg'); --art: 0.9; --wide: clamp(21rem, 46vw, 32rem); --room-below: calc(var(--wide) * 0.62); }
-.part.art--ivory { --drawing: url('../art/ivory.svg'); --art: 0.9; --wide: clamp(22rem, 48vw, 34rem); --room-below: calc(var(--wide) * 0.62); }
-.part.art--glass { --drawing: url('../art/glass.svg'); --art: 0.85; --wide: clamp(19rem, 44vw, 25rem); --room-above: calc(var(--wide) * 0.64); --fade: linear-gradient(#000 60%, transparent 71%); }
-.part.art--beads { --drawing: url('../art/beads.svg'); --art: 0.95; --wide: clamp(22rem, 48vw, 29rem); --room-above: calc(var(--wide) * 0.5); }
-.part.art--brass { --drawing: url('../art/brass.svg'); --art: 0.9; --wide: clamp(28rem, 80vw, 40rem); --room-above: calc(var(--wide) * 0.2); }
+.part.art--lustre { --drawing: url('../art/lustre.svg'); --art: 0.85; --wide: clamp(12rem, 24vw, 19rem); --sunk: calc(0.55 * var(--wide)); --melt: linear-gradient(to left, var(--stops)); }   /* turned by a quarter: the foot is on the right of its box */
+.part.art--crystal { --drawing: url('../art/crystal.svg'); --art: 0.95; --wide: clamp(21rem, 46vw, 32rem); }
+.part.art--shards { --drawing: url('../art/shards.svg'); --art: 0.85; --wide: clamp(21rem, 46vw, 32rem); }
+.part.art--jars { --drawing: url('../art/jars.svg'); --art: 0.9; --wide: clamp(21rem, 46vw, 32rem); }
+.part.art--ivory { --drawing: url('../art/ivory.svg'); --art: 0.9; --wide: clamp(22rem, 48vw, 34rem); --melt: linear-gradient(to left, var(--stops)); }
+.part.art--glass { --drawing: url('../art/glass.svg'); --art: 0.85; --wide: clamp(19rem, 44vw, 25rem); --melt: linear-gradient(var(--stops) 62%, transparent 74%); }
+.part.art--beads { --drawing: url('../art/beads.svg'); --art: 0.95; --wide: clamp(22rem, 48vw, 29rem); --sunk: calc(var(--wide) * 0.5); --melt: radial-gradient(8rem var(--strip) at 100% var(--sunk), #000 60%, rgba(0, 0, 0, var(--faint)) 130%); }   /* strong where it comes over the edge; its loose thread is not */
+.part.art--brass { --drawing: url('../art/brass.svg'); --art: 0.9; --wide: clamp(28rem, 80vw, 40rem); --melt: var(--from-top); }
 
 /* the glaze of the bowl: golds that change with the angle they are seen from */
 .art--lustre { --sheen: conic-gradient(from 180deg at 100% 50%, #8a6a16, #c9a040 9deg, #a97d2c 20deg, #8a6a16 34deg, #b98a34 47deg, #d3b264 58deg, #a2761f 72deg, #7f6012 88deg, #b5863a 101deg, #cfa94e 113deg, #94701b 128deg, #b98a34 146deg, #8a6a16 180deg); }
@@ -45,14 +45,14 @@
 .art--brass::before { left: -4rem; top: calc(var(--wide) * 0.13); width: var(--wide); aspect-ratio: 700 / 160; transform: translateY(-50%); }
 
 @media (min-width: 960px) {
-  /* the brass ends `--tip` before the middle: at a heading of a word or two, or at the medallion; it passes over a longer heading */
-  .part.art--brass { --tip: 0rem; --room-above: 5.5rem; }
-  .part.art--brass:is(.part--brief, .medal) { --tip: 11.5rem; --room-above: 0rem; }
+  /* the brass ends `--tip` before the middle: at a heading of a word or two, or at the medallion; it passes behind a longer heading */
+  .part.art--brass { --tip: 0rem; --melt: linear-gradient(to left, rgba(0, 0, 0, var(--faint)) 45%, #000 85%); }
+  .part.art--brass:is(.part--brief, .medal) { --tip: 11.5rem; --melt: linear-gradient(#000 0 0); }
   .part.art--brass.medal { --tip: 3.25rem; }
   .art--brass::before { left: auto; right: calc(50% + var(--tip)); top: calc(var(--band) + 1.8rem); width: max(50% - var(--tip), 34rem); }
 
   /* ---------- in the room beside the words ---------- */
-  .part:is(.part--left, .part--right):is(.art--lustre, .art--crystal, .art--glass, .art--ivory, .art--shards, .art--beads, .art--jars) { --room-above: 0rem; --room-below: 0rem; --fade: linear-gradient(#000 0 0); }
+  .part:is(.part--left, .part--right):is(.art--lustre, .art--crystal, .art--glass, .art--ivory, .art--shards, .art--beads, .art--jars) { --fade: linear-gradient(#000 0 0); }
   :is(.part--left, .part--right):is(.art--crystal, .art--glass, .art--ivory, .art--shards, .art--beads, .art--jars)::before { inset: 0; width: auto; height: auto; aspect-ratio: auto; transform: none; }
   .part--right:is(.art--lustre, .art--ivory)::before { transform-origin: 50% 50%; }
   .part--right:is(.art--crystal, .art--glass, .art--ivory, .art--shards, .art--beads, .art--jars)::before { transform: scaleX(-1); }
@@ -63,7 +63,7 @@
   :is(.part--left, .part--right).art--shards::before { --lay: -8% 50% / 122% auto no-repeat; }
   :is(.part--left, .part--right).art--lustre::before { inset: 74% auto auto 12%; width: 108%; height: auto; aspect-ratio: 1 / 2; transform: translateY(-50%); }
   .part--right.art--lustre::before { inset-inline: auto 12%; transform: translateY(-50%) scaleX(-1); }
-  .part:is(.part--left, .part--right).art--brass { --room-above: 2rem; grid-template-rows: auto; }
+  .part:is(.part--left, .part--right).art--brass { grid-template-rows: auto; }
   :is(.part--left, .part--right).art--brass::before { inset: calc(var(--band) + 3.6rem) auto auto 0; width: 165%; transform: translateY(-50%) scaleX(-1); }
   .part--right.art--brass::before { inset-inline: auto 0; transform: translateY(-50%); }
 }

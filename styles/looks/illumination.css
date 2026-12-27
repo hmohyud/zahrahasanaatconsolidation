@@ -3,18 +3,18 @@
    bindings (lib/looks.mjs: ART; scripts/ornaments/illumination.mjs)
 
    Beside words on one side a piece stands next to them; elsewhere, and on
-   a phone, it has a room of its own over or under the words.
+   a phone, it lies behind the words, under the veil of grounds.css.
    ======================================================================== */
+:is(.art--margin-tree, .art--headpiece, .art--page-corner, .art--medallion, .art--ribbon, .art--carpet, .art--markers, .art--leaves)::before, .art--medallion::after { -webkit-mask-image: var(--fade); mask-image: var(--fade); }
 
-/* What stands over the words keeps its whole room, also where the section above has the same ground */
-.art:is(.art--headpiece, .art--ribbon, .art--carpet) { --band-above: var(--band); }
+/* What comes from the top has the section's own edge, also where the section above has the same ground */
+.art:is(.art--headpiece, .art--ribbon, .art--carpet) { --band-above: var(--band); --melt: var(--from-top); }
 
 /* A palmette tree that grows out of the window's edge and leans over to the heading */
-.art--margin-tree { --piece: url('../art/margin-tree.svg'); --room-below: 9rem; }
+.art--margin-tree { --piece: url('../art/margin-tree.svg'); }
 .on-dark.art--margin-tree { --piece: url('../art/margin-tree-dark.svg'); }
 .art--margin-tree::before { inset: auto 0 0 0; height: 12rem; background: var(--piece) left -3.5rem top / 25rem auto no-repeat; }
 @media (min-width: 960px) {
-  .art--margin-tree:is(.part--left, .part--right) { --room-below: 0rem; }
   .art--margin-tree:is(.part--left, .part--right)::before { inset: 0.75rem 0; height: auto; max-height: 38rem; background: var(--piece) left top / contain no-repeat; }
   .art--margin-tree.part--left::before { transform: scaleX(-1); }
 }
@@ -22,32 +22,28 @@
 /* A headpiece over the left two thirds of the section's top edge, its last leaf just over the heading. A phone sees its open end */
 .art--headpiece { --piece: url('../art/headpiece.svg'); }
 .on-dark.art--headpiece { --piece: url('../art/headpiece-dark.svg'); }
-.art--headpiece { --room-above: 8.5rem; }
 .art--headpiece::before { grid-area: auto; inset: 0 0 auto auto; width: max(100%, 48rem); aspect-ratio: 1000 / 230; background: var(--piece) 0 0 / 100% 100% no-repeat; }
 @media (min-width: 960px) {
-  .art--headpiece { --room-above: calc(15.4vw - var(--band)); }
-  .art--headpiece:is(.part--left, .part--right) { grid-template-rows: auto; }
+  .art--headpiece:is(.part--left, .part--right) { --fade: var(--melt); grid-template-rows: auto; }   /* it lies along the top behind the words, whichever side they have */
   .art--headpiece::before { inset-inline: 0 auto; width: 66.7vw; }
 }
 
 /* The corner of a stamped binding, its largest lobe looking out to the words */
-.art--page-corner { --piece: url('../art/page-corner.svg'); --room-below: 10rem; }
+.art--page-corner { --piece: url('../art/page-corner.svg'); }
 .on-dark.art--page-corner { --piece: url('../art/page-corner-dark.svg'); }
 .art--page-corner::before { inset: auto 0 0 auto; width: max(25rem, 34vw); aspect-ratio: 800 / 500; background: var(--piece) right bottom / contain no-repeat; }
 @media (min-width: 960px) {
-  .art--page-corner:is(.part--left, .part--right) { --room-below: 0rem; }
   .art--page-corner:is(.part--left, .part--right)::before { inset: 1rem 0 0; width: auto; aspect-ratio: auto; }
   .art--page-corner.part--right::before { transform: scaleX(-1); }
 }
 /* beside words in the middle it may be larger */
 @media (min-width: 1200px) {
-  .art--page-corner:has(> :is(.prose--centre, .prose--lead)) { --room-below: 6rem; }
   .art--page-corner:has(> :is(.prose--centre, .prose--lead))::before { width: 44vw; }
 }
 
 /* Half a medallion: two quarters rising over the section's foot, its middle `--out` from the side; beside words it comes from
    the window's edge, its longest ray reaching to them */
-.art--medallion { --piece: url('../art/medallion.svg'); --room-below: calc(15rem - var(--band)); }
+.art--medallion { --piece: url('../art/medallion.svg'); }
 .on-dark.art--medallion { --piece: url('../art/medallion-dark.svg'); }
 .art--medallion::before, .art--medallion::after {
   --half: 14rem;
@@ -60,7 +56,6 @@
 .art--medallion::after { right: calc(var(--out) - var(--half)); transform: scaleX(-1); }
 @media (min-width: 960px) {
   .art--medallion::before, .art--medallion::after { --half: 24vw; --out: 17vw; }
-  .art--medallion:is(.part--left, .part--right) { --room-below: 0rem; }
   .art--medallion:is(.part--left, .part--right)::before, .art--medallion:is(.part--left, .part--right)::after { --half: clamp(17rem, 27vw, 34rem); }
   .art--medallion:is(.part--left, .part--right)::before {
     inset: 0 0 0 auto;
@@ -81,19 +76,16 @@
   .art--medallion.part--right::after { inset-inline: calc(var(--half) * 0.93) 0; transform: scaleX(-1); }
 }
 
-/* A plaited ribbon whose threads part. It runs behind the heading, which keeps to its calm middle; a phone has a shorter one
-   over the heading, and words on one side have that one beside them */
+/* A plaited ribbon whose threads part. It runs behind the heading, which keeps to its calm middle; a phone has a shorter one,
+   and words on one side have that one beside them */
 .art--ribbon { --piece: url('../art/ribbon-small.svg'); }
 .on-dark.art--ribbon { --piece: url('../art/ribbon-small-dark.svg'); }
-.art--ribbon { --room-above: 8rem; }
-.art--ribbon::before { inset: 0.5rem 0 auto; height: 10rem; background: var(--piece) left top / auto 100% no-repeat; }
+.art--ribbon::before { inset: 0 0 auto; height: 10rem; background: var(--piece) left top / auto 100% no-repeat; }
 @media (min-width: 960px) {
-  .art--ribbon:not(.part--left, .part--right) { --piece: url('../art/ribbon.svg'); --room-above: calc(16vw - var(--band)); }
+  .art--ribbon:not(.part--left, .part--right) { --piece: url('../art/ribbon.svg'); }
   .on-dark.art--ribbon:not(.part--left, .part--right) { --piece: url('../art/ribbon-dark.svg'); }
-  .art--ribbon:not(.part--left, .part--right)::before { top: 0; height: auto; aspect-ratio: 1440 / 230; }
-  .art--ribbon.part--headed { --room-above: calc(10.4vw - var(--band) - 1.5rem); }
+  .art--ribbon:not(.part--left, .part--right)::before { top: calc(var(--band) + 1.4rem - 8vw); height: auto; aspect-ratio: 1440 / 230; }   /* its middle at the heading */
   .page-content .art--ribbon.part--headed > :first-child { max-width: 14em; }
-  .art--ribbon:is(.part--left, .part--right) { --room-above: 0rem; }
   .art--ribbon:is(.part--left, .part--right)::before {
     inset: 0;
     height: auto;
@@ -107,35 +99,33 @@
 /* What is left of a carpet page: whole in the upper corner, its loose flowers drifting towards the words */
 .art--carpet { --piece: url('../art/carpet-low.svg'); }
 .on-dark.art--carpet { --piece: url('../art/carpet-low-dark.svg'); }
-.art--carpet { --room-above: calc(42vw - var(--band)); }
 .art--carpet::before { inset: 0 0 auto auto; width: 100%; aspect-ratio: 760 / 340; background: var(--piece) right top / contain no-repeat; }
 @media (min-width: 700px) {
-  .art--carpet { --room-above: calc(24vw - var(--band)); }
   .art--carpet::before { width: 58vw; }
 }
 @media (min-width: 960px) {
-  .art--carpet { --room-above: calc(15.5vw - var(--band)); }
   .art--carpet::before { width: 42vw; }
-  .art--carpet:is(.part--left, .part--right) { --piece: url('../art/carpet.svg'); --room-above: 0rem; }
+  .art--carpet:is(.part--left, .part--right) { --piece: url('../art/carpet.svg'); }
   .on-dark.art--carpet:is(.part--left, .part--right) { --piece: url('../art/carpet-dark.svg'); }
   .art--carpet:is(.part--left, .part--right)::before { inset: 0; width: auto; aspect-ratio: auto; }
   .art--carpet.part--right::before { transform: scaleX(-1); }
 }
 
-/* Verse markers in the margin, the page's ruling parting around them, beside a text of any length; elsewhere they lie under the words */
-.art--markers { --piece: url('../art/markers-low.svg'); --room-below: 9.5rem; }
+/* Verse markers in the margin, the page's ruling parting around them, beside a text of any length; elsewhere they lie along the foot, behind the words */
+.art--markers { --piece: url('../art/markers-low.svg'); }
 .on-dark.art--markers { --piece: url('../art/markers-low-dark.svg'); }
 .art--markers::before { inset: auto 0 0; height: 11rem; background: var(--piece) right bottom / auto 100% no-repeat; }
 @media (min-width: 960px) {
-  .art--markers { --room-below: 11rem; }
   .art--markers::before {
     left: auto;
     width: min(100%, 77rem);
     height: 13rem;
-    -webkit-mask-image: linear-gradient(to left, #000 45%, transparent 92%);
-    mask-image: linear-gradient(to left, #000 45%, transparent 92%);
+    -webkit-mask-image: var(--fade), linear-gradient(to left, #000 45%, transparent 92%);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--fade), linear-gradient(to left, #000 45%, transparent 92%);
+    mask-composite: intersect;
   }
-  .art--markers:is(.part--left, .part--right) { --piece: url('../art/markers.svg'); --room-below: 0rem; }
+  .art--markers:is(.part--left, .part--right) { --piece: url('../art/markers.svg'); }
   .on-dark.art--markers:is(.part--left, .part--right) { --piece: url('../art/markers-dark.svg'); }
   .art--markers:is(.part--left, .part--right)::before {
     inset: 0;
@@ -148,13 +138,12 @@
   .art--markers.part--right::before { transform: scaleX(-1); }
 }
 
-/* The leaves of a manuscript, turning: the whole open book, spine and all, stands on the section's foot, under the words or beside them */
-.art--leaves { --piece: url('../art/leaves.svg'); --wide: clamp(min(24.5rem, 102vw), 58vw, 34rem); --room-below: calc(var(--wide) * 0.72); }
+/* The leaves of a manuscript, turning: the whole open book, spine and all, stands on the section's foot, behind the words or beside them */
+.art--leaves { --piece: url('../art/leaves.svg'); --wide: clamp(min(24.5rem, 102vw), 58vw, 34rem); }
 .on-dark.art--leaves { --piece: url('../art/leaves-dark.svg'); }
 .art--leaves::before { inset: auto 0 0; height: calc(var(--wide) * 520 / 660); background: var(--piece) right bottom / var(--wide) auto no-repeat; }
 @media (min-width: 960px) {
-  .art--leaves { --wide: 38rem; --room-below: 24rem; }
-  .art--leaves:is(.part--left, .part--right) { --room-below: 0rem; }
+  .art--leaves { --wide: 38rem; }
   .art--leaves:is(.part--left, .part--right)::before { inset: 1.5rem 0 0; height: auto; background: var(--piece) right bottom / contain no-repeat; }
   .art--leaves.part--right::before { transform: scaleX(-1); }
 }

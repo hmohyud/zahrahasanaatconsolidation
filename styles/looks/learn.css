@@ -12,47 +12,51 @@
    Each is drawn twice. The large drawing stands in the room that is left
    beside words set on one side; it is drawn for one side and mirrored for
    the other. Where there is no such room, and on phones, the small drawing
-   stands at the right edge, over the heading or under the text.
+   comes in at the right edge and lies behind the words.
    ======================================================================== */
 :is(.art--library, .art--kites, .art--steelyard, .art--painting)::before {
   background: var(--gold-line);
-  -webkit-mask: var(--piece) center / 100% 100% no-repeat;
-  mask: var(--piece) center / 100% 100% no-repeat;
+  -webkit-mask: var(--fade), var(--piece) center / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--piece) center / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
 }
 
 /* ---------- small ----------
-   --k: how large, one on a phone. The room above or below keeps the text clear of the drawing; over a heading it is
-   less than the drawing's height, because the heading is short and ends beside it */
+   --k: how large, one on a phone. A heading of a word or two ends beside the drawing, which so stays strong as far as the
+   heading's line; what lies lower, or behind a longer heading, is under the veil of grounds.css */
 :is(.art--library, .art--kites, .art--steelyard, .art--painting) { --k: 1; }
-.art--library { --piece: url('../art/library-s.svg'); --room-below: calc(7.5rem * var(--k) - 2rem); }
-.art--kites { --piece: url('../art/kites-s.svg'); --room-above: calc(8.75rem * var(--k) - 4.65rem); }
-.art--steelyard { --piece: url('../art/steelyard-s.svg'); --room-above: calc(7rem * var(--k) - 4.75rem); }
-.art--painting { --piece: url('../art/painting-s.svg'); --room-above: calc(7.25rem * var(--k) - 4.75rem); }
+.art--library { --piece: url('../art/library-s.svg'); }
+.art--kites { --piece: url('../art/kites-s.svg'); }
+.art--steelyard { --piece: url('../art/steelyard-s.svg'); }
+.art--painting { --piece: url('../art/painting-s.svg'); }
+:is(.art--kites, .art--steelyard, .art--painting) { --melt: var(--from-top); }
+:is(.art--kites, .art--steelyard, .art--painting):has(> .part--brief) { --melt: linear-gradient(#000 calc(var(--strip) + 1.75rem), rgba(0, 0, 0, var(--faint)) calc(var(--strip) + 3.75rem)); }
+.art--kites:has(> .part--brief) { --k: 0.66; }
+.art--painting:has(> .part--brief) { --k: 0.72; }
 .art--library::before { right: 0; bottom: 0; width: calc(24.375rem * var(--k)); aspect-ratio: 390 / 120; }
 /* the gold is brightest on the large kite */
 .art--kites::before { right: 0; top: 0; width: calc(24.375rem * var(--k)); aspect-ratio: 390 / 140; background-size: 160% 100%; }
 .art--steelyard::before { right: 1.25rem; top: 0; width: min(21.875rem * var(--k), 100% - 2.5rem); aspect-ratio: 350 / 112; }
 .art--painting::before { right: 0; top: 0; width: calc(18.125rem * var(--k)); aspect-ratio: 290 / 116; }
+@media (max-width: 355px) { .art--kites:has(> .part--brief) { --k: 0.6; } }
+@media (max-width: 599px) { .art--steelyard:has(> .part--brief)::before { right: 1rem; width: min(15.3rem, 100% - 9rem); } }   /* the weight hangs beyond the heading */
 @media (min-width: 600px) {
   :is(.art--library, .art--kites, .art--steelyard, .art--painting) { --k: 1.4; }
+  :is(.art--kites, .art--painting):has(> .part--brief) { --k: 1.1; }
+  .art--steelyard:has(> .part--brief) { --k: 0.87; }   /* the pan ends above the first line */
 }
 
-/* A long heading fills the line, and passes under them: then it needs all the height they have, whatever ground lies before */
+/* they hang from the section's own edge, whatever ground lies before */
 @media (max-width: 959px) {
-  .part.art:is(.art--steelyard, .art--kites):not(:has(> .part--brief)) { --band-above: var(--band); }
-  .part.art--kites:not(:has(> .part--brief)) { --room-above: calc(8.75rem * var(--k) - 2rem); }
-  .part.art--steelyard:not(:has(> .part--brief)) { --room-above: calc(7rem * var(--k) - 2rem); }
-}
-@media (max-width: 719px) {
-  .part.art--painting:not(:has(> .part--brief)) { --band-above: var(--band); --room-above: calc(7.25rem * var(--k) - 2rem); }
+  .part.art:is(.art--steelyard, .art--kites, .art--painting) { --band-above: var(--band); }
 }
 
 /* ---------- large ----------
-   --in: where the drawing begins, seen from the words. Less than nothing is the gap between them and the room.
-   The least height leaves a drawing whole beside short words, and the library's tallest cupboard as far as its medallions */
+   --in: where the drawing begins, seen from the words. Less than nothing is the gap between them and the room */
 @media (min-width: 720px) {
-  .art--library:is(.part--left, .part--right) { --piece: url('../art/library.svg'); --in: -3rem; --room-below: 0rem; min-height: 27.5rem; }
-  .art--painting:is(.part--left, .part--right) { --piece: url('../art/painting.svg'); --in: max(-3rem, 100% - min(57vw, 34rem)); --room-above: 0rem; min-height: clamp(25.25rem, 35.7vw, 32.5rem); }
+  .art--library:is(.part--left, .part--right) { --piece: url('../art/library.svg'); --in: -3rem; }
+  .art--painting:is(.part--left, .part--right) { --piece: url('../art/painting.svg'); --wide: clamp(min(50vw, 30rem), 42.4vw, 38.5rem); --in: max(-3rem, 100% - var(--wide)); }
   .part--left:is(.art--library, .art--painting)::before { left: var(--in); right: auto; }
   .part--right:is(.art--library, .art--painting)::before { left: auto; right: var(--in); scale: -1 1; }
   /* the wall goes on behind the window's edge, and up behind the section's. Where that is higher than the wall (100% is the section, 40rem
@@ -69,14 +73,14 @@
     mask: linear-gradient(to top, #000 max(28.5rem, var(--edge)), transparent max(33.5rem, var(--edge) + 2rem)), var(--piece) 0 100% / 100% 40rem no-repeat;
     mask-composite: intersect;
   }
-  .art--painting:is(.part--left, .part--right)::before { top: auto; bottom: -2px; width: clamp(min(57vw, 34rem), 48vw, 43.75rem); aspect-ratio: 700 / 520; }
+  .art--painting:is(.part--left, .part--right)::before { top: auto; bottom: -2px; width: var(--wide); aspect-ratio: 700 / 520; }
 }
 @media (min-width: 960px) {
   .art--library:is(.part--left, .part--right) { --in: -4.375rem; }
-  :is(.part--left, .part--right).art--kites { --piece: url('../art/kites.svg'); --in: max(-15.4%, -5.5rem); --room-above: 0rem; min-height: min(41vw, 36.875rem); }
-  :is(.part--left, .part--right).art--steelyard { --piece: url('../art/steelyard.svg'); --in: 0; --room-above: 4.5rem; min-height: min(38vw, 39rem); }
+  :is(.part--left, .part--right).art--kites { --piece: url('../art/kites.svg'); --in: max(-15.4%, -5.5rem); }
+  :is(.part--left, .part--right).art--steelyard { --piece: url('../art/steelyard.svg'); --in: 0; }
   /* when the window is small it is the window's edge that cuts the flower, never the words */
-  .art--painting:is(.part--left, .part--right) { --in: max(-1 * min(7vw, 6.5rem), 100% - 43.75rem); }
+  .art--painting:is(.part--left, .part--right) { --in: max(-1 * min(7vw, 6.5rem), 100% - var(--wide)); }
 
   .part--left:is(.art--kites, .art--steelyard)::before { left: var(--in); right: auto; }
   .part--right:is(.art--kites, .art--steelyard)::before { left: auto; right: var(--in); }
@@ -84,11 +88,29 @@
 
   /* the house goes on behind the window's edge, and down behind the section's: beside many words more of its wall is seen */
   :is(.part--left, .part--right).art--kites::before { top: max(0.35 * (100% - min(40.9vw, 36.875rem)), 100% - min(69.4vw, 62.5rem)); width: min(222.8%, 79.5rem); aspect-ratio: 1272 / 1000; background-size: auto; }
+  .part.art--kites:is(.part--left, .part--right):not(:last-child) { min-height: min(38.5vw, 34.7rem); }   /* for the whole of its ribbon */
   /* over a heading that fills the line the weight hangs further out, between the words and the pan */
   .part.art--steelyard:not(:has(> .part--brief)) { --piece: url('../art/steelyard-far.svg'); --band-above: var(--band); }
 
-  /* as wide as the words and the room together */
-  :is(.part--left, .part--right).art--steelyard::before { grid-area: auto / 1 / auto / -1; width: 100%; aspect-ratio: 1280 / 512; opacity: 0.88; }
+  /* As wide as the words and the room together, if the section is high enough for the pan. The beam (at 0.1758 of the height)
+     hangs over the first words, by the ring above it where more of the page follows */
+  .part.art--steelyard:is(.part--left, .part--right):not(:last-child) { --room-above: 3rem; }
+  :is(.part--left, .part--right).art--steelyard::before {
+    --beam: calc(0.62 * var(--band) + 0.8 * var(--room-above, 0rem));
+    --tall: min((100% - var(--beam)) / 0.8242, (100vw - 2 * var(--to-window)) * 0.4);
+    grid-area: auto / 1 / auto / -1;
+    top: min(var(--edge, 0px), var(--beam) - 0.1758 * var(--tall));
+    left: auto;
+    right: 0;
+    width: auto;
+    height: var(--tall);
+    aspect-ratio: 1280 / 512;
+    opacity: 0.88;
+  }
+  .part--right.art--steelyard::before { left: 0; right: auto; }
+  .part.art--steelyard:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { grid-row-end: 2; }
+  /* under a title that is one with the section its long arm ends before the words */
+  .page-hero--joined + .page-main .part.art--steelyard:is(.part--left, .part--right):first-child { --edge: 100%; --fade: linear-gradient(to left, #000 calc(var(--room) - var(--to-window) - var(--gap)), transparent calc(var(--room) - var(--to-window))); }
 }
 
 /* ---------- several topics beside one photo ----------

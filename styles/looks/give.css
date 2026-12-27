@@ -56,13 +56,19 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
   -webkit-mask: var(--piece) right bottom / contain no-repeat;
   mask: var(--piece) right bottom / contain no-repeat;
 }
+/* the veil of grounds.css over the drawing over nothing */
+.part:is(.art--ears, .art--sunlight, .art--bridge)::before {
+  -webkit-mask: var(--fade), var(--piece) right bottom / contain no-repeat, linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--piece) right bottom / contain no-repeat, linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
+}
 
-/* Seven ears from one grain. They stand on the foot of the section and bow over the words; under a phone's
+/* Seven ears from one grain. They stand on the foot of the section and bow over the words; behind a phone's
    words they bow low along the foot */
-.part.art--ears { --room-below: min(56.2vw - 1.4rem, 20rem); }
+.part.art--ears { --faint: 0.2; }
 .part.art--ears::before { --piece: url('../art/ears-low.svg'); inset: auto 0 0 auto; width: min(100%, 38rem); aspect-ratio: 420 / 236; }
 @media (min-width: 960px) {
-  .part.art--ears { --room-below: 0rem; }
   .part.art--ears::before {
     --piece: url('../art/ears.svg');
     grid-column: 1 / auto;
@@ -73,14 +79,15 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
     aspect-ratio: 880 / 774;
   }
   /* beside words that end anywhere they keep to their own room; under a title that is one with the opening the first words are few */
-  .part.part--left.art--ears:not(.page-hero--joined + .page-main .part:first-child)::before { grid-column: 2 / auto; left: calc(-0.8 * clamp(3.5rem, 7vw, 6.5rem)); max-width: none; aspect-ratio: auto; }
-  .part.part--right.art--ears::before { grid-column: auto / 2; right: calc(-0.8 * clamp(3.5rem, 7vw, 6.5rem)); left: clamp(-9.5rem, 74vw - 65rem, 0px); max-width: none; aspect-ratio: auto; scale: -1 1; }
+  .part.part--left.art--ears:not(.page-hero--joined + .page-main .part:first-child)::before { grid-column: 2 / auto; right: 0; left: calc(-0.8 * clamp(3.5rem, 7vw, 6.5rem)); max-width: none; aspect-ratio: auto; }
+  .part.part--right.art--ears::before { grid-column: auto / 2; right: calc(-0.8 * clamp(3.5rem, 7vw, 6.5rem)); left: 0; max-width: none; aspect-ratio: auto; scale: -1 1; }
 }
 
 /* The light of a hall's windows, lying on the floor from the right edge towards the words; on a tablet it lies beside the title,
-   and on a phone it falls in over it */
-.part.art--sunlight { --room-above: 13rem; }
-.part.art--sunlight::before { --piece: url('../art/sunlight-mid.svg'); inset: calc(var(--room-above) - 17.25rem) 0 auto auto; width: 21rem; aspect-ratio: 336 / 300; background: var(--color-accent); }
+   and on a phone it falls in over it. In a section with no such title it lies behind the first words */
+.part.art--sunlight { --melt: var(--from-top); --sunk: 4.25rem; }
+.page-hero--joined + .page-main .part.art--sunlight:first-child { --fade: linear-gradient(#000 0 0); }
+.part.art--sunlight::before { --piece: url('../art/sunlight-mid.svg'); inset: calc(var(--room-above, 13rem) - 17.25rem) 0 auto auto; width: 21rem; aspect-ratio: 336 / 300; background: var(--color-accent); }
 @media (max-width: 599px) and (prefers-contrast: no-preference) and (forced-colors: none) {
   .page-hero--joined + .page-main .part.art--sunlight:first-child::before { display: none; }
   .page-hero--joined:has(+ .page-main .part.art--sunlight:first-child)::before {
@@ -102,14 +109,14 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
   .page-hero--joined + .page-main .part.art--sunlight:first-child::before { --piece: url('../art/sunlight.svg'); inset: calc(var(--room-above) + 1.25rem - 44.6vw) 0 auto auto; width: 47vw; aspect-ratio: 760 / 720; }
 }
 @media (min-width: 960px) {
-  .part.art--sunlight { --room-above: 0rem; }
+  .part.art--sunlight { --sunk: 0rem; }
   .part.art--sunlight::before { --piece: url('../art/sunlight.svg'); inset: auto 0 2.5rem auto; width: min(47.5rem, 48.5vw); aspect-ratio: 760 / 720; }
   .part.part--right.art--sunlight::before { inset: auto auto 2.5rem 0; scale: -1 1; }
   /* where the section is higher than the sheet, the farthest light dies out before the sheet's edge cuts it */
   .part.art--sunlight:not(.page-hero--joined + .page-main .part:first-child)::before {
-    -webkit-mask: linear-gradient(transparent 1%, #000 24%), var(--piece) right bottom / contain no-repeat;
+    -webkit-mask: var(--fade), linear-gradient(transparent 1%, #000 24%), var(--piece) right bottom / contain no-repeat;
     -webkit-mask-composite: source-in;
-    mask: linear-gradient(transparent 1%, #000 24%), var(--piece) right bottom / contain no-repeat;
+    mask: var(--fade), linear-gradient(transparent 1%, #000 24%), var(--piece) right bottom / contain no-repeat;
     mask-composite: intersect;
   }
 }
@@ -156,17 +163,17 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
   .art--rope > .part-words:has(> .prose > ol) { padding-right: 1.25rem; }
   .art--rope > .part-words > .prose > ol { --foot: calc(100% + 0.4rem); clip-path: polygon(0 -99rem, 100% -99rem, 100% 199rem, calc(100% - 1.9rem) 199rem, calc(100% - 1.9rem) var(--foot), 0 var(--foot)); }
 }
-/* without a list it comes down over the words, from the upper corner, and dissolves before it opens */
+/* without a list it comes down behind the words, from the upper corner, and dissolves before it opens */
 @media (max-width: 59.99em) {
-  .part.art--rope:not(:has(> .part-words > .prose > ol)) { --piece: url('../art/rope.svg'); --band-above: var(--band); --room-above: 10.5rem; }
+  .part.art--rope:not(:has(> .part-words > .prose > ol)) { --piece: url('../art/rope.svg'); --band-above: var(--band); --melt: var(--from-top); }
   .part.art--rope:not(:has(> .part-words > .prose > ol))::before {
     display: block;
     inset: 0 0 auto auto;
     width: 24rem;
     height: 13rem;
-    -webkit-mask: linear-gradient(to top, transparent, #000 4rem), var(--piece) 100% -5.5rem / 24rem 40.5rem no-repeat;
+    -webkit-mask: var(--fade), linear-gradient(to top, transparent, #000 4rem), var(--piece) 100% -5.5rem / 24rem 40.5rem no-repeat;
     -webkit-mask-composite: source-in;
-    mask: linear-gradient(to top, transparent, #000 4rem), var(--piece) 100% -5.5rem / 24rem 40.5rem no-repeat;
+    mask: var(--fade), linear-gradient(to top, transparent, #000 4rem), var(--piece) 100% -5.5rem / 24rem 40.5rem no-repeat;
     mask-composite: intersect;
   }
 }
@@ -188,17 +195,24 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
 }
 
 /* A bridge whose arches grow towards the right edge. It starts low under the words and stands beside them at the end */
-.part.art--bridge { --room-below: 59.5vw; }
 .part.art--bridge::before { --piece: url('../art/bridge-low.svg'); inset: auto 0 0 auto; width: 100%; aspect-ratio: 420 / 250; }
+@media (max-width: 599.98px) {
+  .part.art--bridge:not(:last-child) { --room-below: 9rem; --strip: calc(var(--band) + var(--room-below)); }   /* a phone shows its arches under the words */
+}
 @media (min-width: 600px) {
-  .part.art--bridge { --room-below: 34vw; }
   .part.art--bridge::before { --piece: url('../art/bridge.svg'); aspect-ratio: 1440 / 560; }
 }
 @media (min-width: 960px) {
-  .part.art--bridge { --room-below: clamp(6.9rem, 11.7rem - 5.3vw, 8.5rem); }
-  .part.art--bridge::before { grid-column: 1 / auto; width: min(100vw, clamp(60rem, 84vw, 84rem)); }
-  .part.art--bridge:not(.page-hero--joined + .page-main .part:first-child) { --room-below: clamp(8.9rem, 13.7rem - 5.3vw, 10.5rem); }   /* clear of a last line that is full */
-  .part.part--right.art--bridge { --room-below: clamp(10.5rem, 6.5rem + 6vw, 14rem); }   /* the words stand over its far end, which is wider there */
+  /* its first arches pass under the words */
+  .part.art--bridge:not(:last-child) { --room-below: 5.5rem; --strip: calc(var(--band) + var(--room-below)); }
+  .part.art--bridge::before {
+    grid-column: 1 / auto;
+    width: min(100vw, clamp(60rem, 84vw, 84rem));
+    -webkit-mask: var(--piece) 0 0 / 100% 100% no-repeat, var(--seen);
+    -webkit-mask-composite: source-in, source-over, source-over;
+    mask: var(--piece) 0 0 / 100% 100% no-repeat, var(--seen);
+    mask-composite: intersect, add;
+  }
   .part.part--right.art--bridge::before { grid-column: auto / -1; inset: auto auto 0 0; scale: -1 1; }
 }
 

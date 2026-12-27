@@ -7,67 +7,71 @@
      .art--pond        water lilies on a pond, from above, its rings opening towards the words
      .topics--beside   short topics below each other, beside the gallery above them
 
-   How a drawing is described (--drawing, --lay, --fade, --art, --room-below) is
+   How a drawing is described (--drawing, --lay, --fade, --art) is
    said in styles/looks/grounds.css. They are drawn for the room beside the words
    (.part--left, .part--right). A position in --lay has two parts, never three ("right 2rem bottom"):
    Firefox does not take three in a mask, and would show the sheet of gold without its drawing.
    ======================================================================== */
 
+/* The empty layer last: Chrome leaves a drawing that does not arrive out of the mask, and the fade by itself would show a
+   sheet of gold */
 :is(.art--pot, .art--herbs, .art--pond)::before {
   background: var(--gold-line);
-  -webkit-mask: var(--drawing) var(--lay);
-  mask: var(--drawing) var(--lay);
-  opacity: var(--art);
-}
-/* The steam dissolves at the upper edge of its room, wherever that is. The empty layer last: Chrome leaves a drawing that
-   does not arrive out of the mask, and the fade by itself would show a sheet of gold */
-.art--pot::before {
   -webkit-mask: var(--fade), var(--drawing) var(--lay), linear-gradient(transparent 0 0);
   -webkit-mask-composite: source-in, source-over;
   mask: var(--fade), var(--drawing) var(--lay), linear-gradient(transparent 0 0);
   mask-composite: intersect, add;
+  opacity: var(--art);
 }
 
-/* ---------- under the words, which leave them room: on every phone, and where the words have no side ---------- */
-.art--pot { --drawing: url('../art/pot.svg'); --lay: 0 calc(100% + 2rem) / 25rem auto no-repeat; --fade: linear-gradient(to top, #000 74%, transparent 98%); --art: 0.86; --room-below: 15.5rem; }
-.art--herbs { --drawing: url('../art/herbs-low.svg'); --lay: right bottom / 25rem auto no-repeat; --art: 1; --room-below: 10.5rem; }
-.art--pond { --drawing: url('../art/pond-low.svg'); --lay: right bottom / 30rem auto no-repeat; --art: 1; --room-below: 12.5rem; }
-:is(.art--pot, .art--herbs, .art--pond)::before { inset: auto 0 0; height: calc(var(--band) + var(--room-below) - 0.5rem); }
+/* ---------- behind the words, on the foot: on every phone, and where the words have no side ---------- */
+.art--pot { --drawing: url('../art/pot.svg'); --lay: 0 calc(100% + 2rem) / 25rem auto no-repeat; --art: 0.86; --tall: 19rem; --melt: linear-gradient(to top, var(--stops) 72%, transparent 98%); }   /* its steam dissolves */
+.art--herbs { --drawing: url('../art/herbs-low.svg'); --lay: right bottom / 25rem auto no-repeat; --art: 1; --tall: 12.8rem; }
+.art--pond { --drawing: url('../art/pond-low.svg'); --lay: right bottom / 30rem auto no-repeat; --art: 1; --tall: 15rem; }
+:is(.art--pot, .art--herbs, .art--pond)::before { inset: auto 0 0; height: var(--tall); }
 /* between a phone and a wide screen the pot and the pond grow with the window */
 @media (min-width: 600px) and (max-width: 959.98px) {
-  .art--pot { --lay: 0 calc(100% + 3rem) / 66vw auto no-repeat; --room-below: calc(8rem + 24vw); }
-  .art--pond { --lay: right bottom / 82vw auto no-repeat; --room-below: calc(41vw - var(--band) + 1rem); }
+  .art--pot { --lay: 0 calc(100% + 3rem) / 66vw auto no-repeat; --tall: calc(10rem + 24vw); }
+  .art--pond { --lay: right bottom / 82vw auto no-repeat; --tall: 41vw; }
 }
-/* a tablet held upright: the plants stand beside the words as on a wide screen. The window's edge cuts the outermost, and the words leave a strip at the foot for the roots */
+/* a tablet held upright: the plants stand beside the words as on a wide screen. The window's edge cuts the outermost, and their roots run under the words */
 @media (min-width: 720px) and (max-width: 959.98px) {
-  .part--tablet.art--herbs { --drawing: url('../art/herbs.svg'); --lay: calc(100% + 21vw - 2.5rem) 100% / auto min(100%, 34vw + 8rem) no-repeat; --room-below: 4rem; }
+  .part--tablet.art--herbs { --drawing: url('../art/herbs.svg'); --lay: calc(100% + 21vw - 2.5rem) calc(100% + 1rem) / auto min(100%, 34vw + 8rem) no-repeat; }
   .part--tablet:is(.part--left, .part--right).art--herbs::before { grid-column: auto; inset: 0; height: auto; }
   .part--tablet.part--right.art--herbs::before { scale: -1 1; }
 }
+/* (from here on there are fewer lines, and the plants are lower: the stalk of the outermost stays in the window) */
+@media (min-width: 880px) and (max-width: 959.98px) { .part--tablet.art--herbs { --lay: calc(100% + 6rem) calc(100% + 1rem) / auto min(100%, 34vw + 8rem) no-repeat; } }
 
 @media (min-width: 960px) {
-  .art--pot { --lay: 0 calc(100% + 4rem) / 44rem auto no-repeat; --room-below: 17rem; }
-  .art--herbs { --drawing: url('../art/herbs.svg'); --lay: right bottom / auto 100% no-repeat; --room-below: 18rem; }
-  .art--pond { --lay: right bottom / 40rem auto no-repeat; --room-below: 15.5rem; }
+  .art--pot { --lay: 0 calc(100% + 4rem) / 44rem auto no-repeat; --tall: 21rem; }
+  .art--herbs { --drawing: url('../art/herbs.svg'); --lay: right bottom / auto 100% no-repeat; --tall: 22rem; }
+  .art--pond { --lay: right bottom / 40rem auto no-repeat; --tall: 20rem; }
 
   /* ---------- beside the words ----------
      the pot is drawn for the room on the left, the plants and the pond for the one on the right; on the other side they are turned over.
-     From the window's edge into the gap before the words, on a band high enough for the steam */
-  :is(.part--left, .part--right).art--pot { --lay: left bottom / 100% auto no-repeat; --fade: linear-gradient(to top, #000 84%, transparent); --room-below: 0rem; grid-template-rows: minmax(40rem, auto); }
+     From the window's edge into the gap before the words */
+  :is(.part--left, .part--right).art--pot { --lay: left bottom / 100% auto no-repeat; --fade: linear-gradient(to top, #000 84%, transparent); }
   :is(.part--left, .part--right).art--pot::before { inset: 0 -3.5rem 0 0; height: auto; }
   .part--left.art--pot::before { inset: 0 0 0 -3.5rem; scale: -1 1; }
 
-  /* the whole section is theirs: they grow beside the words, and the words leave a strip at the foot for the roots.
+  /* the whole section is theirs: they grow beside the words, and their roots run along the foot, under the words.
      On a narrow window the outermost is cut by its edge, so that the seedling keeps clear of the words. In pixels: the
      room beside the words stays the same for a reader who has set larger letters, and so do the plants */
-  :is(.part--left, .part--right).art--herbs { --lay: calc(100% - min(0px, (100vw - 1440px) * 0.24)) 100% / auto min(100%, 20vw + 270px) no-repeat; --room-below: 3rem; grid-template-rows: minmax(22rem, auto); }
+  :is(.part--left, .part--right).art--herbs { --lay: calc(100% - min(0px, (100vw - 1440px) * 0.24)) 100% / auto min(100%, 20vw + 270px) no-repeat; }
   :is(.part--left, .part--right).art--herbs::before { grid-area: auto; inset: 0; height: auto; }
 
-  /* the section is a window on the pond, high enough for the two large leaves: its edges cut the rest; towards the words the rings fade */
-  :is(.part--left, .part--right).art--pond { --drawing: url('../art/pond.svg'); --lay: calc(100% - min(0px, (100vw - 1440px) * 0.15)) 50% / clamp(35rem, 45.5vw, 41rem) auto no-repeat; --room-below: 0rem; grid-template-rows: minmax(26rem, auto); }
+  /* the section is a window on the pond: its edges cut what they cut; towards the words the rings fade */
+  :is(.part--left, .part--right).art--pond { --drawing: url('../art/pond.svg'); --lay: calc(100% - min(0px, (100vw - 1440px) * 0.15)) 50% / clamp(35rem, 45.5vw, 41rem) auto no-repeat; }
   :is(.part--left, .part--right).art--pond::before { inset: 0 0 0 -5rem; height: auto; }
   .part--right.art--pond::before { inset: 0 -5rem 0 0; }
   .part--right:is(.art--herbs, .art--pond)::before { scale: -1 1; }
+}
+@media (min-width: 960px) and (max-width: 1199px) {   /* here the roots would underline the last words */
+  :is(.part--left, .part--right).art--herbs { --lay: calc(100% - min(0px, (100vw - 1440px) * 0.24)) calc(100% + 1rem) / auto min(100%, 20vw + 270px) no-repeat; }
+}
+@media (min-width: 1300px) {   /* here a crumb of the lowest leaf would show at the foot */
+  :is(.part--left, .part--right).art--pond { --lay: calc(100% - min(0px, (100vw - 1440px) * 0.15)) calc(50% + 1.2rem) / clamp(35rem, 45.5vw, 41rem) auto no-repeat; }
 }
 @media (min-width: 1700px) {
   :is(.part--left, .part--right).art--pot { --lay: left bottom / 88% auto no-repeat; }

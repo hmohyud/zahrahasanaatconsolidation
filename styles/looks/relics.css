@@ -4,7 +4,7 @@
    scripts/ornaments/relics.mjs; they are masks over a sheet of gold, as wide
    as the window, heavy beside the words and light where they pass them.
 
-   Along the foot, their light end under the words:
+   Along the foot, their light end behind the words:
      .art--threads   cloth half woven, its loose threads running out
      .art--roofs     the roofs of Cairo, still being drawn towards the words
      .art--wall      a wall with stepped merlons that comes down like a stair
@@ -14,7 +14,7 @@
      .art--filigree  a wheel of curled wire; one wire runs on over the words
      .art--lamps     a great ring of glass lamps that turns beside the words
    ======================================================================== */
-.art--threads { --piece: url('../art/threads.svg'); --high: 520; } /* its height, for a width of 1440 */
+.art--threads { --piece: url('../art/threads.svg'); --high: 520; --melt: linear-gradient(to top, var(--stops), transparent 90%); } /* --high: its height, for a width of 1440. Behind words the cloth has no hard edge */
 .art--roofs { --piece: url('../art/roofs.svg'); --high: 520; }
 .art--wall { --piece: url('../art/wall.svg'); --high: 520; }
 .art--water { --piece: url('../art/water.svg'); --high: 520; }
@@ -27,42 +27,37 @@
   width: var(--wide);
   aspect-ratio: 1440 / var(--high);
   background: var(--gold-line);
-  -webkit-mask: var(--piece) center / 100% 100% no-repeat;
-  mask: var(--piece) center / 100% 100% no-repeat;
+  -webkit-mask: var(--fade), var(--piece) center / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--piece) center / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
 }
 .art:is(.art--cloth, .art--filigree, .art--lamps)::before { inset-block: 0 auto; }
 .on-dark.art--lamps::before { background-size: 135% 100%; } /* the light of the sheen falls on the nearest lamp */
 /* drawn for words on the left */
 .part--right:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps)::before { inset-inline: 0 auto; transform: scaleX(-1); }
 
-/* After a section on the same ground, too, those from the top keep all the room over the words, and what hangs has an edge to hang from */
-.part.art:is(.art--cloth, .art--filigree, .art--lamps) { --band-above: var(--band); }
+/* After a section on the same ground, too, those from the top have the section's own edge, and what hangs has a line to hang from */
+.part.art:is(.art--cloth, .art--filigree, .art--lamps) { --band-above: var(--band); --melt: var(--from-top); }
 .part.art:is(.art--cloth, .art--lamps) { --light: 0%; margin-top: 0; border-top: 1px solid var(--color-border); }
 
-/* In one column the words make room under or over them, and a phone has only the heavy end in its window */
-.art:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps) { --wide: clamp(38rem, 100vw, 120rem); --room-below: calc(var(--wide) * 0.32 - 1rem); }
-.art:is(.art--cloth, .art--filigree, .art--lamps) { --room-below: 0rem; }
-.art.art--cloth { --room-above: calc(var(--wide) * 0.33 - 0.5rem); }
+/* In one column they lie behind the words, and a phone has only the heavy end in its window */
+.art:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps) { --wide: clamp(38rem, 100vw, 120rem); }
+.art.art--cloth { --sunk: calc(var(--wide) * 0.1); }
 .art.art--cloth::before { margin-top: calc(var(--wide) * -0.1); }
-.art.art--filigree { --wide: clamp(34rem, 100vw, 120rem); --room-above: calc(var(--wide) * 0.36 - 1rem); }
-.art.art--lamps { --wide: clamp(40rem, 100vw, 120rem); --room-above: calc(var(--wide) * 0.4 - 1rem); }
+.art.art--filigree { --wide: clamp(34rem, 100vw, 120rem); }
+.art.art--lamps { --wide: clamp(40rem, 100vw, 120rem); }
 
 /* on a tablet a few words stand beside the cloth */
 @media (min-width: 680px) and (max-width: 959px) {
-  .part.art.art--cloth:has(> .part-words:only-child):not(:has(p:nth-of-type(3))) { --wide: 125vw; --room-above: 0rem; display: grid; align-content: center; min-height: 40vw; padding-left: 41vw; }
+  .part.art.art--cloth:has(> .part-words:only-child):not(:has(p:nth-of-type(3))) { --wide: 125vw; --fade: linear-gradient(#000 0 0); padding-left: 41vw; }
 }
 
-/* Beside the words the section is as tall as the drawing, or taller */
+/* Beside the words: its light end is gone before the window's other edge */
 @media (min-width: 960px) {
   .art:is(.art--cloth, .art--filigree, .art--lamps) { --wide: 72vw; }
-  .art.art--lamps { --room-above: calc(var(--wide) * 0.29); } /* words in the middle pass the lamps on their left */
-  .art:is(.part--left, .part--right):is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps) { --wide: min(100vw, 120rem); --room-above: 0rem; --room-below: 0rem; min-height: calc(var(--wide) * var(--high) / 1440); }
+  .art:is(.part--left, .part--right):is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps) { --wide: min(88vw, 108rem); }
+  /* whole, however few words there are */
+  .art:is(.part--left, .part--right):is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps)::before { width: auto; height: min(100%, var(--wide) * var(--high) / 1440); }
   .art--cloth:is(.part--left, .part--right)::before { margin-top: 0; }
-  /* clear of a last line that is full: only one paragraph ends well above them */
-  .part.art.art--wall:is(.part--left, .part--right) { --room-below: 3.5rem; }
-  .part.art.art--threads:is(.part--left, .part--right):not(:has(> .part-words > .prose:not(.prose--lead):only-child > p:only-child)) { --room-below: 1.5rem; }
-}
-/* Where the drawings are left out (grounds.css) no room is kept for them */
-@media (prefers-contrast: more), (forced-colors: active) {
-  .part.art:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps) { --room-above: 0rem; --room-below: 0rem; min-height: 0; }
 }

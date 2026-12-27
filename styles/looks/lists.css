@@ -69,7 +69,7 @@ ul.list > li::before { content: '\25C6'; font-size: 0.45rem; }
   .page-content .part > .list--beside { grid-area: 1 / var(--list); margin-top: 0; }
   /* with a drawing the list stands where other sections have their words, and they stand over the drawing: the longer the
      list, the more room there is under them (lib/looks.mjs: UNDER_WORDS) */
-  .part.art:has(> .part-words + .list--beside) { grid-template-rows: auto minmax(clamp(18rem, 26vw, 30rem), 1fr); }
+  .part.art:has(> .part-words + .list--beside) { grid-template-rows: auto 1fr; }
   .page-content .art > .list--beside { grid-row-end: span 2; }
   .part.art:has(> .list--beside)::before, .part.art:has(> .list--beside)::after { grid-row: 2 / auto; }
   .part.art:has(> .list--beside + *)::before, .part.art:has(> .list--beside + *)::after { grid-row-end: 3; }

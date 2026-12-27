@@ -68,14 +68,17 @@
 .home-words > p { font-size: clamp(1.02rem, 0.95rem + 0.3vw, 1.2rem); line-height: 1.75; }
 .home-head p { margin-top: 0.9rem; font-size: clamp(1rem, 0.9rem + 0.3vw, 1.2rem); text-wrap: balance; }
 
-/* A drawing lies behind the words: --piece says which. It is a mask, and the gold shines through it */
+/* A drawing lies behind the words: --piece says which. It is a mask, and the gold shines through it; where words stand on it
+   --fade makes it faint (styles/looks/grounds.css) */
 .home--drawn::before, .home--drawn .figure--first::before {
   position: absolute;
   z-index: -1;
   pointer-events: none;
   background: var(--gold-line);
-  -webkit-mask: var(--piece) 0 0 / 100% 100% no-repeat;
-  mask: var(--piece) 0 0 / 100% 100% no-repeat;
+  -webkit-mask: var(--fade), var(--piece) 0 0 / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--piece) 0 0 / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
 }
 
 /* ---------- WELCOME ---------- */
@@ -200,8 +203,11 @@
   .home-words, .home-head { text-align: center; }
   .home-head { margin-bottom: 2rem; }
 
-  .home-welcome.home--drawn { padding-top: calc(178 * var(--p)); }
-  .home-welcome.home--drawn::before { --piece: url('./art/home-lattice-phone.svg'); width: 100%; aspect-ratio: 390 / 164; }
+  /* the lattice hangs from the upper edge by its lower half, over the first words */
+  .home-welcome.home--drawn { --sunk: calc(80 * var(--p)); }
+  .home-welcome.home--drawn::before { --piece: url('./art/home-lattice-phone.svg'); --fade: var(--from-top); top: calc(-1 * var(--sunk)); width: 100%; aspect-ratio: 390 / 164; }
+  /* a phone shows more of it, in some room above them that grows as the drawing does */
+  @media (max-width: 599.98px) { .home-welcome.home--drawn { --room-above: max(4.8rem, 144 * var(--p) - 4.2rem); --sunk: calc(20 * var(--p)); --strip: calc(var(--space) + var(--room-above)); } }
   .home-welcome h2 { font-size: calc(34 * var(--p)); }
   .home-welcome .home-words p { line-height: 1.68; }
   .home-points { --u: 0.8px; margin-top: 1.75rem; }
@@ -254,20 +260,22 @@
     aspect-ratio: 390 / 340;
   }
 
-  /* the plait lies between the photo and the words */
+  /* the plait comes in from the right, where the short line over the heading leaves room, and its leaves run on behind the words */
   .home-feature { padding-top: 0; }
   .home-feature .home-words { padding-top: 3rem; text-align: left; }
   .home-feature h2 { font-size: min(var(--title), 38 * var(--p)); }
-  .home-feature.home--drawn .home-words { padding-top: calc(192 * var(--p)); }
   .home-feature .feature-media { height: calc(260 * var(--p)); margin-inline: calc(-1 * var(--side)); }
-  .home-feature.home--drawn::before { --piece: url('./art/home-plait-phone.svg'); content: ''; top: calc(262 * var(--p)); left: 0; width: 100%; aspect-ratio: 390 / 176; }
+  .home-feature.home--drawn { --strip: 2.4rem; --faint: 0.17; --sunk: calc(26 * var(--p)); }
+  .home-feature.home--drawn:not(.on-dark) { --color-accent-deep: #5e470a; --color-muted: #5d5446; }
+  .home-feature.home--drawn::before { --piece: url('./art/home-plait-phone.svg'); --fade: var(--from-top); content: ''; top: calc(260 * var(--p) - var(--sunk)); left: 0; width: 100%; aspect-ratio: 390 / 176; scale: -1 1; }
 
   .home-stories .btn { display: flex; width: max-content; margin: 2rem auto 0; }
   .home-stories .story-grid .story-card--vine .story-picture { flex: 0 1 8rem; min-height: 8rem; }
 
   .home-call .btn-group { justify-content: center; }
-  .home-call.home--drawn { padding-bottom: calc(424 * var(--p)); }
-  .home-call.home--drawn::before { --piece: url('./art/home-doors-phone.svg'); width: 100%; aspect-ratio: 390 / 404; }
+  .home-call.home--drawn { --faint: 0.14; }   /* bright lines */
+  .home-call.home--drawn.on-dark { --color-muted: #e6dcc3; }
+  .home-call.home--drawn::before { --piece: url('./art/home-doors-phone.svg'); --fade: var(--from-foot); width: 100%; aspect-ratio: 390 / 404; }
 }
 
 /* ==================== FROM 720px ON ==================== */
@@ -362,9 +370,9 @@
   .home-call .home-words { grid-column: 1 / 8; }
   .home-call .btn-group { justify-content: flex-start; }
   .home-call.home--drawn { padding-block: 0; }
-  .home-call.home--drawn > .container { align-content: center; min-height: calc(780 * var(--k)); padding-block: 5rem; }
+  .home-call.home--drawn > .container { align-content: center; min-height: calc(640 * var(--k)); padding-block: 5rem; }
   .home-call.home--drawn .home-words { max-width: calc(640 * var(--k)); }
-  .home-call.home--drawn::before { --piece: url('./art/home-doors.svg'); width: calc(770 * var(--k)); aspect-ratio: 770 / 755; }
+  .home-call.home--drawn::before { --piece: url('./art/home-doors.svg'); width: calc(632 * var(--k)); aspect-ratio: 770 / 755; }
 }
 
 @media (min-width: 960px) {
@@ -384,9 +392,6 @@
   .home-feature .feature-media { grid-column-end: 8; }
   .home-feature .home-words { --from: 7; grid-column-start: 8; }
 }
-
-/* The arch that leads back to the top stands in the middle on a tablet: the steps end at it */
-@media (min-width: 720px) and (max-width: 959.98px) { .home-call.home--drawn::before { clip-path: inset(0 0 0 calc(770 * var(--k) - var(--window) / 2)); } }
 
 /* ==================== WITHOUT ORNAMENT ==================== */
 @media (prefers-contrast: more), (forced-colors: active) {

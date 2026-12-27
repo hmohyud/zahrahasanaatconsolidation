@@ -233,11 +233,12 @@
 .page-content--story :is(.prose--lead, .lead) { --initial: 2; --initial-size: 3.28em; font: 500 clamp(1.5rem, 1.1rem + 0.9vw, 1.85rem) / 1.42 var(--font-display); }
 
 /* The end: a drawing of what the story is about (lib/ornament.ts: endingFor) comes in from the edge of the
-   window and hangs over into what follows, by --below, but not as far as the cards there. Two columns of
-   words leave it their last corner; under photos, films and other words it has a strip of its own. */
+   window and hangs over into what follows, by --below, but not as far as the cards there. It asks for no room: its
+   upper part lies behind the last words, under the veil of styles/looks/grounds.css. Photos and films would hide it:
+   after them it has a strip of its own on a wide screen, and a smaller one on a phone. */
 .more-stories > .container { position: relative; }
 .page-main:has(.page-content--story > .part--sand:last-child) + .more-stories { background: var(--color-background); }
-.ending > .part:last-child:not(.art, .on-dark) { --size: min(45.2vw, 44rem); --below: min(var(--size) * var(--hang, 0.394), 14.5rem); position: relative; isolation: isolate; padding-bottom: max(var(--band), var(--size) * 0.644 - var(--below)); }
+.ending > .part:last-child:not(.art, .on-dark) { --size: min(45.2vw, 44rem); --below: min(var(--size) * var(--hang, 0.394), 14.5rem); --sunk: var(--below); --faint: 0.2; position: relative; isolation: isolate; }
 .ending > .part:last-child:not(.art, .on-dark)::after {
   content: '';
   position: absolute;
@@ -247,18 +248,46 @@
   width: var(--size);
   aspect-ratio: 652 / 420;
   background: var(--wide) 0 0 / 100% 100% no-repeat;
+  -webkit-mask: var(--from-foot);
+  mask: var(--from-foot);
   pointer-events: none;
 }
+/* the paper of a document takes the colour of the page (styles/looks/photos.css), but not the drawing, which goes on behind it.
+   Only a logo has the page itself around it */
+.ending > .part:last-child:not(.art, .on-dark, .part--photo) .frame--sheet .frame:not(:has(img[src*='logo'])) { isolation: isolate; background: var(--cloth); }
 /* (with no other stories to follow, as in the editor, it ends with the text) */
-.page-main:not(:has(+ .more-stories)) .ending > .part:last-child:not(.art, .on-dark) { --below: 0px; }
+.page-main:not(:has(+ .more-stories)) .ending > .part:last-child:not(.art, .on-dark) { --below: 0px; --faint: 0.2; }
 @media (max-width: 959px) {
   /* (the heading that follows does not shrink with it: on a small phone it hangs over less) */
   .ending > .part:last-child:not(.art, .on-dark) { --size: min(79vw, 25rem); --below: calc(var(--size) * 0.311 - max(0px, 390px - 100vw) * 0.55); }
   .ending > .part:last-child:not(.art, .on-dark)::after { aspect-ratio: 308 / 200; background-image: var(--small); }
+  /* what is left of these two under a photo says nothing: they are smaller, and hang whole from the end of the words or photos */
+  :is(.ending--optics, .ending--miswak) > .part:last-child:not(.art, .on-dark) { --size: min(60vw, 17rem); --below: calc(var(--size) * 0.595 - var(--band) + 0.35rem); --faint: 1; }
+}
+/* and the letter under a document, whose empty paper cannot be told from the page: it would seem to be cut in the open */
+@media (max-width: 759px) {
+  .ending--letters > .part:last-child:not(.art, .on-dark):has(.frame--sheet) { --size: min(60vw, 17rem); --below: calc(var(--size) * 0.52 - var(--band) + 0.35rem); --faint: 1; }
+}
+/* the others have a small strip under a photo or a film on a phone, too: as high as what stands of the drawing above the
+   section's foot, so that no photo hides its top. (Without a drawing --size is nothing, and so is the strip) */
+@media (max-width: 599.98px) {
+  .ending:not(.ending--optics, .ending--miswak, .ending--letters) > .part:last-child:not(.art, .on-dark):has(> :is(.gallery, .video):last-child, > :is(.prose, .titled):last-child > p:last-child img, > .media-row:last-child > .media-row-body:empty) { --room-below: clamp(0px, var(--size) * 0.62 - var(--below) - var(--band), var(--size)); --strip: calc(var(--band) + var(--room-below) + 0.5rem); }
 }
 @media (min-width: 960px) {
-  .ending > .part:last-child:not(.art, .on-dark):has(> :is(.prose--columns, .media-row--even):last-child) { --below: calc(var(--size) * 0.288); padding-bottom: var(--band); }
-  .ending > .part:last-child:not(.art, .on-dark) > :is(.prose--columns, .media-row--even):last-child::after { content: ''; display: block; height: max(var(--size) * 0.26, var(--size) * 0.644 - var(--below) - var(--band)); }
+  /* 1rem below the last photo; --air is what the drawing's own sheet leaves free above it, as a share of its width. The strip
+     (--under) is the section's, or, after a photo that ends the columns of a text, the last piece of its column … */
+  .ending > .part:last-child:not(.art, .on-dark) { --under: calc(max(var(--band), 1rem + var(--size) * (0.644 - var(--air, 0.02)) - var(--below)) - var(--band)); }
+  .ending > .part:last-child:not(.art, .on-dark):has(> :is(.gallery, .video, .media-row:not(.media-row--inset)):last-child) { padding-bottom: calc(var(--band) + var(--under)); }
+  .ending > .part:last-child:not(.art, .on-dark) > :is(.prose:has(> p:last-child img), .media-row--even:has(> .media-row-body:empty)):last-child::after { content: ''; display: block; height: var(--under); break-before: avoid; break-inside: avoid; }
+  .page-content.ending > .part:last-child:not(.art, .on-dark) > .media-row--even:last-child > .media-row-media:has(+ .media-row-body:empty) { margin-bottom: 0; }
+  /* … or, beside words, the photo's. They stand at the middle of the photo alone: what they leave free is first of all under them.
+     When they are longer than it is, there is room enough */
+  .page-content.ending > .part:last-child:not(.art, .on-dark) > .media-row--right:not(.media-row--even):last-child > .media-row-media { margin-bottom: var(--under); }
+  .ending > .part:last-child:not(.art, .on-dark) > .media-row--right:not(.media-row--even):last-child > .media-row-before:has(~ .media-row-body:empty) { grid-row: 1 / -1; display: flex; flex-direction: column; }
+  .ending > .part:last-child:not(.art, .on-dark) > .media-row--right:not(.media-row--even):last-child > .media-row-before:has(~ .media-row-body:empty)::after { content: ''; flex: 1 0 0; max-height: var(--under); }
+  .page-content.ending > .part:last-child:not(.art, .on-dark) > .media-row--right:not(.media-row--even):last-child > .media-row-before:has(~ .media-row-body:empty) > :first-child { margin-top: auto; }
+  .page-content.ending > .part:last-child:not(.art, .on-dark) > .media-row--right:not(.media-row--even):last-child > .media-row-before:has(~ .media-row-body:empty) > :last-child { margin-bottom: auto; }
+  .ending > .part:last-child:not(.art, .on-dark):has(> :is(.gallery, .video, .media-row:not(.media-row--inset), .media-row--right:not(.media-row--even)):last-child, > .prose:last-child > p:last-child img, > .media-row--even:last-child > .media-row-body:empty)::after { -webkit-mask: none; mask: none; }
   /* a picture and its words keep to the columns of the text. Many words go on under it, or it would stand small beside them */
   .page-content--story .media-row--inset.media-row--plain { --far: 0px; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(3.5rem, 7vw, 6.5rem); }
   .page-content--story .media-row--inset.media-row--even { display: block; columns: 2; column-rule: 1px solid rgba(var(--gold-deep), 0.32); orphans: 3; widows: 3; }
@@ -272,23 +301,23 @@
 /* the endings, one line each: the drawing for a wide window and the one for a narrow one (scripts/ornaments/endings/) */
 .ending--pomegranate { --wide: url('art/ending-pomegranate.svg'); --small: url('art/ending-pomegranate-small.svg'); }
 .ending--needle { --wide: url('art/ending-needle.svg'); --small: url('art/ending-needle-small.svg'); --hang: 0.288; }
-.ending--pen { --wide: url('art/ending-pen.svg'); --small: url('art/ending-pen-small.svg'); --hang: 0.288; }
+.ending--pen { --wide: url('art/ending-pen.svg'); --small: url('art/ending-pen-small.svg'); --hang: 0.288; --air: 0.064; }
 .ending--book { --wide: url('art/ending-book.svg'); --small: url('art/ending-book-small.svg'); }
-.ending--star { --wide: url('art/ending-star.svg'); --small: url('art/ending-star-small.svg'); }
+.ending--star { --wide: url('art/ending-star.svg'); --small: url('art/ending-star-small.svg'); --air: 0.045; }
 .ending--lantern { --wide: url('art/ending-lantern.svg'); --small: url('art/ending-lantern-small.svg'); }
 .ending--key { --wide: url('art/ending-key.svg'); --small: url('art/ending-key-small.svg'); }
-.ending--parasol { --wide: url('art/ending-parasol.svg'); --small: url('art/ending-parasol-small.svg'); }
-.ending--optics { --wide: url('art/ending-optics.svg'); --small: url('art/ending-optics-small.svg'); --hang: 0.288; }
-.ending--letters { --wide: url('art/ending-letters.svg'); --small: url('art/ending-letters-small.svg'); }
+.ending--parasol { --wide: url('art/ending-parasol.svg'); --small: url('art/ending-parasol-small.svg'); --air: 0.064; }
+.ending--optics { --wide: url('art/ending-optics.svg'); --small: url('art/ending-optics-small.svg'); --hang: 0.288; --air: 0.077; }
+.ending--letters { --wide: url('art/ending-letters.svg'); --small: url('art/ending-letters-small.svg'); --air: 0.045; }
 .ending--almond { --wide: url('art/ending-almond.svg'); --small: url('art/ending-almond-small.svg'); }
 .ending--dates { --wide: url('art/ending-dates.svg'); --small: url('art/ending-dates-small.svg'); }
 .ending--rice { --wide: url('art/ending-rice.svg'); --small: url('art/ending-rice-small.svg'); }
-.ending--miswak { --wide: url('art/ending-miswak.svg'); --small: url('art/ending-miswak-small.svg'); }
-.ending--nigella { --wide: url('art/ending-nigella.svg'); --small: url('art/ending-nigella-small.svg'); }
+.ending--miswak { --wide: url('art/ending-miswak.svg'); --small: url('art/ending-miswak-small.svg'); --air: 0.045; }
+.ending--nigella { --wide: url('art/ending-nigella.svg'); --small: url('art/ending-nigella-small.svg'); --air: 0.058; }
 .ending--cane { --wide: url('art/ending-cane.svg'); --small: url('art/ending-cane-small.svg'); }
-.ending--jasmine { --wide: url('art/ending-jasmine.svg'); --small: url('art/ending-jasmine-small.svg'); }
+.ending--jasmine { --wide: url('art/ending-jasmine.svg'); --small: url('art/ending-jasmine-small.svg'); --air: 0.045; }
 .ending--citron { --wide: url('art/ending-citron.svg'); --small: url('art/ending-citron-small.svg'); }
-.ending--olive { --wide: url('art/ending-olive.svg'); --small: url('art/ending-olive-small.svg'); }
+.ending--olive { --wide: url('art/ending-olive.svg'); --small: url('art/ending-olive-small.svg'); --air: 0.039; }
 .ending--rivers { --wide: url('art/ending-rivers.svg'); --small: url('art/ending-rivers-small.svg'); }
 .ending--comb { --wide: url('art/ending-comb.svg'); --small: url('art/ending-comb-small.svg'); }
 .ending--cart { --wide: url('art/ending-cart.svg'); --small: url('art/ending-cart-small.svg'); }
@@ -301,5 +330,5 @@
 @media (prefers-contrast: more), (forced-colors: active) {
   .themes { --tree: 0; }
   .themes::after, .story-card--vine .story-picture::after { display: none; }
-  .ending > .part:last-child:not(.art, .on-dark) { --size: 0px; }
+  .ending > .part:last-child:not(.art, .on-dark) { --size: 0px !important; }   /* whichever drawing it is */
 }

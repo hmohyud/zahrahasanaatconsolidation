@@ -8,38 +8,43 @@
      .art--binding   a gilded corner, its rings running out towards the words
 
    On a wide screen each stands beside the words, the papyrus on their right, the
-   others on their left, or turned over for the other side; else under them.
+   others on their left, or turned over for the other side; else behind them.
    ======================================================================== */
 .art:is(.art--papyrus, .art--olive, .art--binding)::before {
   inset: 0;
   background: var(--gold-line);
-  -webkit-mask: var(--piece) var(--place) no-repeat;
-  mask: var(--piece) var(--place) no-repeat;
+  -webkit-mask: var(--fade), var(--piece) var(--place) no-repeat, linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--piece) var(--place) no-repeat, linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
 }
-.art--papyrus { --room-below: max(10.5rem, 27vw); --piece: url('../art/papyrus-low.svg'); --place: right bottom / max(24.375rem, 62vw) auto; }
-.art--olive { --room-below: max(12rem, 30vw); --piece: url('../art/olive-low.svg'); --place: left bottom / max(24.375rem, 58vw) auto; }
-.art--binding { --room-below: min(58vw, 18rem); --piece: url('../art/binding-low.svg'); --place: right bottom / min(78vw, 24rem) auto; }
+.art--papyrus { --piece: url('../art/papyrus-low.svg'); --place: right bottom / max(24.375rem, 62vw) auto; }
+.art--olive { --low: max(24.375rem, 58vw); --piece: url('../art/olive-low.svg'); --place: left 0 bottom calc(-0.133 * var(--low)) / var(--low) auto; }   /* the roses on the section's edge. (A place in a mask has one, two or four parts: with three Firefox drops the whole mask) */
+.art--binding { --piece: url('../art/binding-low.svg'); --place: right bottom / min(78vw, 24rem) auto; }
+/* on a phone the branch has room under the words, and its roses are whole */
+@media (max-width: 599.98px) {
+  .part.art--olive:not(:last-child) { --room-below: 7.5rem; --strip: calc(var(--band) + var(--room-below)); --place: left bottom / var(--low) auto; }
+}
 /* pieces for few words: where nothing but words stands beside them, a tablet is wide enough for both. The palmette tree
    is one of them, too (illumination.css) */
 @media (min-width: 680px) and (max-width: 959px) {
-  .art:is(.art--olive, .art--binding, .art--margin-tree):has(> .part-words:only-child) { --room-below: 0rem; display: grid; align-content: center; min-height: 34vw; padding-left: 45vw; }
+  .art:is(.art--olive, .art--binding, .art--margin-tree):has(> .part-words:only-child) { --fade: linear-gradient(#000 0 0); padding-left: 45vw; }
   .art--olive:has(> .part-words:only-child) { --piece: url('../art/olive.svg'); --place: left bottom / 44vw auto; }
   .art--binding:has(> .part-words:only-child) { --piece: url('../art/binding.svg'); --place: left top / 62vw auto; }
   .art--margin-tree:has(> .part-words:only-child)::before { inset: 0.75rem auto 0.75rem 0; width: 42vw; height: auto; background: var(--piece) left center / contain no-repeat; }
 }
-/* longer words would run down beside an empty strip: they have the whole width, and the piece stands under them as on a phone */
+/* longer words would run down beside an empty strip: they have the whole width, and the piece lies behind them as on a phone */
 @media (min-width: 680px) and (max-width: 959px) {
-  .part.art:is(.art--olive, .art--binding):has(> .part-words:only-child):has(p:nth-of-type(3)) { display: block; min-height: 0; padding-left: var(--gutter); }
-  .part.art--olive:has(> .part-words:only-child):has(p:nth-of-type(3)) { --room-below: max(12rem, 30vw); --piece: url('../art/olive-low.svg'); --place: left bottom / max(24.375rem, 58vw) auto; }
-  .part.art--binding:has(> .part-words:only-child):has(p:nth-of-type(3)) { --room-below: min(58vw, 18rem); --piece: url('../art/binding-low.svg'); --place: right bottom / min(78vw, 24rem) auto; }
+  .part.art:is(.art--olive, .art--binding):has(> .part-words:only-child):has(p:nth-of-type(3)) { --fade: var(--melt); padding-left: var(--gutter); }
+  .part.art--olive:has(> .part-words:only-child):has(p:nth-of-type(3)) { --piece: url('../art/olive-low.svg'); --place: left 0 bottom calc(-0.133 * var(--low)) / var(--low) auto; }
+  .part.art--binding:has(> .part-words:only-child):has(p:nth-of-type(3)) { --piece: url('../art/binding-low.svg'); --place: right bottom / min(78vw, 24rem) auto; }
 }
 @media (min-width: 960px) {
   .art--papyrus { --piece: url('../art/papyrus.svg'); --place: right bottom / auto 27vw; }
   .art--olive { --piece: url('../art/olive.svg'); --place: left bottom / auto 27vw; }
-  :is(.part--left, .part--right).art--papyrus { --room-below: 0rem; --place: right bottom / contain; }
-  :is(.part--left, .part--right).art--olive { --room-below: 0rem; --place: left bottom / contain; }
-  :is(.part--left, .part--right).art--binding { --room-above: 0rem; }
-  .art--binding { --room-above: 27vw; --room-below: 0rem; --piece: url('../art/binding.svg'); --place: left top / min(62vw, 64rem) auto; }
+  :is(.part--left, .part--right).art--papyrus { --place: right bottom / contain; }
+  :is(.part--left, .part--right).art--olive { --place: left bottom / contain; }
+  .art--binding { --melt: var(--from-top); --piece: url('../art/binding.svg'); --place: left top / min(62vw, 64rem) auto; }
   .part--left:is(.art--papyrus, .art--binding)::before { left: -10rem; }
   .part--right:is(.art--papyrus, .art--binding)::before { right: -10rem; }
   .part--right.art--papyrus::before, .part--left:is(.art--olive, .art--binding)::before { scale: -1 1; }

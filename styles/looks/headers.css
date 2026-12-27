@@ -247,17 +247,16 @@
 .page-hero--tent::before {
   background: var(--art-header-tent) left top / auto 100% no-repeat;
 }
-/* (from a small laptop on it stands whole beside the title, moved out over the edge as far as the title needs. On a tablet there is no room beside it: it hangs in above the title, as on a phone) */
+/* (from a small laptop on it stands whole beside the title, moved out over the edge as far as the title needs. On a tablet it is smaller, and its ropes dissolve over it) */
 @media (min-width: 700.02px) and (max-width: 959.98px) {
-  .page-hero--tent { padding-block: 7.75rem 3rem; }
-  .page-hero--tent::before { --clear: linear-gradient(#000 6rem, transparent 9.75rem); background-size: auto 14.5rem; }
+  .page-hero--tent::before { --clear: linear-gradient(#000 4.4rem, transparent 6.8rem); background-size: auto 10.5rem; }
 }
 @media (min-width: 960px) { .page-hero--tent::before { background-position: left min(0px, 41.6vw - var(--words) - 10.75rem) top; -webkit-mask-image: none; mask-image: none; } }
 /* Carved stair: climbs to the right edge */
 .page-hero--stair::before { background: var(--art-header-stair) right bottom / auto min(112%, 30.3vw) no-repeat; }
 
-/* These four are as large as the room beside the words: each ends before them, whole, and is not rubbed out by the opening
-   round them. (On a phone they have the place below the words; the two last fit as they are from a certain width on) */
+/* These two are as large as the room beside the words: each ends before them, whole, and is not rubbed out by the opening
+   round them */
 @media (min-width: 700.02px) {
   .page-hero--crystal::before { background-size: auto min(125%, 36vw - 8rem); -webkit-mask-image: none; mask-image: none; }
   .page-hero--stair::before { background-size: auto min(112%, 30.3vw - 6.5rem); -webkit-mask-image: none; mask-image: none; }
@@ -266,6 +265,10 @@
 @media (min-width: 700.02px) and (max-width: 1279.98px) {
   .page-hero--crystal p { max-width: 24rem; }
   .page-hero--crystal::before { background-size: auto min(125%, 36vw - 6.25rem); }
+}
+/* a long title reaches over its last leaves */
+@media (min-width: 700.02px) {
+  .page-hero--crystal.page-hero--long::before { --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 5rem), rgba(0, 0, 0, 0.2) calc(50% - var(--words))); -webkit-mask-image: var(--clear); mask-image: var(--clear); }
 }
 @media (min-width: 700.02px) and (max-width: 1439.98px) {
   /* a little nearer: its great column stands beside the title, and the next ones only shine through behind it */
@@ -288,7 +291,8 @@
 }
 
 /* ---------- on phones ----------
-   The words take the whole width, so each drawing has a composition of its own above or below them. */
+   The words take the whole width, so each drawing has a composition of its own: it rises from the foot or hangs from the top,
+   and goes on behind the words, faint as in the sections below (styles/looks/grounds.css). No header is higher for it. */
 @media (max-width: 700px) {
   /* for a reader with the largest letters: a long word would be cut in two */
   .page-hero h1 { font-size: min(clamp(2.6rem, 1.8rem + 3.6vw, 4.75rem), 16vw); }
@@ -296,10 +300,14 @@
   .page-hero--long h1 { font-size: min(clamp(2rem, 1.65rem + 1.5vw, 3.05rem), 13vw); }
   .page-hero--image { --hero-photo: var(--hero-img-phone, var(--hero-img)); }
   .page-hero--orn {
+    --rising: linear-gradient(to top, #000 1.5rem, rgba(0, 0, 0, 0.4) 3.1rem, rgba(0, 0, 0, 0.26) 5rem);
+    --hanging: linear-gradient(#000 2.75rem, rgba(0, 0, 0, 0.4) 4rem, rgba(0, 0, 0, 0.26) 5.5rem);
     --clear: linear-gradient(#000 3.4rem, transparent 6rem calc(100% - 4.6rem), #000 calc(100% - 2.6rem));
     padding-block: 4.25rem 3.25rem;
   }
   .page-hero--orn p { max-width: none; }
+  /* where the title is the last of the words, what rises from the foot stands in the place of the short line under it */
+  :is(.page-hero--vine, .page-hero--arcade, .page-hero--crystal, .page-hero--wheel, .page-hero--colonnade, .page-hero--stair, .page-hero--door, .page-hero--dome, .page-hero--niche, .page-hero--courtyard, .page-hero--arches, .page-hero--tree, .page-hero--dish) .hero-divider:last-child { visibility: hidden; }
   .page-hero--lattice::before {
     background: radial-gradient(84% 60% at 50% 54%, rgba(201, 168, 83, 0) 60%, #e6ca82);
     -webkit-mask-size: 6.5rem auto;
@@ -309,55 +317,46 @@
   .page-hero--rosette, .page-hero--roundel { --clear: radial-gradient(11rem 7rem at calc(100% - 0.7rem) 0.2rem, #000 56%, transparent); }
   .page-hero--rosette::before { --size: 21rem; background-position: right calc(0.9rem - var(--size) / 2) top calc(0rem - var(--size) / 2); }
   .page-hero--roundel::before { background-position: right -7.5rem top -8.6rem; background-size: 16rem auto; }
-  .page-hero--keel { padding-top: 5.4rem; }
   .page-hero--keel::before {
-    --clear: linear-gradient(#000 3.4rem, rgba(0, 0, 0, 0.24) 5.5rem);
-    background-position: center top -2.4rem;
+    --clear: linear-gradient(#000 2.6rem, rgba(0, 0, 0, 0.24) 4.2rem);
+    background-position: center top -3.7rem;   /* the tips of its petals end above the short line over the title */
     background-size: 52rem auto;
   }
-  .page-hero--vine { padding-block: 3.5rem 6.25rem; }
   .page-hero--vine::before {
-    --clear: linear-gradient(to top, #000 4.6rem, transparent 6.9rem);
+    --clear: var(--rising);
     background-position: left -0.9rem bottom;
     background-size: auto 8.25rem;
   }
-  .page-hero--arcade { padding-block: 3rem 7rem; }
   .page-hero--arcade::before {
-    --clear: linear-gradient(to right, #000 34%, rgba(0, 0, 0, 0.3) 72%, transparent);
-    background-position: left -1.2rem bottom;
-    background-size: auto 6.2rem;
+    --clear: linear-gradient(to top, #000 1.5rem, rgba(0, 0, 0, 0.42) 3.4rem, rgba(0, 0, 0, 0.24) 4.75rem);   /* its arches stand in a row across the words: fainter, and no higher than the last line */
+    background-position: left -1rem bottom;
+    background-size: auto 5.3rem;
   }
   .page-hero--palmettes::before {
     --clear: radial-gradient(84% 60% at 50% 54%, rgba(0, 0, 0, 0.12) 58%, #000 96%);
     background-size: 6.4rem auto;
   }
-  .page-hero--crystal { padding-block: 3.25rem 7.1rem; }
   .page-hero--crystal::before {
-    --clear: none;
+    --clear: var(--rising);
     background-position: left -0.8rem bottom -0.8rem;
     background-size: auto 7.4rem;
   }
-  .page-hero--wheel { padding-block: 3.25rem 6.25rem; }
   .page-hero--wheel::before {
-    --clear: linear-gradient(to top, #000 4.8rem, transparent 6.9rem);
+    --clear: var(--rising);
     --size: 23rem;
     background-position: left calc(1.6rem - var(--size) / 2) bottom calc(-1.6rem - var(--size) / 2);
   }
-  .page-hero--bough { padding-top: 5rem; }
-  .page-hero--bough::before { --clear: linear-gradient(#000 5.4rem, transparent 8.4rem); background-size: auto 9rem; }
-  .page-hero--colonnade { padding-block: 3rem 6.5rem; }
-  .page-hero--stair { padding-block: 3rem 7.75rem; } /* its handrail rises to the right, where the last line ends */
+  .page-hero--bough::before { --clear: var(--hanging); background-size: auto 9rem; }
   .page-hero--colonnade::before {
-    --clear: linear-gradient(to top, #000 4.4rem, transparent 7rem);
+    --clear: linear-gradient(to top, #000 1.5rem, rgba(0, 0, 0, 0.4) 3.1rem, rgba(0, 0, 0, 0.26) 5rem, transparent 7.5rem);   /* its rows run on beyond their sheet */
     background-position: right bottom;
     background-size: auto 7.75rem;
   }
   .page-hero--stair::before {
-    --clear: linear-gradient(to top, #000 4.8rem, transparent 7.2rem);
+    --clear: var(--rising);
     background-size: auto 9.2rem;
   }
-  .page-hero--tent { padding-block: 9.6rem 3rem; }   /* it hangs above the words, and its ropes dissolve before them */
-  .page-hero--tent::before { --clear: linear-gradient(#000 5.6rem, transparent 8.4rem); background-size: auto 8.8rem; }
+  .page-hero--tent::before { --clear: var(--hanging); background-size: auto min(10.5rem, 41vw); }
 }
 
 /* ---------- the same in small: the tile beside a link to the page ----------
@@ -387,4 +386,5 @@
 /* ---------- where gold would be in the way ---------- */
 @media (prefers-contrast: more), (forced-colors: active) {
   .page-hero--orn::before { display: none; }
+  .page-hero--orn .hero-divider:last-child { visibility: visible; }
 }

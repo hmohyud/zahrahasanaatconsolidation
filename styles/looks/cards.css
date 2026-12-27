@@ -68,22 +68,24 @@
 
 /* gold that comes in from one side of a card and is gone before the words: a drawing (scripts/ornaments/cards.mjs) as a
    mask over the gold of the ground. --piece is the drawing, --spot where it lies and how large, --fade how it goes out.
-   On a narrow card it lies along the foot, and --room keeps the words above it. --drawn is 0 where there is no drawing:
-   with high contrast, in a section that has a drawing of its own, and on a site with less gold (styles/schemes.css).
+   On a narrow card it comes in along the foot and lies behind the last words, under the veil of styles/looks/grounds.css
+   (--soft); beside the words it has none. No card is higher for it. --drawn is 0 where there is no drawing: with high
+   contrast, in a section that has a drawing of its own, and on a site with less gold (styles/schemes.css).
    A drawing that does not arrive leaves nothing of the gold: the browser skips its layer, and the empty one stays */
 .highlight-card:is(.highlight-card--figures, .highlight-card--plaque, .highlight-card--quote)::after {
-  --mask: var(--fade, linear-gradient(#000 0 0)), var(--piece) var(--spot) no-repeat, linear-gradient(transparent 0 0);
+  --mask: var(--soft, var(--from-foot)), var(--fade, linear-gradient(#000 0 0)), var(--piece) var(--spot) no-repeat, linear-gradient(transparent 0 0);
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   background: var(--gold-line);
   -webkit-mask: var(--mask);
-  -webkit-mask-composite: source-in, source-over;
+  -webkit-mask-composite: source-in, source-in, source-over;
   mask: var(--mask);
-  mask-composite: intersect, add;
+  mask-composite: intersect, intersect, add;
   pointer-events: none;
 }
+.highlight-card { --strip: 1.75rem; }
 .highlight-card, .topics { --drawn: 1; }
 :is(.part.art, .gold--quiet, .gold--none) :is(.highlight-card, .topics) { --drawn: 0; }
 :is(.part.art, .gold--quiet, .gold--none) .highlight-card::after,
@@ -122,7 +124,6 @@
 }
 
 /* ---------- figures: the number in each point set large; a drawing comes in from the right along the foot ---------- */
-.highlight-card--figures { --room: calc(var(--drawn) * 11.5rem); }
 .highlight-card--figures::after { --high: 15rem; --piece: url('../art/card-filigree.svg'); --spot: right bottom / auto var(--high); --fade: linear-gradient(270deg, #000 60%, transparent); }
 /* the next one on a page takes the other drawing */
 :is(.part:has(.highlight-card--figures) ~ .part, .cards:has(.highlight-card--figures) ~ .cards) .highlight-card--figures::after, .highlight-card--figures ~ .highlight-card--figures::after {
@@ -132,7 +133,6 @@
 }
 /* the longest number fills its column, but none is larger than --most */
 .highlight-card--figures .highlight-grid { --most: 4.5rem; --column: 100cqi; --size: min(var(--most), calc(var(--column) / (var(--longest) * 0.46))); }
-.highlight-card--figures .highlight-body { padding-bottom: var(--room); }
 .highlight-card--figures :where(.highlight-grid > *) > li { display: grid; }
 .highlight-card--figures :where(.highlight-grid > *) > li + li { margin-top: 1.75rem; }
 .figure-number { font: 500 var(--size) / 0.92 var(--font-display); font-variant-numeric: lining-nums; white-space: nowrap; color: var(--color-secondary); }
@@ -143,8 +143,7 @@
   /* three rows to a point, so that the numbers of a row share a line */
   .highlight-card--figures::after { --high: 20rem; }
   .highlight-card--figures .highlight-grid { --column: calc(50cqi - 1.2rem); --most: 5.5rem; }
-  .highlight-card--figures .highlight-body { padding-bottom: calc(var(--drawn) * 5rem); }
-  :is(.gold--quiet, .gold--none) .highlight-card--figures:not(:has(.highlight-rest)) .highlight-body { margin-bottom: -2rem; }   /* the room under the last row is the drawing's, too */
+  .highlight-card--figures:not(:has(.highlight-rest)) .highlight-body { margin-bottom: -2rem; }   /* (a row ends with room for the next one) */
   .highlight-card--figures .highlight-rest { max-width: 55%; margin-top: 0; }
   .highlight-card--figures :is(ul, ol) { grid-auto-rows: auto calc(var(--size) * 0.92) auto; }
   .highlight-card--figures :is(.highlight-grid, ul, ol) { row-gap: 0; }
@@ -165,10 +164,8 @@
 @container card (min-width: 60rem) {
   .highlight-card--figures .highlight-grid { --column: calc(100cqi / var(--cols) - 2.25rem); --most: 6.5rem; grid-template-rows: repeat(var(--rows), auto calc(var(--size) * 0.92) auto); }
   .highlight-card--figures .title-above { grid-template-rows: auto repeat(var(--rows), auto calc(var(--size) * 0.92) auto); }
-  .highlight-card--figures .highlight-body { padding-bottom: 0; }
   .highlight-card--figures .title-above > .highlight-head { margin-bottom: 1.25rem; }
   .highlight-card--figures .highlight-grid > :is(ul, ol) { grid-row-end: span calc(var(--rows) * 3); }
-  .highlight-card--figures .highlight-grid > :is(ul, ol)::after { content: ''; grid-area: calc(var(--rows) * 3) / -2; min-height: calc(var(--drawn) * 4rem); }   /* room for the drawing */
 }
 
 /* ---------- plaque: words on a brass plate, and a star engraved in it that comes in from the right ---------- */
@@ -187,7 +184,7 @@
   --piece: url('../art/card-star.svg');
   --spot: left 50% bottom -21rem / 40rem;
   --fade: linear-gradient(transparent calc(100% - 17rem), #000 calc(100% - 9rem));
-  --room: calc(var(--drawn) * 11rem);
+  --strip: 2.5rem;
   padding-block: clamp(2.5rem, 7%, 5.5rem);
   border-color: rgba(var(--gold-deep), 0.55);
   background: linear-gradient(100deg, rgba(var(--gold), 0.3), rgba(var(--gold), 0.13) 24%, rgba(var(--gold), 0.36) 50%, rgba(var(--gold), 0.18) 72%, rgba(var(--gold), 0.48)), var(--color-background);
@@ -198,15 +195,13 @@
 /* buttons in the middle like the words, the first of them with light letters also in a dark section */
 .page-content .highlight-card--plaque .btn-row { justify-content: center; margin-inline: auto; }
 .page-content .highlight-card--plaque .btn-row:not(.btn-row--outline, .btn-row--gold, .btn-row--panels) > :first-child > a:first-child { --ink: #fff; }
-.highlight-card--plaque .highlight-body { padding-bottom: var(--room); }
 .highlight-card--plaque .highlight-words { max-width: 46rem; margin-inline: auto; font: 500 1.55rem / 1.34 var(--font-display); font-variant-numeric: lining-nums; color: var(--color-secondary); text-wrap: balance; }
 .highlight-card--plaque :is(ul, ol) { margin: 0 0 1.25rem; padding: 0; list-style: none; font-size: 1.35rem; }
 .highlight-card--plaque li { margin: 0; }
 .highlight-card--plaque li + li::before { content: ''; display: block; width: 5px; height: 5px; margin: 0.7rem auto 0.55rem; background: var(--gold-line); transform: rotate(45deg); }
 @container card (min-width: 40rem) { .highlight-card--plaque .highlight-words { font-size: 2.1rem; } .highlight-card--plaque :is(ul, ol) { font-size: 1.5rem; } }
 @container card (min-width: 60rem) {
-  .highlight-card--plaque::after { --spot: right -20rem top 50% / 44rem; --fade: linear-gradient(270deg, #000 13rem, rgba(0, 0, 0, 0.3) 18rem, transparent 23rem); }
-  .highlight-card--plaque .highlight-body { padding-bottom: 0; }
+  .highlight-card--plaque::after { --soft: linear-gradient(#000 0 0); --spot: right -20rem top 50% / 44rem; --fade: linear-gradient(270deg, #000 13rem, rgba(0, 0, 0, 0.3) 18rem, transparent 23rem); }
 }
 
 /* ---------- quote: large words, with a drawing on their left that ends where they begin ---------- */
@@ -216,7 +211,6 @@
   --wide-piece: url('../art/card-palmette.svg');
   --middle-spot: left bottom / auto min(100%, 17rem);
   --wide-spot: left bottom / auto min(100%, 23rem);
-  --room: calc(var(--drawn) * 9rem);
 }
 /* the next one on a page takes the other drawing */
 :is(.part:has(.highlight-card--quote) ~ .part, .cards:has(.highlight-card--quote) ~ .cards) .highlight-card--quote:not(.highlight-card--woven), .highlight-card--quote ~ .highlight-card--quote:not(.highlight-card--woven) {
@@ -225,7 +219,6 @@
   --wide-piece: url('../art/card-flap.svg');
   --middle-spot: left center / 22rem auto;
   --wide-spot: left center / 26.25rem auto;
-  --room: calc(var(--drawn) * 11.5rem);
 }
 /* two woven ribbons, for one place (scripts/ornaments/gather/ribbons.mjs) */
 .page-content .part .highlight-card--woven {
@@ -234,17 +227,15 @@
   --wide-piece: url('../art/gather-ribbons-tall.svg');
   --middle-spot: left bottom / auto min(100%, 17rem);
   --wide-spot: left bottom / auto min(100%, 23rem);
-  --room: calc(var(--drawn) * 10.5rem);
 }
-.highlight-card--quote .highlight-body { padding-bottom: var(--room); }
 .highlight-card--quote .highlight-words { font: 500 1.6rem / 1.34 var(--font-display); color: var(--color-secondary); text-wrap: pretty; }
 .highlight-card--quote ul { margin-left: 0; padding: 0; list-style: none; }
 .highlight-card--quote li + li { margin-top: 0.75rem; }
 .highlight-source { margin-top: 1.25rem; color: var(--color-muted); }
 @container card (min-width: 40rem) {
   .highlight-card--quote ol { margin-left: 0; padding-left: 0; }   /* the numerals hang in the margin */
-  .highlight-card--quote::after { --piece: var(--wide-piece); --spot: var(--middle-spot); --fade: linear-gradient(90deg, #000 6rem, transparent 38%); }
-  .highlight-card--quote .highlight-body { margin-left: calc(var(--drawn) * 38%); padding-bottom: 0; }
+  .highlight-card--quote::after { --soft: linear-gradient(#000 0 0); --piece: var(--wide-piece); --spot: var(--middle-spot); --fade: linear-gradient(90deg, #000 6rem, transparent 38%); }
+  .highlight-card--quote .highlight-body { margin-left: calc(var(--drawn) * 38%); }
   .highlight-card--quote .highlight-words { font-size: 1.9rem; }
 }
 @container card (min-width: 60rem) {
@@ -257,8 +248,8 @@
    A quotation or numbered steps straight in a section have no box round them: they lie on its ground, and the quotation's
    drawing grows out of the window's edge, and where it ends the section also out of its foot. Side by side they keep their boxes */
 .page-content .part > :is(.highlight-card--quote, .highlight-card--steps):is(:first-child, :not(:first-child)) { overflow: visible; padding: 0; border: 0; background: none; }
-.page-content .part > .highlight-card--quote { --foot: 0rem; }
-.page-content .part > .highlight-card--quote:last-child { --foot: calc(-1 * var(--band)); }
+.page-content .part > .highlight-card--quote { --strip: 1.5rem; --foot: calc(-1 * var(--strip)); }
+.page-content .part > .highlight-card--quote:last-child { --strip: var(--band); }
 .page-content .part > .highlight-card--quote::after { inset: auto auto var(--foot) calc(-1 * var(--to-window)); width: min(24rem, 100vw); height: 14rem; }
 @media (min-width: 712px) {
   .page-content .part > .highlight-card--quote::after {
@@ -273,18 +264,22 @@
 @media (min-width: 1100px) {
   .page-content .part > .highlight-card--quote::after { --fade: linear-gradient(#000 0 0); width: calc(var(--to-window) + 34rem); height: min(100%, 22rem + 0.3 * var(--to-window)); }
 }
-/* beside the words it comes in from the edge on its own side, below what it says */
+/* beside the words it comes in from the edge on its own side, below what it says: whole in the room that is left there, and
+   faint where it reaches up behind the last words */
 @media (min-width: 960px) {
-  .page-content .part--with-card > .part-words + .highlight-card--quote { --foot: calc(-1 * var(--band)); }
-  .page-content .part--with-card > .part-words + .highlight-card--quote .highlight-body { padding-bottom: 5rem; }
+  .page-content .part--with-card > .part-words + .highlight-card--quote { --strip: var(--band); }
+  .page-content .part--with-card > .part-words + .highlight-card--quote::after { --soft: linear-gradient(to top, #000 calc(var(--band) + 6.5rem), rgba(0, 0, 0, 0.34) calc(var(--band) + 10rem)); }
   .page-content .part--with-card > .part-words + .highlight-card--quote .highlight-words { font-size: clamp(1.6rem, 0.9rem + 1.1vw, 2.1rem); }
   .page-content .part--with-card > .part-words + .highlight-card--quote::after { --fade: linear-gradient(#000 0 0); inset: auto calc(-1 * var(--to-window)) var(--foot) auto; height: 15.5rem; transform: scaleX(-1); }
   .page-content .part--with-card.part--right > .part-words + .highlight-card--quote::after { inset: auto auto var(--foot) calc(-1 * var(--to-window)); transform: none; }
   /* the two ribbons cross the whole room under the question, and that is as high as they are */
   .part--with-card:has(> .part-words + .highlight-card--woven) { grid-template-rows: auto 1fr; }
   .page-content .part--with-card > .part-words + .highlight-card--woven { --spot: left bottom / 100% auto; }
-  .page-content .part--with-card > .part-words + .highlight-card--woven .highlight-body { padding-bottom: clamp(9rem, 4rem + 10vw, 13rem); }
-  .page-content .part--with-card > .part-words + .highlight-card--woven::after { width: min(100% + var(--to-window), 24rem + 10vw); height: auto; aspect-ratio: 340 / 176; }
+  .page-content .part--with-card > .part-words + .highlight-card--woven::after { --soft: linear-gradient(to top, #000 calc(var(--band) + 3.5rem), rgba(0, 0, 0, 0.24) calc(var(--band) + 7rem)); width: min(100% + var(--to-window), 24rem + 10vw); height: auto; aspect-ratio: 340 / 176; }
+}
+@media (min-width: 960px) and (max-width: 1199.98px) {   /* in a smaller window the question ends above them, and they are whole */
+  .page-content .part--with-card > .part-words + .highlight-card--woven::after { --soft: linear-gradient(#000 0 0); }
+  .page-content .part--with-card > .part-words + .highlight-card--woven .highlight-body { padding-bottom: calc(var(--drawn) * clamp(9rem, 4rem + 10vw, 13rem)); }
 }
 
 /* ---------- short topics ----------
@@ -325,34 +320,34 @@
 
 /* on small panels: a sprig runs in along the foot of each, four taking turns */
 .topics.topics--cards .topic-grid { display: grid; gap: 1.25rem; }
-.topics.topics--cards .topic { isolation: isolate; padding: 1.5rem 1.6rem calc(1.75rem + var(--drawn) * 3.5rem); border: 1px solid var(--color-border); background: var(--color-light-gray); }
+.topics.topics--cards .topic { --strip: 1.75rem; isolation: isolate; padding: 1.5rem 1.6rem 1.75rem; border: 1px solid var(--color-border); background: var(--color-light-gray); }
 .part--sand .topics--cards .topic { background: var(--color-background); }
 .on-dark .topics--cards .topic { border-color: rgba(var(--gold), 0.3); background: rgba(255, 255, 255, 0.045); }
 .topics--cards .topic-photo { margin: -1.5rem -1.6rem 1.25rem; }
 .page-content .topics--cards .topic > .topic-photo > p img { padding: 0; border: 0; }
 /* and of cards side by side, whose lists are seldom of one length */
-:is(.cards--2, .cards--3) > .highlight-card--points { padding-bottom: calc(1.75rem + var(--drawn) * 3.5rem); }
+:is(.cards--2, .cards--3) > .highlight-card--points { padding-bottom: 1.75rem; }
 .topics--cards .topic::before, :is(.cards--2, .cards--3) > .highlight-card--points::after {
-  --mask: url('../art/topic-sprigs.svg') 0 calc(var(--sprig, 0) * 100% / 3) / 100% 400% no-repeat;
+  --mask: var(--from-foot), url('../art/topic-sprigs.svg') 0 calc(var(--sprig, 0) * 100% / 3) / 100% 400% no-repeat, linear-gradient(transparent 0 0);
   content: '';
   position: absolute;
-  inset: auto auto 0.5rem 0;
+  inset: auto auto 0 0;
   z-index: -1;
   width: min(17.5rem, 92%);
   height: auto;
   aspect-ratio: 14 / 3;
   background: var(--gold-line);
   -webkit-mask: var(--mask);
+  -webkit-mask-composite: source-in, source-over;
   mask: var(--mask);
+  mask-composite: intersect, add;
 }
 :is(.topics--cards .topic, .cards > *):nth-child(4n + 2) { --sprig: 1; }
 :is(.topics--cards .topic, .cards > *):nth-child(4n + 3) { --sprig: 2; }
 :is(.topics--cards .topic, .cards > *):nth-child(4n) { --sprig: 3; }
 /* one below the other on a tablet they would be small ornaments in corners: only the last card has one, nearly as wide as itself */
 @media (min-width: 480px) and (max-width: 959px) {
-  :is(.cards--2, .cards--3) > .highlight-card--points:not(:last-child) { padding-bottom: 1.75rem; }
   :is(.cards--2, .cards--3) > .highlight-card--points:not(:last-child)::after { display: none; }
-  :is(.cards--2, .cards--3) > .highlight-card--points:last-child { padding-bottom: calc(1.75rem + var(--drawn) * 17cqi); }
   :is(.cards--2, .cards--3) > .highlight-card--points:last-child::after { width: 88%; }
 }
 

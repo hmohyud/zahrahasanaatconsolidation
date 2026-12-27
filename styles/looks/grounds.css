@@ -92,7 +92,37 @@
 /* The drawings of scripts/ornaments/grounds.mjs are cut out of the gold: `--drawing` is the shape, `--lay` how it lies in its
    box, `--fade` how it dissolves towards the words, `--art` how strong it is. `--size` is the size of those that are not bands */
 .part { --art: 0.62; --lay: 0 0 / 100% 100% no-repeat; --fade: linear-gradient(#000 0 0); }
-.on-dark { --art: 0.78; }
+.on-dark { --art: 0.78; --faint: 0.2; }
+
+/* A drawing beside words on one side has the room that they leave. In one column, and with words in the middle, it lies behind
+   them: at its full strength along the edge that it comes from, in the strip that every section keeps free there (--strip), and
+   faint where the words stand on it (--faint). This veil goes over every drawing as its --fade; --melt says which edge it is,
+   and is the foot unless the drawing says otherwise. --sunk is how far the drawing's own box goes on beyond that edge.
+
+   Where more of the page follows, some sections are a little higher on a wide screen for a drawing that shows something and
+   would be cut or very small beside a few lines: a min-height or --room-above and --room-below, in the sheet of the drawing.
+   The last section of a page never is (a story that ends in photos is: styles/stories.css). On a phone these alone are, each
+   decided on its own: the lane, the house, the bridge, the olive, the lighthouse, the opening of the homepage and a story that
+   ends in photos; on an upright tablet only the lane (.art--doors in roots.css) */
+:where(.art, .home, .ending > .part, .highlight-card, .topics--cards .topic) {
+  --strip: var(--band, var(--space, 2.5rem));
+  --sunk: 0rem;
+  --faint: 0.24;
+  --stops: #000 calc(var(--sunk) + max(0.3 * var(--strip), var(--strip) - 3.5rem)), rgba(0, 0, 0, calc(var(--faint) + 0.05)) calc(var(--sunk) + 0.95 * var(--strip)), rgba(0, 0, 0, var(--faint)) calc(var(--sunk) + var(--strip) + 1.5rem);
+  --from-foot: linear-gradient(to top, var(--stops));
+  --from-top: linear-gradient(var(--stops));
+}
+.art { --melt: var(--from-foot); --fade: var(--melt); }
+/* a call and its button, and no other words: they leave most of the room free */
+.part.art:has(> .part-words:last-child > .prose:first-child > .call:only-child):not(:has(> .part-words > .prose ~ :not(.btn-row))) { --faint: 0.8; }
+/* in one column a link lies on the drawing: its green is the deeper one, as over a photo */
+@media (max-width: 959.98px) { :is(.part.art, .ending > .part:last-child):not(.on-dark) { --color-primary: var(--color-secondary); } }
+/* a button that is only an outline has the ground behind its words (a card of brass has a ground of its own) */
+.part.art .btn-row a:not(.highlight-card--plaque *) { --plate: rgba(var(--tint), 0.82); }
+.part.art .btn-row a:not(.highlight-card--plaque *):hover { --plate: color-mix(in srgb, var(--color-secondary) 11%, rgba(var(--tint), 0.82)); }
+/* where it stands beside the words on a tablet, too */
+@media (min-width: 720px) and (max-width: 959.98px) { .part--tablet.art { --fade: linear-gradient(#000 0 0); } }
+
 :is(.art--vine, .art--rosette, .art--lattice, .art--shell, .art--ring, .art--braid, .art--arcade, .art--tiraz, .art--flecks)::before,
 :is(.art--merlons, .art--tiraz)::after {
   background: var(--gold-line);
@@ -105,10 +135,10 @@
 }
 
 /* What hangs into the section from its top needs the whole band over the words, also between two sections on one ground */
-.part.art:is(.art--ribbed-dome, .art--night-sky, .art--glass, .art--trunk, .art--braid, .art--canopy) { --band-above: var(--band); }
+.part.art:is(.art--ribbed-dome, .art--night-sky, .art--glass, .art--trunk, .art--braid, .art--canopy, .art--merlons, .art--road, .art--beads, .art--brass) { --band-above: var(--band); }
 
 /* the vine stands in a lower corner, climbs the edge of the window and runs out along the foot */
-.art--vine { --size: clamp(23rem, 62vw, 34rem); --drawing: url('../art/ground-vine.svg'); --fade: radial-gradient(120% 90% at 100% 100%, #000 20%, rgba(0, 0, 0, 0.2) 48%, rgba(0, 0, 0, 0.1)); --room-below: 3rem; }
+.art--vine { --size: clamp(23rem, 62vw, 34rem); --drawing: url('../art/ground-vine.svg'); --fade: radial-gradient(120% 90% at 100% 100%, #000 20%, rgba(0, 0, 0, 0.2) 48%, rgba(0, 0, 0, 0.1)); }
 .art--vine::before { inset-inline-end: 0; bottom: 0; height: var(--size); aspect-ratio: 640 / 840; }
 /* the rosette rises half out of the window's edge, beside the heading */
 .art--rosette { --size: clamp(19rem, 56vw, 30rem); --drawing: url('../art/ground-rosette.svg'); --fade: radial-gradient(60% 45% at 50% 22%, #000 55%, rgba(0, 0, 0, 0.26) 80%); }
@@ -117,14 +147,14 @@
 .art--lattice { --size: clamp(19rem, 54vw, 30rem); --drawing: url('../art/ground-lattice.svg'); --fade: radial-gradient(75% 33% at 100% 0, #000 40%, rgba(0, 0, 0, 0.24)); }
 .art--lattice::before { inset-inline-end: 0; top: 0; width: var(--size); aspect-ratio: 784 / 966; }
 /* the shell stands on the ground, behind the last lines */
-.art--shell { --size: clamp(21rem, 56vw, 32rem); --drawing: url('../art/ground-shell.svg'); --fade: linear-gradient(to top, #000 36%, rgba(0, 0, 0, 0.28) 50%, rgba(0, 0, 0, 0.15)); --room-below: 5.5rem; }
+.art--shell { --size: clamp(21rem, 56vw, 32rem); --drawing: url('../art/ground-shell.svg'); }
 .art--shell::before { inset-inline-end: calc(var(--size) / -6); bottom: 0; width: var(--size); aspect-ratio: 2; }
 /* the ring curves in from above, around the heading */
 .art--ring { --size: clamp(26rem, 74vw, 40rem); --drawing: url('../art/ground-ring.svg'); --fade: linear-gradient(#000 62%, rgba(0, 0, 0, 0.24) 78%); }
 .art--ring::before { inset-inline-end: calc(var(--size) / -2); top: calc(var(--size) * -0.54); width: var(--size); aspect-ratio: 1; }
 /* merlons: the section's ground itself ends in them, and rises into the one before. It lies over the plain ground of the section,
    so that the words can be read before the drawing has arrived */
-.art--merlons { --art: 1; --rise: 30px; --drawing: url('../art/ground-rim.svg'); --lay: 50% 0 / auto 100% repeat-x; --fade: linear-gradient(to right, #000 25%, rgba(0, 0, 0, 0.4)); --room-above: 1rem; overflow: visible; }
+.art--merlons { --art: 1; --rise: 30px; --drawing: url('../art/ground-rim.svg'); --lay: 50% 0 / auto 100% repeat-x; --fade: linear-gradient(to right, #000 25%, rgba(0, 0, 0, 0.4)); overflow: visible; }
 .art.art--merlons { border-top-color: transparent; }
 .art--merlons::before {
   --cut: url('../art/ground-merlons.svg') 50% 0 / auto var(--rise) repeat-x, linear-gradient(#000 0 0) 0 100% / 100% calc(100% - var(--rise) + 1px) no-repeat;
@@ -136,10 +166,10 @@
 .art--merlons::after { inset: calc(-1 * var(--rise)) 0 auto; height: calc(var(--rise) * 68 / 48); }
 :where(.part:has(+ .art--merlons)) { --room-below: 1.75rem; }
 /* a broad woven band along the top, running out to the right */
-.art--braid { --art: 1; --drawing: url('../art/ground-braid.svg'); --lay: 0 0 / auto 100% repeat-x; --fade: linear-gradient(to right, #000 25%, rgba(0, 0, 0, 0.1) 95%); --room-above: 2.25rem; }
-.art--braid::before { inset: 0 0 auto; height: 2.75rem; }
+.art--braid { --art: 1; --drawing: url('../art/ground-braid.svg'); --lay: 0 0 / auto 100% repeat-x; --fade: linear-gradient(to right, #000 25%, rgba(0, 0, 0, 0.1) 95%); }
+.art--braid::before { inset: 0 0 auto; height: 1.6rem; }
 /* a row of niches at the foot, open on one side */
-.art--arcade { --drawing: url('../art/ground-arcade.svg'); --lay: 0 100% / auto 100% repeat-x; --fade: linear-gradient(to right, #000 20%, rgba(0, 0, 0, 0.12) 88%); --room-below: 7.25rem; }
+.art--arcade { --drawing: url('../art/ground-arcade.svg'); --lay: 0 100% / auto 100% repeat-x; }
 .art--arcade::before { inset: auto 0 0; height: 9rem; }
 /* the border of a robe: on a phone it lies along the foot */
 .art--tiraz { --art: 0.85; --drawing: url('../art/ground-tiraz.svg'); --lay: 0 0 / 100% auto repeat-y; }
@@ -148,34 +178,39 @@
 .art--flecks::before { right: 0; top: 0; width: var(--size); aspect-ratio: 960 / 620; rotate: 180deg; }
 
 @media (max-width: 959px) {
-  .part.art--vine { --art: 0.85; --fade: linear-gradient(to top, #000 8.5rem, rgba(0, 0, 0, 0.2) 12.5rem, rgba(0, 0, 0, 0.1)); --room-below: 8.5rem; }
-  .part.art--ring { --art: 0.8; --band-above: var(--band); --fade: linear-gradient(#000 58%, rgba(0, 0, 0, 0.24) 72%); --room-above: 6.5rem; }
-  .art--tiraz { --room-below: 2.5rem; }
-  .art--tiraz::before { left: 0; bottom: 0; width: 2.5rem; height: 100vw; transform-origin: 0 100%; transform: translateY(-2.5rem) rotate(90deg); --fade: linear-gradient(to top, #000 30%, rgba(0, 0, 0, 0.15)); }
+  .part.art--vine { --art: 0.85; --fade: var(--from-foot); }
+  .part.art--ring { --art: 0.8; --band-above: var(--band); --fade: var(--from-top); }
+  .art--tiraz::before { left: 0; bottom: 0; width: 1.6rem; height: 100vw; transform-origin: 0 100%; transform: translateY(-1.6rem) rotate(90deg); --fade: linear-gradient(to top, #000 30%, rgba(0, 0, 0, 0.15)); }
 }
 
 @media (min-width: 960px) {
   .part--photo { --clear: 12rem; }
-  .art--vine { --size: clamp(36rem, 100%, 52rem); --room-below: 0rem; }
+  .art--vine { --size: clamp(36rem, 100%, 52rem); }
   .art--rosette { --size: 41rem; }
   .art--rosette::before { inset-inline: calc(var(--size) / -2) auto; }
   .art--lattice { --size: 44rem; --fade: radial-gradient(95% 22% at 100% 0, #000 40%, rgba(0, 0, 0, 0.14)); }
-  .art--shell { --size: 44rem; --room-below: 7.5rem; }
+  .art--shell { --size: 44rem; }
   .art--shell::before { inset-inline-end: 12%; }
   .art--ring { --size: 57rem; }
   .art--ring::before { inset-inline: -30rem auto; top: -37rem; }
-  .art--merlons { --rise: 48px; --room-above: 1.75rem; }
+  .art--merlons { --rise: 48px; }
   :where(.part:has(+ .art--merlons)) { --room-below: 2.5rem; }
-  .art--braid { --room-above: 3.75rem; }
-  .art--braid::before { height: 5rem; }
-  .art--arcade { --room-below: 11.25rem; }
+  .art--braid::before { height: 2.5rem; }
   .art--arcade::before { height: 13.4rem; }
   .art--tiraz::before { inset-block: 0; inset-inline-start: 0; width: round(min(7rem, max(var(--gutter), (100vw - var(--page-width)) / 2) * 0.72), 1px); --fade: linear-gradient(#000 45%, transparent 96%); }
   .art--flecks { --size: 62rem; }
 
   /* In the room beside the words they stand at their full strength. Written for the room on the right, and turned over for the
      other. (:where() leaves the last word to the drawings of the other files, which come after these) */
-  :where(.part--left, .part--right).art { --art: 1; --fade: linear-gradient(#000 0 0); --room-above: 0rem; --room-below: 0rem; }
+  :where(.part--left, .part--right).art {
+    --art: 1;
+    --fade: linear-gradient(#000 0 0);
+    /* one that runs on under the words is faint behind them, but for its foot, and at its full strength beside them: its mask is
+       the drawing, then --seen. --room goes from the window's edge to where the words end */
+    --gap: clamp(3.5rem, 7vw, 6.5rem);
+    --room: calc(var(--to-window) + (100vw - 2 * var(--to-window) - var(--gap)) * 5 / 12);
+    --seen: linear-gradient(to top, #000 calc(0.8 * var(--strip)), rgba(0, 0, 0, var(--faint)) calc(var(--strip) + 1.25rem)), linear-gradient(to left, #000 var(--room), transparent calc(var(--room) + var(--gap)));
+  }
   .part--right:is(.art--vine, .art--rosette, .art--lattice, .art--shell, .art--ring, .art--braid, .art--arcade, .art--tiraz)::before, .part--right:is(.art--tiraz, .art--merlons)::after { direction: rtl; scale: -1 1; }
   :is(.part--left, .part--right).art--vine { --size: min(100%, 52rem, 50vw); }
   :is(.part--left, .part--right).art--rosette::before { inset-inline: auto -12rem; top: calc(50% - var(--size) / 2); }
@@ -184,7 +219,6 @@
   :is(.part--left, .part--right).art--shell::before { inset-inline-end: -5rem; }
   :is(.part--left, .part--right).art--ring { --size: min(57rem, 63vw); }
   :is(.part--left, .part--right).art--ring::before { inset-inline: auto calc(var(--size) * -0.386); top: calc(var(--size) * -0.526); }
-  :is(.part--left, .part--right).art--merlons { --room-above: 1.75rem; }
   :is(.part--left, .part--right).art--merlons::before { grid-area: auto; }
   :is(.part--left, .part--right).art--merlons::after { inset: 0; height: auto; --lay: 100% 100% / auto 6rem; --fade: linear-gradient(to left, #000 30%, transparent); }
   :is(.part--left, .part--right).art--braid::before { inset: 0; height: auto; --lay: 0 0 / auto 4.75rem; --fade: linear-gradient(to left, #000 30%, transparent); }

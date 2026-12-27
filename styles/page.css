@@ -12,7 +12,8 @@
 .page-main { --band: 2.5rem; }
 .page-main:has(> .page-content) { padding: 0; }
 .part, .story-bar, .related { padding-inline: max(var(--gutter), calc((100% - var(--page-width)) / 2)); }
-/* a drawing that needs room of its own over or under the words asks for it with --room-above and --room-below */
+/* --room-above and --room-below: for two neighbours that are one (a page's title with its opening, and the merlons that rise into
+   the section before them), and for the few drawings that have some room of their own (styles/looks/grounds.css) */
 .part { padding-block: calc(var(--band-above, var(--band)) + var(--room-above, 0rem)) calc(var(--band) + var(--room-below, 0rem)); }
 /* every second part is a band of sand, as on the homepage */
 .part--sand { border-block: 1px solid var(--color-border); }
@@ -93,7 +94,7 @@
 /* ---------- a tablet held upright ----------
    Some drawings already stand beside the words there (lib/looks.mjs: BESIDE_ON_TABLETS); the others look better small */
 @media (min-width: 720px) and (max-width: 959px) {
-  .part--tablet { display: grid; grid-template: minmax(20rem, auto) / minmax(0, 7fr) minmax(0, 5fr); column-gap: 3rem; }
+  .part--tablet { display: grid; grid-template: auto / minmax(0, 7fr) minmax(0, 5fr); column-gap: 3rem; }
   .part--tablet.part--right { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
   .part--tablet > .part-words { grid-area: 1 / 1; align-self: center; }
   .part--tablet.part--right > .part-words { grid-column: 2; }
@@ -160,7 +161,7 @@
 
   /* words on one side. The other, as far as the edge of the window, is the room of the drawing: .art::before and ::after
      are placed in that box. It stands beside the words only, not beside photos and cards that follow them */
-  .part:is(.part--left, .part--right) { display: grid; grid-template: minmax(20rem, auto) / minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(3.5rem, 7vw, 6.5rem); }
+  .part:is(.part--left, .part--right) { display: grid; grid-template: auto / minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(3.5rem, 7vw, 6.5rem); }
   .part.part--right { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
   .part-words { grid-area: 1 / 1; align-self: center; }
   .part--right > .part-words { grid-column: 2; }
@@ -204,21 +205,16 @@
   .part.art--paving:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --fade: radial-gradient(var(--wide) calc(0.45 * var(--wide)) at 100% 35%, #000 25%, transparent 95%); }
   .part.art--herbs:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { grid-row: 1 / 2; }
   .part:is(.art--crystal, .art--ivory):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { bottom: 0; }
-  /* those as wide as the window need their height over it */
-  .part:is(.art--threads, .art--roofs, .art--wall, .art--water, .art--cloth, .art--filigree, .art--lamps):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { min-height: 0; grid-template-rows: minmax(calc(var(--wide) * var(--high) / 1440 - var(--band)), auto); }
   /* and the highest go only as far as the words */
   .part:is(.art--astrolabe, .art--quarter):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { bottom: 0; aspect-ratio: auto; -webkit-mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 0 / 100% auto no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 0 / 100% auto no-repeat; mask-composite: intersect; }
   .part.art--kites:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { inset-block: 0; aspect-ratio: auto; -webkit-mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 max(35% + min(9.975vw, 8.97rem), 100%) / 100% auto no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 max(35% + min(9.975vw, 8.97rem), 100%) / 100% auto no-repeat; mask-composite: intersect; }
   .part.art--lustre:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --fade: linear-gradient(#000 calc(50% - 2rem), transparent calc(50% + 7rem)); }
   .part.art--lustre:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { inset-block: auto 7rem; margin-bottom: -108%; transform: none; }   /* its middle 7rem over the words' foot */
   .part.art--lustre.part--right:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { transform: scaleX(-1); }
-  .part.art--steelyard:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { grid-template-rows: minmax(calc(min(36vw, 36.5rem) + 1.5rem - var(--band-above, var(--band)) - var(--room-above)), auto); }   /* the pan hangs over what follows */
   .part.art--rope:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { bottom: 0; height: auto; -webkit-mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 0 / 100% calc(var(--rows) * 4.5rem) no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), var(--piece) 0 0 / 100% calc(var(--rows) * 4.5rem) no-repeat; mask-composite: intersect; }
   /* plants from edge to edge stand on the ground that ends with the words */
-  .part:is(.art--scroll, .art--meadow):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --high: 41.7vw; --room-below: 0rem; min-height: 0; grid-template-rows: minmax(calc(var(--high) - var(--band)), auto); }
-  .part.art--meadow:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside)) { --high: min(35.5vw, 35.5rem); }
   .part:is(.art--scroll, .art--meadow):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { grid-area: auto / auto / 2; opacity: 1; }
-  .part.art--meadow:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask: linear-gradient(to top, transparent, #000 5rem), var(--plant) right bottom / min(100%, 100rem) auto no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 5rem), var(--plant) right bottom / min(100%, 100rem) auto no-repeat; mask-composite: intersect; }
+  .part.art--meadow:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask: linear-gradient(to top, transparent, #000 5rem), var(--plant) right bottom / contain no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 5rem), var(--plant) right bottom / contain no-repeat; mask-composite: intersect; }
 
   /* the opening: words on one side, on the other the page's sections or a drawing that melts into the page */
   .part--opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(3.5rem, 7vw, 6.5rem); align-items: center; }
@@ -227,19 +223,21 @@
   .opening-words > .prose { columns: auto; max-width: none; text-align: left; text-wrap: pretty; }
   .opening-words > .prose:not(.prose--lead) { font-size: inherit; }
   .page-content .opening-words .btn-row { justify-content: flex-start; }
-  .opening-art { display: block; align-self: stretch; min-height: 21rem; background: center / contain no-repeat; }
+  .opening-art { display: block; align-self: stretch; background: center / contain no-repeat; }
+  .page-content .part--opening > .opening-art { margin-block: calc(-0.75 * var(--band)); }   /* beside a few lines it would be very small */
   /* the letter lies on the window's edge, as large as the section has room for, and its cord reaches out to the words */
   .page-content .part--opening > .opening-art--letter { margin: calc(-1 * var(--band)) calc(-1 * var(--to-window) - 6vw) calc(-1 * var(--band)) -3vw; background-position: right; }
   /* the wall under the domes stands on the foot of the section and runs out through the window's edge */
   .page-content .part--opening > .opening-art--dome { margin: 0 calc(-1 * var(--to-window)) calc(-1 * var(--band)) 0; background-position: right bottom; }
   /* the round table is as high as the section, and comes in through the window's edge */
-  .page-content .part--opening > .opening-art--table { --high: calc(21rem + 2 * var(--band)); min-height: var(--high); margin: calc(-1 * var(--band)) calc(-1 * var(--to-window)) calc(-1 * var(--band)) 0; background-position: right calc(-0.32 * var(--high)) top 50%; background-size: auto calc(1.06 * var(--high)); mask-image: linear-gradient(90deg, transparent, #000 6rem); }
+  .page-content .part--opening > .opening-art--table { position: relative; margin: calc(-1 * var(--band)) calc(-1 * var(--to-window)) calc(-1 * var(--band)) 0; background-size: 0 0; mask-image: linear-gradient(90deg, transparent, #000 6rem); }
+  .opening-art--table::before { content: ''; position: absolute; top: 50%; right: 0; height: min(106%, 34rem); aspect-ratio: 552 / 390; translate: 21.3% -50%; background: inherit; background-size: contain; }
 }
 /* the letter lies beside the words on a tablet, too */
 @media (min-width: 700px) and (max-width: 959px) {
   .part--opening:has(> .opening-art--letter) { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); column-gap: 2.5rem; align-items: center; }
   .page-content .part--opening:has(> .opening-art--letter) > * { margin: 0; }
-  .page-content .part--opening > .opening-art--letter { display: block; align-self: stretch; min-height: 21rem; margin: calc(-1 * var(--band)) calc(-1 * var(--to-window) - 6vw) calc(-1 * var(--band)) -3vw; background: right center / contain no-repeat; }
+  .page-content .part--opening > .opening-art--letter { display: block; align-self: stretch; margin: calc(-1 * var(--band)) calc(-1 * var(--to-window) - 6vw) calc(-1 * var(--band)) -3vw; background: right center / contain no-repeat; }
 }
 @media (min-width: 720px) {   /* these stand beside the words on a tablet, too */
   .part:is(.art--trunk:not(:has(> .gallery)), .art--rays):is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::before { -webkit-mask-image: linear-gradient(to top, transparent, #000 9rem); mask-image: linear-gradient(to top, transparent, #000 9rem); }
