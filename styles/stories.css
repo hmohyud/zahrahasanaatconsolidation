@@ -357,7 +357,7 @@
 .ending--pomegranate { --wide: url('art/ending-pomegranate.svg'); --small: url('art/ending-pomegranate-small.svg'); }
 .ending--needle { --wide: url('art/ending-needle.svg'); --small: url('art/ending-needle-small.svg'); --hang: 0.288; }
 .ending--pen { --wide: url('art/ending-pen.svg'); --small: url('art/ending-pen-small.svg'); --hang: 0.288; --air: 0.064; }
-.ending--book { --wide: url('art/ending-book.svg'); --small: url('art/ending-book-small.svg'); }
+.ending--globe { --wide: url('art/ending-globe.svg'); --small: url('art/ending-globe-small.svg'); }
 .ending--star { --wide: url('art/ending-star.svg'); --small: url('art/ending-star-small.svg'); --air: 0.045; }
 .ending--lantern { --wide: url('art/ending-lantern.svg'); --small: url('art/ending-lantern-small.svg'); }
 .ending--key { --wide: url('art/ending-key.svg'); --small: url('art/ending-key-small.svg'); }

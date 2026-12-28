@@ -23,12 +23,12 @@ const HEAVIEST = 118 * 1024;
  *  `wall`: from this x on stands the wall that a lamp's bracket is fixed to: on its page that is the edge of the window */
 const PLACES = {
   'ending-almond': { at: [-262, -45], by: 2.2 },
-  'ending-book': { at: [470, 224], by: 1.78 },
   'ending-cane': { at: [-192, -22], by: 2.9 },
   'ending-cart': { at: [-103, -17], by: 1.72 },
   'ending-citron': { at: [-268, -10], by: 2.1 },
   'ending-comb': { at: [-208, -28], by: 2.7 },
   'ending-dates': { at: [-238, 18], by: 2.4 },
+  'ending-globe': { at: [438, 201], by: 1.53 },
   'ending-jasmine': { at: [-288, 0], by: 2 },
   'ending-key': { at: [346, 205], by: 1.96 },
   'ending-lantern': { at: [520, 203], by: 1.72, wall: 663 },

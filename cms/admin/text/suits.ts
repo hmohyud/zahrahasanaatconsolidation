@@ -7,7 +7,7 @@ import type { Option } from './Tiles';
 const SUBJECTS: [about: RegExp, drawings: string][] = [
   [/food|meal|ration|kitchen|cook|hung(er|ry)|nutrition|grocer|feast|niyaaz/gi, 'pot table wheat bowl grapes story-bearing ears jar ewer rice dates comb'],
   [/health|medic|doctor|clinic|hospital|surg|patient|therap|heal(ing|ed)/gi, 'herbs story-flowering jar lamps pond crystal lotus lantern nigella citron miswak optics pomegranate cane'],
-  [/learn|educat|school|student|teach|tuition|librar|book|scholar|stud(y|ies)|class(es)?\b|academ/gi, 'library book leaves astrolabe scroll arcade story-written headpiece lantern colonnade blossom pen almond'],
+  [/learn|educat|school|student|teach|tuition|librar|book|scholar|stud(y|ies)|class(es)?\b|academ/gi, 'library book leaves astrolabe scroll globe arcade story-written headpiece lantern colonnade blossom pen almond'],
   [/grant|loan|financ|fund|money|livelihood|business|work|job|income/gi, 'steelyard dinar loom story-planted threads beads brass wheel cart needle key'],
   [/wellness|wellbeing|exercise|calm|women|yoga|hapkido/gi, 'pond lotus climber blossom vase bough water jasmine almond'],
   [/\bart(s|ist)?\b|paint|craft|embroid|stitch|colou?r|creat/gi, 'painting dish vase cloth lustre ivory glass filigree tiles tiraz needle'],
@@ -20,7 +20,7 @@ const SUBJECTS: [about: RegExp, drawings: string][] = [
   [/apply|application|step|how |form|contact|write|letter|email|call|deadline/gi, 'rope letter scroll door markers stair road letters pen'],
   [/child|youth|kid|girl|boy|play|young/gi, 'kites blossom tree boats meadow sun almond'],
   [/histor|root|found(er|ed|ation)|heritage|origin|story|record|years|began/gi, 'trunk canopy papyrus margin-tree scroll shards colonnade'],
-  [/sea|river|water|journey|travel|path|road|ahead/gi, 'road boats lighthouse water streams bridge star rivers'],
+  [/sea|river|water|journey|travel|path|road|ahead/gi, 'road boats lighthouse water streams bridge star globe rivers'],
   [/grow|future|hope|plant|garden|season|harvest|flower/gi, 'canopy climber vine meadow bough palm tree almond citron'],
   [/protect|safe|shelter|polic|principle|value/gi, 'canopy wall lamps screen tent keel parasol lantern'],
   [/number|figure|percent|total|[0-9],[0-9]{3}/gi, 'sprig medallion beads dinar circles star'],

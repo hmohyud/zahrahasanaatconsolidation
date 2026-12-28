@@ -66,7 +66,7 @@ const ENDS: [RegExp, string][] = [
   [/scholarship|student|qjsp/i, 'pen'],
   [/food|meal/i, 'rice'],
   [/medical|health/i, 'nigella'],
-  [/education|learn|knowledge/i, 'pen'],
+  [/education|learn|knowledge/i, 'globe'],
   [/financial/i, 'cart'],
   [/housing|projects/i, 'key'],
   [/interfaith/i, 'rivers'],
