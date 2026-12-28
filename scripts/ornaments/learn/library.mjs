@@ -1,6 +1,7 @@
 /**
  * The wall of a library in Fatimid Cairo: cupboards under keel arches, where the books lie flat, one on the
- * other. It is high at the window's edge and comes down in steps to a last pile of books beside the words.
+ * other. It is high at the window's edge and comes down in steps to a low table with a few more beside the words:
+ * no book lies open, and none on the floor.
  * Everything stands on the section's foot, y = 0; the wall goes on to the right as far as a window is wide.
  */
 import { f } from '../tools.mjs';
@@ -79,19 +80,6 @@ function shown(x, y, w, h) {
       pen(d('M0-18V-21M0 18V21'), 0.8) + dot(...set(x + w / 2, y - h / 2)([0, -22.500]), 1.3) + dot(...set(x + w / 2, y - h / 2)([0, 22.500]), 1.3),
   };
 }
-/** Open, lying on its back: the pages rise on both sides of the middle */
-function open(x, y, k) {
-  const d = (path) => mapped(path, set(x, y, -3, k));
-  const half = 'M0-3C-6-15-24-17-38-9L-40-2.500C-26-9-8-8 0 0Z';
-  const other = mapped(half, ([u, v]) => [-u, v]);
-  const leaves = 'M-1-2.500C-8-12-24-14-38.500-7M-1-1.500C-9-10-25-11.500-39-5';
-  return {
-    outline: d('M0 1C-8-7-26-8-41-1L-38-9C-24-18-6-16 0-4C6-16 24-18 38-9L41-1C26-8 8-7 0 1Z'),
-    draw: body(d(half + other), 0.08, 1.2) + pen(d(leaves + mapped(leaves, ([u, v]) => [-u, v])), 0.6) + pen(d('M-42-1C-26-8-8-7 0 1C8-7 26-8 42-1'), 1.3) +
-      // a ribbon between its pages
-      pen(d('M3-3C10 2 5 9 9 15C11 19 8 22 10 26'), 1.1),
-  };
-}
 /** An inkwell with two reed pens */
 function inkwell(x, y) {
   const d = (path) => mapped(path, set(x, y));
@@ -122,6 +110,16 @@ function cupboard({ id, left, right, top, half, spring, shelves, things, crown =
     pen(`M${left} 0V${-top}H${right}V0M${left + 6} 0V${-top + 6}H${right - 6}V0`, 0.9) +
     over
   );
+}
+/** A low table under two keel arches, `h` high, from x to x + w */
+function table(x, w, h) {
+  const half = w / 4 - 7;
+  const doors = [0.27, 0.73].map((k) => arch(x + w * k, half, 5 - h + half * 0.92 + 6));
+  const front = `M${f(x + w - 4)} 0V${8 - h}H${f(x + 4)}V0${doors.map((d) => d.replace('M', 'L')).join('')}Z`;
+  return {
+    outline: `M${x} ${-h}H${x + w}V${8 - h}H${f(x + w - 4)}V0H${f(x + 4)}V${8 - h}H${x}Z`,
+    draw: body(front, 0.14, 1.2) + [0.27, 0.73].map((k) => pen(arch(x + w * k, half, 5 - h + half * 0.92 + 6, 3), 0.7)).join('') + body(`M${x} ${-h}H${x + w}V${8 - h}H${x}Z`, 0.24, 1.2) + beaded(`M${x + 5} ${4 - h}H${x + w - 4}`, 2, 7),
+  };
 }
 /** The cornice over a wall: two lines, a row of beads between them, and it stands out a little to the left */
 const cornice = (left, right, y) => body(`M${left - 7} ${y}H${right}V${y - 11}H${left - 7}Z`, 0.12, 1.2) + beaded(`M${left - 2} ${y - 5.5}H${right}`, 2.6, 7);
@@ -195,16 +193,14 @@ export function library() {
       over: boss(108, -180, 8) + boss(196, -180, 8),
     }) + cornice(92, 212, -196),
   ];
-  const last = [...pile(-46, 0, [[118, 19, 0, { clasp: true }], [104, 14, 9, { right: true, dark: true }], [92, 16, 6, { label: true }]]), open(2, -50, 1)];
+  const last = [table(-50, 130, 46), ...pile(-36, -46, [[104, 17, 0, { clasp: true }], [92, 13, 8, { right: true, dark: true }], [78, 15, 5, { label: true }]])];
   return drawing(BOX, parts.join('') + layers('p', BOX, last));
 }
 
-/** For a phone: one low cupboard at the right edge, and books on the floor beside it, ever fewer to the left */
+/** For a phone: three low cupboards, each lower than the one before, from the right edge to the left */
 export function librarySmall() {
   const niche = cupboard({ id: 'e', left: 268, right: 400, top: 106, half: 46, spring: -46, shelves: [], things: pile(294, 0, [[82, 17, 0, { right: true }], [70, 13, 6, { dark: true }], [60, 15, 3, { clasp: true }]]) }) + cornice(268, 400, -106);
-  const floor = [
-    ...row(204, 0, [[12, 52, 3, 7], [15, 59, 0], [11, 53, 2], [18, 63, 1]]),
-    ...pile(88, 0, [[106, 18, 0, { clasp: true }], [92, 13, 8, { right: true, dark: true }], [80, 15, 5, { label: true }]]), open(136, -47, 0.86),
-  ];
-  return drawing([0, -120, 390, 120], niche + layers('p', BOX, floor));
+  const next = cupboard({ id: 'f', left: 176, right: 268, top: 74, half: 34, spring: -24, shelves: [], things: row(191, 0, [[9, 34, 3], [12, 39, 0], [9, 36, 2], [14, 41, 1], [9, 35, 3, -9]]) }) + cornice(176, 268, -74);
+  const last = cupboard({ id: 'g', left: 98, right: 176, top: 48, half: 25, spring: -9, shelves: [], things: pile(116, 0, [[43, 12, 0, { right: true, dark: true }], [35, 10, 4, { label: true }]]) }) + cornice(98, 176, -48);
+  return drawing([0, -120, 390, 120], niche + next + last);
 }
