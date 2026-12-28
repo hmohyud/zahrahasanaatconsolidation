@@ -208,8 +208,32 @@
 }
 /* a long title reaches further: the tips of the petals keep clear of its first and last letters */
 @media (min-width: 700.02px) { .page-hero--keel.page-hero--long::before { --clear: radial-gradient(clamp(23rem, 44vw, 40rem) 82% at 50% 50%, rgba(0, 0, 0, 0.09) 74%, #000); } }
-/* Vine: out of the lower corner and along the foot, in smaller and smaller coils */
-.page-hero--vine::before { background: var(--art-header-vine) left clamp(-3rem, 4vw - 5rem, 1rem) bottom / auto min(104%, 27rem, 30vw) no-repeat; }
+/* Vine: out of the lower corner and along the foot, in smaller and smaller coils. In most stories it grows out of something that says
+   what the story is about (lib/ornament.ts: GROWN; scripts/ornaments/story-heads.mjs), at the same place and as large */
+.page-hero--vine { --grown: var(--art-header-vine); --from: clamp(-3rem, 4vw - 5rem, 1rem); --high: min(104%, 27rem, 30vw); }
+.page-hero--vine::before { background: var(--grown) left var(--from) bottom / auto var(--high) no-repeat; }
+.page-hero--story-planted { --grown: var(--art-story-planted); --from: clamp(-1rem, 4vw - 5rem, 0rem); }
+.page-hero--story-housed { --grown: var(--art-story-housed); --from: clamp(-1rem, 4vw - 5rem, 0rem); }
+.page-hero--story-written { --grown: var(--art-story-written); --from: clamp(-1.5rem, 4vw - 5rem, 1rem); }
+.page-hero--story-flowering { --grown: var(--art-story-flowering); --from: clamp(-1.5rem, 4vw - 5rem, 1rem); }
+.page-hero--story-entwined { --grown: var(--art-story-entwined); --from: clamp(-1.5rem, 4vw - 5rem, 1rem); }
+.page-hero--story-bearing { --grown: var(--art-story-bearing); }
+.page-hero--story-bearing::before { background-position: 0 0; }   /* it hangs in from above */
+@media (min-width: 700.02px) and (max-width: 959px) { .page-hero--vine[class*='--story-'] { --high: 27vw; } }
+/* nearer to the words than other drawings: its last coils are small and lie under them */
+@media (min-width: 700.02px) { .page-hero--vine { --clear: radial-gradient(calc(1.16 * var(--words)) 74% at 50% 48%, transparent 82%, #000); } }
+/* what says the subject reaches further in than the plain vine: a long title needs more, as long as it stands on one line */
+@media (min-width: 700.02px) and (max-width: 1365px) { .page-hero--vine[class*='--story-']:is(.page-hero--mid, .page-hero--long) { --clear: radial-gradient(calc(1.25 * var(--words)) 74% at 50% 48%, transparent 82%, #000); } }
+/* and of the vine in the jar nothing is left under the words but loose leaves: it ends before them */
+@media (min-width: 700.02px) {
+  .page-hero--story-planted::before {
+    --before: linear-gradient(to right, #000 calc(50% - 1.12 * var(--words)), transparent calc(50% - 0.93 * var(--words)));
+    -webkit-mask-image: var(--clear), var(--before);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--clear), var(--before);
+    mask-composite: intersect;
+  }
+}
 /* Arcade: al-Azhar's court from the front. It begins whole at the left and is lost in light on its way to the right */
 .page-hero--arcade::before {
   --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 5rem), rgba(0, 0, 0, 0.26) calc(50% - var(--words) + 2rem), rgba(0, 0, 0, 0.08) calc(50% - var(--words) + 8rem), transparent 50%);
@@ -322,11 +346,11 @@
     background-position: center top -3.7rem;   /* the tips of its petals end above the short line over the title */
     background-size: 52rem auto;
   }
-  .page-hero--vine::before {
-    --clear: var(--rising);
-    background-position: left -0.9rem bottom;
-    background-size: auto 8.25rem;
-  }
+  /* in its corner it is clear, and grows faint towards the words */
+  .page-hero--vine { --high: min(8.75rem, 36vw); --from: -0.5rem; }
+  .page-hero--vine::before { --clear: radial-gradient(calc(1.26 * var(--high)) var(--high) at 0 100%, #000 60%, rgba(0, 0, 0, 0.26) 90%); }
+  .page-hero--story-housed { --from: -0.75rem; }
+  .page-hero--story-bearing::before { --clear: radial-gradient(calc(1.26 * var(--high)) calc(0.86 * var(--high)) at 0 0, #000 55%, rgba(0, 0, 0, 0.26) 92%); background-position: 0 -0.25rem; }
   .page-hero--arcade::before {
     --clear: linear-gradient(to top, #000 1.5rem, rgba(0, 0, 0, 0.42) 3.4rem, rgba(0, 0, 0, 0.24) 4.75rem);   /* its arches stand in a row across the words: fainter, and no higher than the last line */
     background-position: left -1rem bottom;
@@ -338,8 +362,8 @@
   }
   .page-hero--crystal::before {
     --clear: var(--rising);
-    background-position: left -0.8rem bottom -0.8rem;
-    background-size: auto 7.4rem;
+    background-position: left -0.8125rem bottom -0.8125rem;
+    background-size: 8.9375rem 7.4375rem;   /* whole pixels: of a broken one Safari fills the rest with the next petal */
   }
   .page-hero--wheel::before {
     --clear: var(--rising);

@@ -32,7 +32,8 @@ export default function PageHero({
   /** the gold motif behind the title when there is no photo */
   ornament?: Ornament | null;
 }) {
-  const look = heroImage ? `page-hero--image page-hero--${photo}` : ornament ? `page-hero--orn page-hero--${ornament}` : '';
+  const vine = ornament?.startsWith('story-') ? ' page-hero--vine' : ''; // whatever it grows out of, it is the vine
+  const look = heroImage ? `page-hero--image page-hero--${photo}` : ornament ? `page-hero--orn${vine} page-hero--${ornament}` : '';
   const letters = unsigned(title).length;
   const size = letters > 50 ? 'page-hero--long' : letters > 28 ? 'page-hero--mid' : letters < 18 ? 'page-hero--short' : '';
   const cls = ['page-hero', look, size].filter(Boolean).join(' ');

@@ -13,6 +13,7 @@ import { scroll } from './learning/scroll.mjs';
 import { star } from './learning/star.mjs';
 import { sun } from './learning/sun.mjs';
 import { vine } from './learning/vine.mjs';
+import { vineSmall } from './learning/vine-small.mjs';
 
 export const emblems = { book, rings, sun, star, rosette, scroll, letter, dinar, vine: vine('ivory') };
-export const variables = { 'orn-vine': vine('dark') };
+export const variables = { 'orn-vine': vine('dark'), 'orn-vine-small': vineSmall() };

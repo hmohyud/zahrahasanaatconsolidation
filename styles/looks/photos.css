@@ -413,7 +413,7 @@
 .btn-row:not(.btn-row--outline) > :first-child > a:first-child:hover { --plate: var(--color-primary-dark); }
 .on-dark .btn-row:not(.btn-row--outline) > :first-child > a:first-child { --ink: var(--ground-3); }
 /* in gold, if the site has any */
-:where(html:not(.gold--none)) :is(.btn-row, .on-dark .btn-row).btn-row--gold > :first-child > a:first-child {
+:is(.btn-row, .on-dark .btn-row).btn-row--gold:where(:not(.gold--none *)) > :first-child > a:first-child {
   --light: 0%;
   --leaf: color-mix(in srgb, var(--color-accent), var(--color-accent-pale) var(--light));
   --plate: linear-gradient(100deg, var(--leaf), color-mix(in srgb, var(--leaf), var(--color-accent-pale) 45%) 45%, var(--leaf));

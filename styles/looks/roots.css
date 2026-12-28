@@ -46,8 +46,8 @@
 /* The lane has some room of its own, on a phone too, wherever more of the page follows: its doors stand under the words, its
    roofs behind the last of them */
 .part.art--doors:not(:last-child) { --room-below: 12.5rem; --strip: calc(var(--band) + var(--room-below)); }
-/* and the house on a phone alone, so that one sees into its rooms */
-@media (max-width: 37.49em) {
+/* and the house on phones and upright tablets, so that one sees into its rooms */
+@media (max-width: 59.99em) {
   .part.art--house:not(:last-child) { --room-below: 10.5rem; --strip: calc(var(--band) + var(--room-below)); }
 }
 @media (min-width: 30em) {
@@ -149,15 +149,20 @@
 
 /* the whole tree, around a quotation. --side is how much of the drawing lies before the quotation's first letters: a
    longer one lets the tree grow, and it grows away from them */
-.art--canopy { --tree: url('../art/canopy-narrow.svg'); --side: 25%; --rise: 37.5rem; --shape: 1200 / 600; }
+.art--canopy { --tree: url('../art/canopy-narrow.svg'); --side: 25%; --rise: 37.5rem; --shape: 1200 / 600; --bough: 11.5rem; --from: 20.75rem; }
+/* on an upright tablet it is as much smaller as the window is */
+@media (min-width: 45em) and (max-width: 59.99em) {
+  .art--canopy { --rise: clamp(33rem, 66vw, 37.5rem); --bough: calc(0.3067 * var(--rise)); --from: calc(0.5533 * var(--rise)); }
+  .page-content .art--canopy > blockquote { max-width: 34rem; }
+}
 @media (min-width: 77.5em) {
   .art--canopy { --tree: url('../art/canopy.svg'); --side: 36.06%; --rise: 40.625rem; --shape: 1616 / 650; }
 }
-@media (min-width: 60em) {
+@media (min-width: 45em) {
   /* its bough passes over the first line */
-  .part.art--canopy:not(:last-child, :has(> :not(h2, blockquote, .arabic-line))) { --room-above: calc(11.5rem - var(--band-above, var(--band))); }
+  .part.art--canopy:not(:last-child, :has(> :not(h2, blockquote, .arabic-line))) { --room-above: calc(var(--bough) - var(--band-above, var(--band))); }
   .art--canopy:not(:has(> :not(h2, blockquote, .arabic-line)))::before {
-    inset: auto auto 0 calc(50% - 20.75rem);
+    inset: auto auto 0 calc(50% - var(--from));
     translate: calc(-1 * var(--side));
     width: auto;
     height: max(var(--rise), 100% - 2rem);

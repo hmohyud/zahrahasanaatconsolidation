@@ -20,10 +20,22 @@ const SUITED: [RegExp, Ornament[]][] = [
   [/^/, ['crystal', 'tent', 'wheel', 'lattice', 'arcade', 'bough']],
 ];
 
-/** The pattern chosen for the page, or else one that suits what it is about. Stories have the vine */
-export function ornamentFor(kind: 'page' | 'story', doc: { eyebrow?: string | null; title?: string | null; look?: { header?: string } | null }): Ornament {
+/** Stories have the vine. In most it grows out of something that says what the story is about, by the words of its title and its
+ *  themes; the first that fits counts. One that no words fit has the vine as it is */
+const GROWN: [RegExp, Ornament][] = [
+  [/livelihood|seamstress|fashion|dreams|entrepreneur|grown up|potential/i, 'story-planted'],
+  [/taqreeb|conference|peace|ahimsa|community service/i, 'story-entwined'],
+  [/\bfood\b(?!.*housing)|niyaaz/i, 'story-bearing'],
+  [/housing|\baid\b|counsel|projects/i, 'story-housed'],
+  [/webinar|cancer|health|pandemic|\bcamps?\b/i, 'story-flowering'],
+  [/learned|award|kalam|promote education|childcare/i, 'story-written'],
+  [/^/, 'vine'],
+];
+
+/** The pattern chosen for the page or the story, or else one that suits what it is about */
+export function ornamentFor(kind: 'page' | 'story', doc: { eyebrow?: string | null; title?: string | null; tags?: string[] | null; look?: { header?: string } | null }): Ornament {
   if (doc?.look?.header) return doc.look.header;
-  if (kind === 'story') return 'vine';
+  if (kind === 'story') return GROWN.find(([subject]) => subject.test([doc?.title, ...(doc?.tags || [])].join(' ')))![1];
   const about = `${doc?.eyebrow || ''} ${doc?.title || ''}`;
   const patterns = SUITED.find(([subject]) => subject.test(about))![1];
   return patterns[turnOf(doc?.title) % patterns.length];

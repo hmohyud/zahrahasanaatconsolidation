@@ -51,6 +51,11 @@
     document.querySelectorAll('#mainNav .expanded').forEach(function (li) { if (li !== but) setOpen(li, false); });
   }
 
+  /* On the way from the open menu to another page the one that lies behind the menu would shine through for a moment: it stays unseen,
+     until someone comes back to it, for a browser may have kept the page just as it was left */
+  window.addEventListener('pageswap', function (e) { if (e.viewTransition && html.classList.contains('nav-open')) html.classList.add('leaves-by-menu'); });
+  window.addEventListener('pageshow', function () { html.classList.remove('leaves-by-menu'); });
+
   var watcher; // while the menu covers the page, the Back button of an Android phone closes it, instead of leaving the page
   function showMenu(open) {
     if (html.classList.contains('nav-open') === open) return;
@@ -370,6 +375,43 @@
     reveals.forEach(function (el) { el.classList.add('visible'); });
   }
 
+  /* ---------- a moment in a drawing ----------
+     Once, when somebody arrives at it: the lamps are lit in the doors of a lane, steam rises from the pot … What happens is
+     said in styles/looks/moments.css. By itself a drawing shows how it is afterwards; only one that is still out of sight
+     waits for its moment. They all stand on the foot of their section, so it begins when that has come into view. What
+     moves or lights up is the section's ::after: where that has none, there is no moment (on a phone some have none).
+     And there is none where React draws the page, which wants to find it as it was */
+  var moments = document.querySelectorAll('[data-moment]');
+  if (moments.length && 'IntersectionObserver' in window && 'CSSPropertyRule' in window && !calm.matches && !document.getElementById('__NEXT_DATA__')) {
+    var arrival = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry, i) {
+        var section = entry.target;
+        if (entries.slice(i + 1).some(function (later) { return later.target === section; })) return; // passed so quickly that several are told at once: where it is now counts
+        var box = entry.boundingClientRect;
+        if (!section.classList.contains('waits')) {
+          var tall = parseFloat(getComputedStyle(section, '::after').height); // of the drawing
+          if (!(tall > 0) || (box.bottom - Math.min(tall, box.height) < window.innerHeight && box.bottom > 0)) arrival.unobserve(section); // seen already
+          else section.classList.add('waits');
+        } else if (entry.isIntersecting && box.bottom < window.innerHeight * 1.1) {
+          arrival.unobserve(section);
+          section.classList.replace('waits', 'arrives');
+          if (getComputedStyle(section, '::after').animationName === 'none') section.classList.remove('arrives'); // none at this width
+          // (or it is broken off, by a tablet that is turned, or by printing: then it is whole, and does not begin again)
+          ['animationend', 'animationcancel'].forEach(function (name) {
+            section.addEventListener(name, function (e) { if (e.target === section) section.classList.remove('arrives'); });
+          });
+        }
+      });
+    }, { threshold: Array.from({ length: 21 }, function (_, i) { return i / 20; }) });
+    moments.forEach(function (section) { arrival.observe(section); });
+  }
+
+  /* ---------- drawings that are drawn ----------
+     public/draw.js lays the gold of two of the homepage's drawings when they come into view. Without it they are simply whole */
+  if (!calm.matches && 'IntersectionObserver' in window && !document.getElementById('__NEXT_DATA__') && document.querySelector('[data-draws]')) {
+    import(root + 'draw.js' + own.search).catch(function () { /* they stay as they are */ });
+  }
+
   /* ---------- impact counters ---------- */
   var counters = document.querySelectorAll('[data-count]');
   if (counters.length && 'IntersectionObserver' in window && !calm.matches) {
@@ -572,4 +614,37 @@
       }
     }, { passive: true });
   }
+
+  /* ---------- passing a story on ----------
+     Under a finger the phone's own sheet opens, with WhatsApp and whatever else is there; under a mouse the story's address is
+     copied, and the button says so for a moment. A browser that can do neither doesn't show it. */
+  var passes = new WeakSet();
+  whenDrawn(function () {
+    var place = document.querySelector('[data-pass-on]');
+    var sheet = navigator.share && window.matchMedia('(pointer: coarse)').matches;
+    if (!place || passes.has(place) || (!sheet && !(navigator.clipboard && place.dataset.passOn))) return;
+    passes.add(place);
+    var button = place.firstElementChild;
+    var words = button.lastElementChild; // they belong to React in the site editor: what the button says has a place of its own
+    var says = button.appendChild(words.cloneNode(false));
+    var back;
+    function tell(isCopied) {
+      says.textContent = place.lastElementChild.textContent = isCopied ? place.dataset.passOn : '';
+      words.hidden = isCopied;
+    }
+    place.hidden = false;
+    button.addEventListener('click', function (e) {
+      if (e.defaultPrevented) return; // (in the site editor)
+      var address = window.location.origin + window.location.pathname; // without what a newsletter or Facebook has put behind it
+      if (sheet) {
+        navigator.share({ title: document.querySelector('h1').textContent, url: address }).catch(function () {}); // closed again: nothing to do
+        return;
+      }
+      navigator.clipboard.writeText(address).then(function () {
+        clearTimeout(back);
+        tell(true);
+        back = setTimeout(tell, 2500, false);
+      }, function () { window.prompt(words.textContent, address); });
+    });
+  });
 })();

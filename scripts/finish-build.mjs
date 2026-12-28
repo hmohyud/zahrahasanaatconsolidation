@@ -5,7 +5,10 @@
  *   - a small page at every address of the old WordPress site that sends the
  *     visitor on to the page that replaced it (scripts/old-addresses.json), or
  *     to the homepage once that page has been taken off the website;
- *   - the pictures that shared links show, cut from the header photos;
+ *   - the pictures that shared links show: cut from the header photos, and drawn for the pages that have none
+ *     (scripts/share-pictures.mjs);
+ *   - a second file for each drawing that Safari would show coarsely on a fine screen, and the rules by which
+ *     only Safari there asks for it (scripts/sharp-drawings.mjs);
  *   - in each page's head, a request to fetch its two main fonts straight away,
  *     the part of the stylesheet that the page needs (scripts/page-styles.mjs),
  *     and the address of the site's script as it is now;
@@ -19,6 +22,8 @@ import path from 'path';
 import matter from 'gray-matter';
 import sharp from 'sharp';
 import pageStyles from './page-styles.mjs';
+import sharpened, { SECOND, safari, safariHere } from './sharp-drawings.mjs';
+import sharePictures, { drawnWith, takeTurns, HIGH, WIDE } from './share-pictures.mjs';
 
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, 'out');
@@ -68,11 +73,12 @@ ${LISTED ? '' : '<meta name="robots" content="noindex, nofollow">\n'}${HOME && p
 
 /* ---- pictures for shared links ---- */
 
-const WIDE = 1200;
-const HIGH = 630;
+const { look } = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'settings', 'site.json'), 'utf8'));
+const drawn = sharePictures(look);
 const share = path.join(OUT, 'assets', 'share');
-const plain = path.join(share, 'zahra-hasanaat.jpg');
 fs.mkdirSync(share, { recursive: true });
+const common = await drawn.common();
+fs.writeFileSync(path.join(share, 'zahra-hasanaat.jpg'), common);
 
 /** Where the photo's focus lies, as shares of its width and height: "50% 20%", "center top" */
 function focusOf(value) {
@@ -81,26 +87,31 @@ function focusOf(value) {
   return [x ?? 0.5, y ?? 0.5].map((n) => Math.min(1, Math.max(0, n)));
 }
 
+/** How much of the photo's width is shown. WhatsApp often shows only the middle of a picture, as a small square: where the
+ *  focus lies near one side, some of the other is left out, so that it comes into that square */
+const shown = (x) => (Math.min(x, 1 - x) < 0.3 ? Math.max(0.62, Math.min(x, 1 - x) / 0.38) : 1);
+
 async function picture(name, photo, focus) {
   let jpg;
   try {
     const from = path.resolve(ROOT, 'public', decodeURIComponent(photo).replace(/^\/+/, ''));
     if (!inside(path.join(ROOT, 'public', 'assets'), from)) throw new Error('not one of the site’s own pictures');
     const { data, info } = await sharp(fs.readFileSync(from)).rotate().toBuffer({ resolveWithObject: true });
-    const scale = Math.max(WIDE / info.width, HIGH / info.height);
+    const [x, y] = focusOf(focus);
+    const scale = Math.max(WIDE / info.width / shown(x), HIGH / info.height);
     const width = Math.ceil(info.width * scale);
     const height = Math.ceil(info.height * scale);
-    const [x, y] = focusOf(focus);
+    const left = Math.min(width - WIDE, Math.max(0, Math.round(width * x - WIDE / 2)));
     jpg = await sharp(data)
       .resize(width, height)
-      .extract({ left: Math.round((width - WIDE) * x), top: Math.round((height - HIGH) * y), width: WIDE, height: HIGH })
+      .extract({ left, top: Math.round((height - HIGH) * y), width: WIDE, height: HIGH })
       .flatten({ background: '#F7F0E2' })
       .jpeg({ quality: 78, mozjpeg: true })
       .toBuffer();
   } catch (e) {
     // The page says it has a picture, so there must be one: the site's own.
     console.warn(`  ${name}: ${photo} could not be used for shared links (${e.message})`);
-    jpg = fs.readFileSync(plain);
+    jpg = common;
   }
   fs.writeFileSync(path.join(share, `${name}.jpg`), jpg);
 }
@@ -117,13 +128,35 @@ if (home.hero.image) photos.push(['index', home.hero.image, null]);
 const queue = [...photos];
 await Promise.all(Array.from({ length: 4 }, async () => { for (let p; (p = queue.shift()); ) await picture(...p); }));
 
+// The other pages: the drawing each of them has. A page says in its head which picture it shows, and that is made for it.
+// (Those of the mazaar and the Du'aat stay quiet: they show the picture that stands for the whole site)
+const QUIET = /^(mazaar|syedna-)/;
+const without = {};
+for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
+  const html = fs.readFileSync(path.join(OUT, f), 'utf8');
+  const name = /<meta property="og:image" content="[^"]*\/assets\/share\/([a-z0-9-]+)\.jpg"/.exec(html)?.[1];
+  if (name && name !== 'zahra-hasanaat' && !photos.some(([one]) => one === name)) without[name] = QUIET.test(name) ? {} : drawnWith(f, html);
+}
+// in the order of the list of all stories, newest first
+const listed = fs.existsSync(path.join(OUT, 'stories.html')) ? [...fs.readFileSync(path.join(OUT, 'stories.html'), 'utf8').matchAll(/href="[^"#]*?([a-z0-9-]+)\.html"/g)].map(([, name]) => name) : [];
+const last = (name) => (listed.includes(name) ? listed.indexOf(name) : listed.length);
+const drawnFor = (story) => Object.entries(without).filter(([, page]) => !!page.story === story).sort(([a], [b]) => last(a) - last(b) || (a < b ? -1 : 1)).map(([, page]) => page);
+takeTurns(drawnFor(true), drawnFor(false));
+const undrawn = Object.entries(without);
+await Promise.all(Array.from({ length: 4 }, async () => {
+  for (let one; (one = undrawn.shift()); ) {
+    const [name, page] = one;
+    const jpg = await drawn.page(page).catch((e) => console.warn(`  ${name}: no picture could be made of ${page.art} (${e.message})`));
+    fs.writeFileSync(path.join(share, `${name}.jpg`), jpg || common);
+  }
+}));
+
 /* ---- the fonts ---- */
 
 // Next writes Google's list of fonts into each page. A browser would only fetch
 // a font once it had read the styles and found text that needs it. The list also
 // has whole fonts for Internet Explorer (.woff): other browsers load those too,
 // for any letter the rest of the list lacks, so they are taken out.
-const { look } = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'settings', 'site.json'), 'utf8'));
 const EARLY = look?.titles === 'amiri' ? /Amiri|Inter/ : /Cormorant Garamond|Inter/;
 const SLANTED = /font-style:\s*italic/;   // only quotations are set in these: they come when one is there
 const facesIn = (css) => (css.match(/@font-face\s*\{[^}]*\}/g) || []).filter((face) => /\.woff2\)/.test(face) && !face.includes('<'));
@@ -174,12 +207,31 @@ for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
   hurried++;
 }
 
+/* ---- the drawings ---- */
+
+// the name of a drawing -> the name of its second file
+const finer = new Map();
+for (const dir of [['_next', 'static', 'media'], ['assets', 'emblems']].map((names) => path.join(OUT, ...names)).filter((dir) => fs.existsSync(dir))) {
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.svg') && !f.endsWith(SECOND))) {
+    const drawing = fs.readFileSync(path.join(dir, f), 'utf8');
+    try {
+      const sharper = sharpened(drawing);
+      if (sharper === drawing) continue;
+      const second = f.replace(/\.svg$/, SECOND);
+      fs.writeFileSync(path.join(dir, second), sharper);
+      finer.set(f, second);
+    } catch (e) {
+      console.warn(`  ${f} stays as it was drawn (${e.message})`);
+    }
+  }
+}
+
 /* ---- the styles and the script ---- */
 
 // For ten minutes a browser uses a file again without asking. So that a new page never meets the script from before,
-// the script has another address when it has changed: site.js?1a2b3c4d (and site.js asks for search.js in the same way).
-const [script, search] = ['site.js', 'search.js'].map((name) => fs.readFileSync(path.join(OUT, name), 'utf8'));
-const stamp = createHash('sha256').update(script + search).digest('hex').slice(0, 8);
+// the script has another address when it has changed: site.js?1a2b3c4d (and site.js asks for search.js and draw.js in the same way).
+const [script, search, draw] = ['site.js', 'search.js', 'draw.js'].map((name) => fs.readFileSync(path.join(OUT, name), 'utf8'));
+const stamp = createHash('sha256').update(script + search + draw).digest('hex').slice(0, 8);
 
 // The whole sheet no longer holds up the first look at a page: it comes as if it were for paper, which a browser
 // doesn't wait for, and public/site.js puts it to use when it is there. (What a search finds comes later still, so
@@ -194,9 +246,11 @@ for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
   if (!sheets.has(address)) {
     const file = path.resolve(OUT, decodeURIComponent(address.slice(BASE.length)).replace(/^\/+/, ''));
     if (!address.startsWith(`${BASE}/_next/`) || !inside(OUT, file)) throw new Error(`${f}: ${address} is not the site's own stylesheet`);
-    sheets.set(address, pageStyles(fs.readFileSync(file, 'utf8'), script));
+    const css = safari(fs.readFileSync(file, 'utf8'), finer);
+    fs.writeFileSync(file, css);
+    sheets.set(address, pageStyles(css, script));
   }
-  const own = sheets.get(address)(html);
+  const own = sheets.get(address)(html) + safariHere(html, finer);
   fs.writeFileSync(
     path.join(OUT, f),
     html.replace(`src="${BASE}/site.js"`, `src="${BASE}/site.js?${stamp}"`).replace(all, () => `<style>${own}</style><link rel="stylesheet" href="${address}" ${mark} media="print"/>`)
@@ -214,4 +268,4 @@ if (HOME) {
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
 }
 
-console.log(`finished out/: ${Object.keys(moved).length} old addresses, ${photos.length} pictures for shared links, fonts fetched early on ${hurried} pages, ${dressed} with their own styles`);
+console.log(`finished out/: ${Object.keys(moved).length} old addresses, ${photos.length} photos and ${Object.keys(without).length} drawings for shared links, fonts fetched early on ${hurried} pages, ${dressed} with their own styles, ${finer.size} drawings with a second file for Safari`);

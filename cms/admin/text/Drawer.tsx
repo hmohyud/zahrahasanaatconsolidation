@@ -205,6 +205,19 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
     if (group) body.current!.scrollTop = group.offsetTop - 12;
   }, [face.id, first, open]);
 
+  // what was chosen last is in sight again when the page is shown as on a phone, or no longer
+  const picked = useRef<Group>();
+  useEffect(() => {
+    if (!picked.current) return;
+    let timer = setTimeout(function look() {
+      // (while the page still moves to its place nothing stands where it will: beside.ts)
+      if (document.documentElement.classList.contains('cms-moving')) return void (timer = setTimeout(look, 60));
+      reveal(picked.current!.at?.(), box.current, true);
+      body.current?.querySelector(`[data-group="${picked.current!.name}"]`)?.scrollIntoView({ block: 'nearest' });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [forms.phone]);
+
   const rows = useRef(new Map<string, Option[]>());
   // what is gone is not to be mistaken for what comes after it: the page stays where it was, and the drawer closes
   const onDelete = () => {
@@ -216,13 +229,20 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
     forms.say?.('Deleted', true);
   };
 
+  const [wide, setWide] = useState(0);
+  useEffect(() => {
+    const note = () => setWide(window.innerWidth);
+    note();
+    window.addEventListener('resize', note);
+    return () => window.removeEventListener('resize', note);
+  }, []);
   const choiceOf = (group: Group) => ({
     group,
     value: group.value[group.choice!.name],
     things: group.things,
-    of: `${group.choice!.name} ${group.of(group.choice!)}`,
+    of: `${wide} ${group.choice!.name} ${group.of(group.choice!)}`, // (drawn afresh in another width: as on a phone, on a tablet that is turned)
     picture: (one?: string) => ({ looks: face.looks, ...group.picture(group.choice!, one) }),
-    onPick: (one?: string) => show(group.set({ [group.choice!.name]: one }) || group.at?.()),
+    onPick: (one?: string) => ((picked.current = group), show(group.set({ [group.choice!.name]: one }) || group.at?.())),
   });
   const part = (group: Group) => {
     const { name, why } = parted(group.label);

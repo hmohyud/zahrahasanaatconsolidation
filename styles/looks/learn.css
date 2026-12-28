@@ -44,7 +44,7 @@
 @media (min-width: 600px) {
   :is(.art--library, .art--kites, .art--steelyard, .art--painting) { --k: 1.4; }
   :is(.art--kites, .art--painting):has(> .part--brief) { --k: 1.1; }
-  .art--steelyard:has(> .part--brief) { --k: 0.87; }   /* the pan ends above the first line */
+  .art--steelyard:has(> .part--brief) { --k: 0.77; }   /* the pan ends above the first line */
 }
 
 /* they hang from the section's own edge, whatever ground lies before */

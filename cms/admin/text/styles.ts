@@ -76,16 +76,16 @@ html.cms-frame .cms-gear:hover { background:var(--c-ok-bg); color:var(--c-accent
 .cms-line[hidden] { display:none; }
 @media (hover: hover) { .cms-text :is(.opening-art, img):hover { outline:2px solid #d89b2b; outline-offset:-2px; } }
 .cms-moving :is(.cms-gear--page, .cms-line) { visibility:hidden; }
-html.cms-frame :is(.menu li, div.site-title) { position:relative; }
-html.cms-frame :is(.menu li, div.site-title) > .cms-gear { top:-6px; right:-8px; z-index:20; width:22px; height:22px; }
-html.cms-frame :is(.menu li, div.site-title) > .cms-gear svg { width:13px; height:13px; }
+html.cms-frame :is(.menu li, div.site-title, .bar-button) { position:relative; }
+html.cms-frame :is(.menu li, div.site-title, .bar-button) > .cms-gear { top:-6px; right:-8px; z-index:20; width:22px; height:22px; }
+html.cms-frame :is(.menu li, div.site-title, .bar-button) > .cms-gear svg { width:13px; height:13px; }
 html.cms-frame .menu > li > .cms-gear { top:calc(50% - 25px); }
 html.cms-frame div.site-title > .cms-gear { top:calc(50% - 11px); right:-24px; }
 @media (min-width: 960px) {
   html.cms-frame .submenu li { width:fit-content; max-width:100%; }
   html.cms-frame .submenu li > .cms-gear { top:0; translate:0 -6px; }   /* one that begins above its line would keep the wide panel from standing in two columns */
 }
-@media (hover: hover) { html.cms-frame :is(.menu li, div.site-title):not(:hover) > .cms-gear:not(:focus-visible) { opacity:0; pointer-events:none; } }
+@media (hover: hover) { html.cms-frame :is(.menu li, div.site-title, .bar-button):not(:hover) > .cms-gear:not(:focus-visible) { opacity:0; pointer-events:none; } }
 /* in the menu that is folded away on a small window each stands in its row, before the arrow */
 @media (max-width: 959.98px) {
   html.cms-frame .menu li { --row:2.9rem; }
@@ -93,6 +93,11 @@ html.cms-frame div.site-title > .cms-gear { top:calc(50% - 11px); right:-24px; }
   html.cms-frame .menu li > .cms-gear { top:calc(var(--row) / 2 - var(--c-tap) / 2); right:2.25rem; width:var(--c-tap); height:var(--c-tap); border-color:transparent; background:none; box-shadow:none; }
 }
 @media (max-width: 959.98px) { html.cms-frame body:has(> .cms-drawer) .site-nav { bottom:var(--drawer); } }
+/* the button below the names is as wide as the menu there and stays in sight (styles/shell.css): its cog stands beside its plate */
+@media (max-width: 959.98px) and (min-height: 30em) {
+  html.cms-frame .site-nav > .bar-button { position:sticky; display:flex; align-items:flex-start; }
+  html.cms-frame .site-nav > .bar-button > .cms-gear { position:relative; inset:auto; flex:none; margin:-6px 0 0 -14px; }
+}
 @media (min-width: 37.5em) and (min-height: 40em) and (max-width: 959.98px) {
   html.cms-frame .menu li { --row:3.1rem; }
   html.cms-frame .menu > li { --row:5.25rem; }
@@ -105,9 +110,18 @@ html.cms-frame div.site-title > .cms-gear { top:calc(50% - 11px); right:-24px; }
   html.cms-frame .site-nav > .cms-gear { display:flex !important; top:calc(50% - var(--c-tap) / 2); right:calc(-6px - var(--c-tap)); }
 }
 @media ${NO_HOVER} {
-  html.cms-frame div.site-title > .cms-gear { top:calc(50% - var(--c-tap) / 2); right:calc(-6px - var(--c-tap)); width:var(--c-tap); height:var(--c-tap); }
-  html.cms-frame div.site-title > .cms-gear svg { width:16px; height:16px; }
+  html.cms-frame :is(div.site-title, .bar-button) > .cms-gear { top:calc(50% - var(--c-tap) / 2); right:calc(-6px - var(--c-tap)); width:var(--c-tap); height:var(--c-tap); }
+  @media (max-width: 959.98px) and (min-height: 30em) { html.cms-frame .site-nav > .bar-button > .cms-gear { inset:auto; margin:2px 0 0 6px; } }
+  html.cms-frame .site-nav ~ .bar-button > .cms-gear { right:calc(100% + 6px); }   /* at its left: at its right is the search */
+  @media (min-width: 60em) and (max-width: 71em) { html.cms-frame .site-nav ~ .bar-button > .cms-gear { top:calc(100% - .6rem); right:calc(50% - var(--c-tap) / 2); } }   /* where the menu's own cog is there, below it */
+  html.cms-frame :is(div.site-title, .bar-button) > .cms-gear svg { width:16px; height:16px; }
 }
+
+/* the signs behind the statement's words (components/HomeView.tsx) would be a line of their own */
+html.cms-frame .home-answer { margin-bottom:-1lh; }
+/* the button under a story is there, though nothing is passed on from here (public/site.js) */
+html.cms-frame .story-pass[hidden] { display:block; }
+html.cms-frame .story-pass button { cursor:text; }
 
 /* words that are typed where they stand on the page (cms/frame/typing.ts) */
 .cms-typing { display:inline-block; min-width:.6em; outline:2px solid #d89b2b; outline-offset:4px; border-radius:1px; white-space:pre-wrap; cursor:text; }
@@ -206,6 +220,14 @@ body:has(> .cms-drawer) { padding-bottom:var(--drawer); }
 /* so small, the pale gold of a card would hardly be seen */
 .cms-tiles--style .cms-mini-sheet:not(:has(.on-dark)) { filter:brightness(.86) contrast(1.45); }
 .cms-tiles--art .cms-mini:not(:has(.on-dark)) > .cms-gold { filter:brightness(.78) saturate(1.2); }
+/* the first letter on its ground, as large as on a phone (styles/looks/initials.css draws it only there) */
+.cms-tiles--initial .cms-mini-sheet { --sheet:390px; }
+.cms-tiles--initial .part > * { max-width:none; margin-inline:0; }
+.cms-tiles--initial .part { padding-inline:20px; }
+.cms-tiles--initial .prose--first { max-width:none; margin:0; padding:0; text-align:left; }
+.cms-tiles--initial .prose--first > p:first-child { max-width:none; margin:0; font-size:16.96px; line-height:29px; text-align:left; }
+.cms-tiles.cms-tiles--initial .cms-mini .part .prose--first > p:first-child::first-letter { float:none; font-size:inherit; line-height:inherit; -webkit-initial-letter:2; initial-letter:2; margin-right:.38em; color:var(--color-primary-dark); font-family:var(--font-display); font-weight:600; }
+.cms-tiles--initial .initial .prose--first > p:first-child::after { display:block !important; }
 /* a mark by itself, without its heading and what else is in the section */
 :is(.cms-tiles--heading, .cms-tiles--headings) .part::before, :is(.cms-tiles--heading, .cms-tiles--headings) .part::after { display:none; }
 :is(.cms-tiles--heading, .cms-tiles--headings) .page-content > .part { min-height:var(--sheet); align-content:center; }

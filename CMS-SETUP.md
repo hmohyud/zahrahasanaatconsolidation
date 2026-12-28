@@ -325,9 +325,10 @@ cursor is on the thing; on a tablet or a phone it is always there. A press on a
 photo, or on the gold of a section, opens the same panel without the cog.
 
 - **Beside the page's title:** the photo or the pattern behind it, the drawing
-  beside the first words, the mark over the headings, and the links that close
-  the page. (Those links also have a cog of their own, where they stand.) The
-  cog in the bar, "This page", opens the same.
+  beside the first words, what is behind the first large letter on a phone, the
+  mark over the headings, and the links that close the page. (Those links also
+  have a cog of their own, where they stand.) The cog in the bar, "This page",
+  opens the same.
 - **At a section,** which is a heading and what is under it up to the next one:
   its background, a photo behind it, gold, the mark over its heading, and how
   its text, topics and lists are set.
@@ -335,6 +336,10 @@ photo, or on the gold of a section, opens the same panel without the cog.
   shows, and its frame or style.
 - **Beside the site's name, at the top:** the "Look of the site", which is the
   colours, gold, headings and spacing of the whole website.
+- **On the button beside the menu:** what it says and where it leads. To
+  take the button away, empty both.
+- **On the Share button under a story:** its words, the same for all stories.
+  Without words there is no button.
 
 The panel opens at the right of the page, or along the foot of a smaller
 window. Its pictures show what each choice does in this very place; one that

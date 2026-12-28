@@ -97,6 +97,22 @@ export const isArabic = (n: Node): boolean => {
   const text = textOf(n).replace(/\s/g, '');
   return (text.match(/[؀-ۿ]/g) || []).length > text.length * 0.5;
 };
+/** Small words of Arabic, "not" and "to" and "in", never end a line: they belong to the word after them */
+const BOUND = /^[وف]?(?:لا|ما|لم|لن|من|في|عن|الى|إلى|على)$/;
+const VOWEL_SIGNS = /[\u064b-\u0652]/g;
+/** A line of Arabic that needs two is broken where one pauses in saying it, the two parts being pieces of their own: at its comma or,
+ *  if it has none, before the "not" that begins what follows. A text of several lines runs on as it is */
+const withPauses = (n: Node): Node => {
+  if (n?.type !== 'p' || !isArabic(n)) return n;
+  const bound = (words: string) => words.replace(/\S+ (?=\S)/g, (word) => (BOUND.test(word.trim().replace(VOWEL_SIGNS, '')) ? `${word.trim()}\u00a0` : word));
+  const children = n.children.map((c: Node) => (typeof c.text === 'string' ? { ...c, text: bound(c.text) } : c));
+  const said = textOf(n);
+  const pause = said.replace(VOWEL_SIGNS, '').length > 90 ? 0 : said.search(/[،؛] (?=\S)/) + 1 || Math.max(0, said.search(/ (?=ل[\u064b-\u0652]*ا[\u064b-\u0652]* )/));
+  // (a link over the pause stays whole: cut, it would be two links, and the space between them a third)
+  const upTo = (i: number) => textOf({ children: children.slice(0, i) }).length;
+  const isLinked = children.some((c: Node, i: number) => c.type === 'a' && upTo(i) <= pause && upTo(i + 1) > pause);
+  return { ...n, children: pause && !isLinked ? [{ type: 'phrase', children: cut(children, 0, pause) }, ...cut(children, pause, pause + 1), { type: 'phrase', children: cut(children, pause + 1, Infinity) }] : children };
+};
 const isWords = (n: Node): boolean => isHeading(n) || (/^(ul|ol|code_block)$/.test(n?.type) && !n.look) || (n?.type === 'p' && !isArabic(n));
 const isPlain = (n: Node): boolean => isWords(n) && !isHeading(n) && !holds(n, 'img');
 const isBlock = (n: Node, name: string): boolean => n?.name === name;
@@ -240,7 +256,7 @@ export function compose(content: Node[], drawings = true): Part[] {
       const last = here.nodes[here.nodes.length - 1];
       parts.push({ heading: isHeading(last) || isLabel(last) ? here.nodes.pop() : undefined, look: n.props || {}, nodes: [] });
     } else if (isBlock(n, 'Section')) here.look = n.props || {};
-    else here.nodes.push(n);
+    else here.nodes.push(withPauses(n));
   }
   return parts
     .filter((p) => p.heading || p.nodes.length)

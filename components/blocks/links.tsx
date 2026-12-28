@@ -1,24 +1,14 @@
 /** Links, buttons and contact details */
 import React from 'react';
 import RichText from '../RichText';
-import { Email } from '../SiteLink';
+import { Email, isGivingPage } from '../SiteLink';
 import { EMAILS } from '../../lib/blocks.mjs';
 import { link } from '../../lib/url';
 
 type Block = (props: any) => React.ReactNode;
 
-/**
- * Links to the contribution page (contribute.zahrahasanaat.org). Its own script, which public/site.js adds to a page
- * with such a link, opens them in a centred pop-up window (a new tab on phones, the same tab if pop-ups are blocked).
- * That page needs to know which site the visitor came from, so these links must not carry rel="noreferrer" or be
- * forced into a new tab like the other external links.
- */
-const CONTRIBUTE_ORIGIN = 'https://contribute.zahrahasanaat.org';
-const isContributeUrl = (url: string) =>
-  url === CONTRIBUTE_ORIGIN || url.startsWith(`${CONTRIBUTE_ORIGIN}/`) || url.startsWith(`${CONTRIBUTE_ORIGIN}?`);
-
 export const TextLink: Block = (props: any) =>
-  isContributeUrl(props?.url || '') ? (
+  isGivingPage(props?.url) ? (
     <a href={props.url} data-dx-contribute="">
       {props.children}
     </a>

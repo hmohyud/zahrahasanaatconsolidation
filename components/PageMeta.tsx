@@ -4,7 +4,9 @@
  *
  * Shared links need complete addresses, so those are only written when the
  * build knows where the site lives (SITE_URL in .github/workflows/pages.yml).
- * The pictures are made from the header photos by scripts/finish-build.mjs.
+ * Every page has a picture of its own, made by scripts/finish-build.mjs: from its
+ * header photo, or else from the gold drawn for it (scripts/share-pictures.mjs).
+ * WhatsApp shows the picture, the title and the address, so the title says whose page it is.
  */
 import React from 'react';
 import Head from 'next/head';
@@ -17,7 +19,6 @@ export default function PageMeta({
   title,
   description,
   file,
-  picture,
   article,
 }: {
   site: SiteSettings;
@@ -26,8 +27,6 @@ export default function PageMeta({
   description?: string;
   /** "about.html"; '' for the homepage. Not given for pages that are not worth listing, such as "Page not found" */
   file?: string;
-  /** Whether the page has a picture of its own for shared links */
-  picture?: boolean;
   article?: boolean;
 }) {
   const name = site.siteTitle;
@@ -36,7 +35,7 @@ export default function PageMeta({
   // who the site belongs to, for search engines: only what the footer says too
   const { brandText, contactEmail, social } = site.footer;
   const owner = address && !file && { '@context': 'https://schema.org', '@type': 'NGO', name, url: address, logo: `${HOME}/apple-touch-icon.png`, description: brandText, email: contactEmail, sameAs: social?.map((s) => s.href) };
-  const image = `${HOME}/assets/share/${picture ? (file || 'index.html').replace(/\.html$/, '') : 'zahra-hasanaat'}.jpg`;
+  const image = `${HOME}/assets/share/${(file || 'index.html').replace(/\.html$/, '')}.jpg`;
 
   return (
     <Head>
@@ -46,7 +45,7 @@ export default function PageMeta({
       {address && <meta property="og:url" content={address} />}
       {address && <meta property="og:type" content={article ? 'article' : 'website'} />}
       {address && <meta property="og:site_name" content={name} />}
-      {address && <meta property="og:title" content={title || name} />}
+      {address && <meta property="og:title" content={full} />}
       {address && description && <meta property="og:description" content={description} />}
       {address && <meta property="og:image" content={image} />}
       {address && <meta property="og:image:width" content="1200" />}

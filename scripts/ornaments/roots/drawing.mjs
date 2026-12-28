@@ -117,9 +117,11 @@ export function drawing(box, bold = 1) {
   /**
    * One thing on the sheet: a path in a small frame of its own, and `map`, which says where on the sheet a point of it
    * comes to lie. `weight` of the line (0: none), `fill` strength of the gold in it, `air` around it; `open`: it hides nothing.
-   * A wash that fades: `fill` as { from, to, a, b }, two places on the sheet and the strength at each.
+   * A wash that fades: `fill` as { from, to, a, b }, two places on the sheet and the strength at each, or { from, r, a, b }, a circle.
+   * `light`: the number of the light that it belongs to. It is not in the picture, but in that light's own (see `lit`);
+   * `dim`: how strong the wash is before.
    */
-  const put = (d, { map = (p) => p, weight = 1, fill = 0, air = 0.8, open = false } = {}) => {
+  const put = (d, { map = (p) => p, weight = 1, fill = 0, air = 0.8, open = false, light = 0, dim = typeof fill === 'number' ? 0.05 : 0 } = {}) => {
     const move = (v) => v.flatMap((_, i) => (i % 2 ? [] : map([v[i], v[i + 1]])));
     const strokes = (typeof d === 'string' ? read(d) : d).map((p) => ({ start: move(p.start), by: p.by.map(move), close: p.close }));
     const done = strokes.map((p) => stroke(p, weight, air));
@@ -128,7 +130,7 @@ export function drawing(box, bold = 1) {
       if (!fill && (open || !p.close)) return;
       const { outline } = done[i];
       const [xs, ys] = [0, 1].map((k) => outline.map((q) => q[k]));
-      const wash = { fill, outline, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], seen: !!fill };
+      const wash = { fill, outline, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], seen: !!fill, light, dim };
       if (wash.box[2] < edges[0] || wash.box[0] > edges[1] || wash.box[3] < edges[2]) return;
       let a = tenths(p.start);
       wash.d = `M${a.join(' ')}${p.by.map((q) => { const [from, to] = [a, tenths(q)]; a = to.slice(-2); return step(from, to); }).join('')}z`;
@@ -140,9 +142,9 @@ export function drawing(box, bold = 1) {
     && (a.outline.some((p) => inside(b.outline, p)) || b.outline.some((p) => inside(a.outline, p)));
 
   /** The washes are painted from back to front as shades of grey in a mask, black where a nearer thing covers them */
-  const picture = () => {
+  const painted = (id, list) => {
     const runs = [];
-    for (const { d, fill } of washes.filter((w) => w.seen).reverse()) {
+    for (const { d, fill } of list.reverse()) {
       const last = runs[runs.length - 1];
       if (last?.fill === fill) last.d += d;
       else runs.push({ d, fill });
@@ -151,15 +153,26 @@ export function drawing(box, bold = 1) {
     const fades = [];
     const paint = (fill) => {
       if (typeof fill === 'number') return grey(fill);
-      const [[ax, ay], [bx, by]] = [fill.from, fill.to].map(tenths);
-      return `url(#f${fades.push(`<linearGradient id='f${fades.length + 1}' gradientUnits='userSpaceOnUse' x1='${ax}' y1='${ay}' x2='${bx}' y2='${by}'><stop stop-color='${grey(fill.a)}'/><stop offset='1' stop-color='${grey(fill.b)}'/></linearGradient>`)})`;
+      const kind = fill.r ? 'radial' : 'linear';
+      const [[ax, ay], [bx, by]] = [fill.from, fill.to || fill.from].map(tenths);
+      const where = fill.r ? `cx='${ax}' cy='${ay}' r='${f(fill.r)}'` : `x1='${ax}' y1='${ay}' x2='${bx}' y2='${by}'`;
+      return `url(#f${id}${fades.push(`<${kind}Gradient id='f${id}${fades.length + 1}' gradientUnits='userSpaceOnUse' ${where}><stop stop-color='${grey(fill.a)}'/><stop offset='1' stop-color='${grey(fill.b)}'/></${kind}Gradient>`)})`;
     };
-    const painted = runs.map((r) => `<path d='${r.d.replace(/ -/g, '-')}' fill='${paint(r.fill)}' stroke='none'/>`).join('');
-    return `${fades.join('')}<mask id='w'>${painted}</mask>` +
-      `<path d='M${box[0]} ${box[1]}h${box[2]}v${box[3]}h${-box[2]}z' fill='#000' stroke='none' mask='url(#w)'/>` +
-      [...ink].map(([weight, d]) => `<path d='${d}' stroke-width='${f(weight * bold)}'/>`).join('');
+    const shapes = runs.map((r) => `<path d='${r.d.replace(/ -/g, '-')}' fill='${paint(r.fill)}' stroke='none'/>`).join('');
+    return `${fades.join('')}<mask id='w${id}'>${shapes}</mask>` +
+      `<path d='M${box[0]} ${box[1]}h${box[2]}v${box[3]}h${-box[2]}z' fill='#000' stroke='none' mask='url(#w${id})'/>`;
   };
-  return { put, look, picture };
+  /** The drawing without its lights: where one will be there is a trace of gold */
+  const picture = () => painted('', washes.filter((w) => w.seen).map((w) => (w.light ? { ...w, fill: w.dim } : w))) +
+    [...ink].map(([weight, d]) => `<path d='${d}' stroke-width='${f(weight * bold)}'/>`).join('');
+  /** Its lights alone, and in black what stands before them. (`WHERE=1 node scripts/ornaments.mjs` prints the place of each, in
+   *  hundredths of the sheet, for styles/looks/moments.css) */
+  const lit = () => {
+    const mine = washes.filter((w) => w.light && w.fill);
+    if (process.env.WHERE) for (const w of mine) console.log(w.light, w.box.map((v, i) => f(((v - box[i % 2]) / box[2 + (i % 2)]) * 100)).join(' '));
+    return painted('', washes.filter((w, i) => (w.light ? w.fill : mine.some((m) => washes.indexOf(m) > i && meet(m, w)))).map((w) => (w.light ? w : { ...w, fill: 0 })));
+  };
+  return { put, look, picture, lit };
 }
 
 /** A place for a small frame: put at a point, so large, turned by so many degrees, mirrored */

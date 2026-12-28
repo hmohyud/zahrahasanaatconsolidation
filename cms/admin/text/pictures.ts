@@ -4,6 +4,7 @@
  */
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import type { SiteSettings } from '../../../components/Layout';
+import { textOf } from '../../../lib/compose';
 import { CARDS, LISTS, siteClasses, TEXTS, TOPICS } from '../../../lib/looks.mjs';
 import { isPlaceholder, READY, sectionOf, type Ready } from '../../shared/ready.mjs';
 import { chosen, drawn, toFile, type Drawn } from './arrange';
@@ -15,11 +16,11 @@ import { levelOf, type Section } from './sections';
  *  is as large as its box allows, in the middle of it, and so is the `mark` over a heading. Of a `gold` ground only the gold is seen.
  *  `looks`: the classes of the whole site's looks. `whole`: all of what it stands for, if it is
  *  a sample. `differs`: what tells one of a row from another, where that is not how it looks */
-export type Picture = { drawn: Drawn; show?: [selector: string, fills: 'height' | 'width' | 'top' | 'whole' | 'drawing' | 'mark' | 'gold']; looks?: string; whole?: Drawn; differs?: string };
+export type Picture = { drawn: Drawn; show?: [selector: string, fills: 'height' | 'width' | 'top' | 'whole' | 'drawing' | 'mark' | 'gold' | 'letter']; looks?: string; whole?: Drawn; differs?: string };
 
 const HEADING: Picture['show'] = ['.part--headed > :first-child', 'mark'];
 const PHOTO: Picture['show'] = ['.media-row-media', 'whole'];
-const SHOW: Record<string, Picture['show']> = { heading: HEADING, headings: HEADING, drawing: ['.opening-art', 'drawing'], frame: PHOTO, ratio: PHOTO, zoom: PHOTO, button: ['.btn-row a', 'whole'], background: ['.part p', 'width'], topics: ['.topics', 'top'], lists: ['.part :is(ol, ul:not(:has(ol)))', 'top'], art: ['.part', 'gold'], header: ['.page-hero', 'gold'] };
+const SHOW: Record<string, Picture['show']> = { heading: HEADING, headings: HEADING, drawing: ['.opening-art', 'drawing'], initial: ['.prose--first > p:first-child', 'letter'], frame: PHOTO, ratio: PHOTO, zoom: PHOTO, button: ['.btn-row a', 'whole'], background: ['.part p', 'width'], topics: ['.topics', 'top'], lists: ['.part :is(ol, ul:not(:has(ol)))', 'top'], art: ['.part', 'gold'], header: ['.page-hero', 'gold'] };
 /** What is seen of a ground, a drawing in it and the mark over a heading: their classes */
 const CLASSES: Record<string, RegExp> = { background: /^part--(?!headed|left|right)/, art: /^(art--|part--(left|right))/, heading: /^(medal|ruled)/ };
 
@@ -177,7 +178,13 @@ export function pagePicture(info: PageInfo, name: string, value?: string, title 
   // (some are one with the page's opening, and stand on its ground)
   if (name === 'header' && value === 'joined') return { drawn: ['div', {}, drawn(drawHeader(page)), ['div', { class: 'page-main' }, only(drawArticle(page, opening), 0)] as Drawn] };
   if (name === 'header') return { drawn: drawn(drawHeader(page)), show: SHOW.header };
-  if (name === 'drawing') return { drawn: only(drawArticle(page, opening), 0), show: SHOW.drawing };
+  if (name === 'drawing') return { drawn: only(drawArticle(page, opening), 0), show: SHOW[name] };
+  // (the page's own first words, on their ground as a phone shows them)
+  if (name === 'initial') {
+    const first = info.doc.body?.children.find(({ type }: any) => type === 'p');
+    const words = { type: 'p', children: [{ type: 'text', text: first ? textOf(first).slice(0, 150) : SENTENCES }] };
+    return { drawn: only(drawArticle({ ...page, doc: { ...page.doc, look: { ...page.doc.look, drawing: 'none' } } }, [words]), 0), show: SHOW[name] };
+  }
   const nodes = name === 'ending' ? [LINE] : [LINE, { type: 'h2', children: [{ type: 'text', text: title }] }, LINE];
   return { drawn: only(drawArticle(page, nodes), nodes.length > 1 ? 1 : 0), show: SHOW[name] };
 }

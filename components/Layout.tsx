@@ -15,6 +15,8 @@ export type SiteSettings = {
   siteTitle: string;
   look?: { colours?: string; gold?: string; titles?: string; spacing?: string }; // put on the page by pages/_document.tsx
   nav: NavItem[];
+  /** the one in gold beside the menu */
+  button?: { label?: string; href?: string };
   footer: {
     brandText: string;
     contactEmail: string;
@@ -40,6 +42,8 @@ export type SiteSettings = {
   };
   labels?: {
     backToStories?: string;
+    shareStory?: string;
+    linkCopied?: string;
     relatedDefault?: string;
     footerContactTitle?: string;
   };
@@ -96,6 +100,18 @@ function NavList({ items, here, depth = 0 }: { items: NavItem[]; here?: string; 
   );
 }
 
+/** What one can do from every page: in the bar beside the menu, and on a small screen below the names of the open menu */
+function BarButton({ site, here }: { site: SiteSettings; here?: string }) {
+  const { label, href } = site.button || {};
+  return label && href ? (
+    <div className="bar-button">
+      <SiteLink href={href} aria-current={current({ label, href }, here)}>
+        {label}
+      </SiteLink>
+    </div>
+  ) : null;
+}
+
 export function Header({ site }: { site: SiteSettings }) {
   const router = useRouter(); // none in the site editor's tests
   const shown = useContext(Here);
@@ -114,10 +130,12 @@ export function Header({ site }: { site: SiteSettings }) {
         </a>
         <nav className="site-nav" id="mainNav" aria-label="Main navigation">
           <NavList items={site.nav} here={here} />
+          <BarButton site={site} here={here} />
           <noscript>
             <a href="#main">Close the menu</a>
           </noscript>
         </nav>
+        <BarButton site={site} here={here} />
         <QuickSearch site={site} />
       </div>
       <div className="reading-line" aria-hidden="true"></div>

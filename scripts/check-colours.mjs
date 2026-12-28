@@ -69,14 +69,14 @@ for (const [name, drawing] of Object.entries(svg)) if (!drawing.includes(':targe
 
 /* ---- drawings that the choice of little gold, or none, forgets ---- */
 
-// What was chosen for a section, for the top of a page, for its links and for the end of a story is left out in the code (lib/looks.mjs: drawsGold).
+// What was chosen for a section, for the top of a page, its first letter, its links and the end of a story is left out in the code (lib/looks.mjs: drawsGold).
 // Anything else that draws is named in a rule for .gold--…, which hides it or gives it another drawing; but for the lines, dividers,
 // frames and medallions, which "quiet" keeps, and the homepage's signs, without which their tiles would be empty;
 // "none" keeps of them what has no gold of its own, or is set anew there.
-const CHOSEN = /\.(art|page-hero|tile|medal|ending)--|\.home--drawn/;
+const CHOSEN = /\.(art|page-hero|tile|medal|ending|initial)--|\.home--drawn/;
 const STAYS = /^(orn-(lozenge|name-arch|hem|window|mark|numeral|thread|strand|twist|twig|knot|sprig)|medal-|home-signs$)/;
 const GROUND = /^(ground-grain|orn-marble)$/;
-const WANTED = /^\.story-/; // the owner asked for the vine on stories without a photo
+const WANTED = /\.story-card--vine\b/; // the owner asked for the vine on stories without a photo
 const gilt = (name) => (svg[name.replace(/^art-/, '')]?.match(/#[0-9a-f]{6}\b/gi) || []).some((c) => !free(colour(c)));
 const kept = [];
 for (const gold of ['quiet', 'none']) {

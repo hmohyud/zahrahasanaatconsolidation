@@ -65,13 +65,14 @@ export function track(point, a, b, n) {
 
 /* ---- a whole drawing */
 
-/** Things one in front of the other, the first at the back. Each hides what its outline covers of those behind it */
+/** Things one in front of the other, the first at the back. Each hides what its outline covers of those behind it: they are cut
+ *  by a path of the whole drawing with a hole, which is sharp in every browser (Safari's masks are not) */
 export function layers(id, box, things) {
   const [x, y, w, h] = box.map(f);
   return things.reduce(
     (behind, { outline, draw }, i) =>
       (behind && outline
-        ? `<mask id='${id}${i}' maskUnits='userSpaceOnUse' x='${x}' y='${y}' width='${w}' height='${h}'><rect x='${x}' y='${y}' width='${w}' height='${h}' fill='#fff'/><path d='${outline}' fill='#000'/></mask><g mask='url(#${id}${i})'>${behind}</g>`
+        ? `<clipPath id='${id}${i}'><path clip-rule='evenodd' d='M${x} ${y}h${w}v${h}h-${w}z${outline}'/></clipPath><g clip-path='url(#${id}${i})'>${behind}</g>`
         : behind) + draw,
     '',
   );

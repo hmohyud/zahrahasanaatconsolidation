@@ -107,7 +107,8 @@ export function tilesFor(hrefs: string[]): Record<string, Tile> {
     // and one that has none, or whose drawing is only its page's, is shown with the pattern that suits its title: an empty tile
     // looks like a picture that has not loaded
     const shown = /^(?:joined|plain)$/.test(ornament) ? ornamentFor(kind, { ...data, look: undefined }) : ornament;
-    tiles[href] = { photo: photo && { ...photo, picture: pictureOf(photo.src) }, ornament: drawn || shown };
+    // on a tile all stories have the vine itself: it is as large as the tile
+    tiles[href] = { photo: photo && { ...photo, picture: pictureOf(photo.src) }, ornament: drawn || shown.replace(/^story-.*/, 'vine') };
   }
   return tiles;
 }

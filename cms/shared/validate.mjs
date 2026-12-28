@@ -163,7 +163,9 @@ function checkField(field, v, path, r, depth) {
       });
       return;
     case 'object':
-      return checkFields(field.fields, v, path, r, depth + 1);
+      checkFields(field.fields, v, path, r, depth + 1);
+      if (field.whole && isObj(v) && Object.values(v).some(Boolean) && isUnfilled(field.fields, v)) r.add(path, 'is not filled in yet');
+      return;
     case 'list':
       if (!Array.isArray(v)) return r.add(path, 'must be a list');
       if (v.length > LIMITS.listItems) r.add(path, 'has too many items');

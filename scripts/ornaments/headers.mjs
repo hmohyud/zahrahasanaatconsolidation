@@ -718,3 +718,6 @@ function stair() {
 }
 
 export const files = { 'header-wheel': wheel(), 'header-bough': bough(), 'header-lattice': screen(), 'header-arcade': arcade(), 'header-colonnade': colonnade(), 'header-vine': vine(), 'header-keel': hood(), 'header-rosette': rosette(), 'header-roundel': medallions(), 'header-palmettes': stucco(), 'header-crystal': crystal(), 'header-tent': tent(), 'header-stair': stair() };
+
+/* the vine's own tools, for the heads of stories (story-heads.mjs) */
+export { add, at, deg, mix, spline, heading, stem, draw, moved, wire, sheen, split, winding, leaf, tendril, keel, shift, piece, poly, LEAFGREEN };

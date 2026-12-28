@@ -188,7 +188,7 @@
 .home-call .btn-group { margin-top: 2rem; }
 .home-call.home--drawn::before { content: ''; right: 0; bottom: 0; }
 /* the first thing to do is in gold, as on the pages it leads to */
-:where(html:not(.gold--none)) .home-call .btn-primary {
+.home-call .btn-primary:where(:not(.gold--none *)) {
   --light: 0%;
   --leaf: color-mix(in srgb, var(--color-accent), var(--color-accent-pale) var(--light));
   --plate: linear-gradient(100deg, var(--leaf), color-mix(in srgb, var(--leaf), var(--color-accent-pale) 45%) 45%, var(--leaf));
@@ -204,10 +204,9 @@
   .home-head { margin-bottom: 2rem; }
 
   /* the lattice hangs from the upper edge by its lower half, over the first words */
-  .home-welcome.home--drawn { --sunk: calc(80 * var(--p)); }
   .home-welcome.home--drawn::before { --piece: url('./art/home-lattice-phone.svg'); --fade: var(--from-top); top: calc(-1 * var(--sunk)); width: 100%; aspect-ratio: 390 / 164; }
   /* a phone shows more of it, in some room above them that grows as the drawing does */
-  @media (max-width: 599.98px) { .home-welcome.home--drawn { --room-above: max(4.8rem, 144 * var(--p) - 4.2rem); --sunk: calc(20 * var(--p)); --strip: calc(var(--space) + var(--room-above)); } }
+  .home-welcome.home--drawn { --room-above: max(4.8rem, 144 * var(--p) - 4.2rem); --sunk: calc(20 * var(--p)); --strip: calc(var(--space) + var(--room-above)); }
   .home-welcome h2 { font-size: calc(34 * var(--p)); }
   .home-welcome .home-words p { line-height: 1.68; }
   .home-points { --u: 0.8px; margin-top: 1.75rem; }
@@ -242,6 +241,8 @@
   /* three in a row; one or two that are left over stand in the middle */
   .figure:nth-child(3n):last-child:not(.figure--first) { grid-column: 3 / span 2; }
   .figure:nth-child(3n):nth-last-child(2):not(.figure--first) { grid-column: 2 / span 2; }
+  /* (one in a row where somebody's letters are so large that three don't fit) */
+  @media (max-width: 13.6em) { .home-figures .figure:not(.figure--first) { grid-column: 1 / -1; } }
   /* drawing, number and words of neighbours keep the same three lines, also where one has no drawing */
   .figure:not(.figure--first) { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; margin-top: 2.1rem; }
   .figure h3 { grid-row: 2; font-size: 2.6rem; }
@@ -372,7 +373,10 @@
   .home-call.home--drawn { padding-block: 0; }
   .home-call.home--drawn > .container { align-content: center; min-height: calc(640 * var(--k)); padding-block: 5rem; }
   .home-call.home--drawn .home-words { max-width: calc(640 * var(--k)); }
-  .home-call.home--drawn::before { --piece: url('./art/home-doors.svg'); width: calc(632 * var(--k)); aspect-ratio: 770 / 755; }
+  .home-call.home--drawn::before, .home-call.home--drawn::after { width: calc(632 * var(--k)); aspect-ratio: 770 / 755; }
+  .home-call.home--drawn::before { --piece: url('./art/home-doors.svg'); }
+  /* light comes through the last one, and lies under the lines */
+  .home-call.home--drawn::after { content: ''; position: absolute; z-index: -2; right: 0; bottom: 0; background: var(--color-accent-pale); -webkit-mask: url('./art/home-doors-light.svg') 0 0 / 100% 100% no-repeat; mask: url('./art/home-doors-light.svg') 0 0 / 100% 100% no-repeat; pointer-events: none; }
 }
 
 @media (min-width: 960px) {
@@ -395,7 +399,7 @@
 
 /* ==================== WITHOUT ORNAMENT ==================== */
 @media (prefers-contrast: more), (forced-colors: active) {
-  .home--drawn::before, .home--drawn .home-points > div::before, .home--drawn .figure--first::before,
+  .home--drawn::before, .home--drawn::after, .home--drawn .home-points > div::before, .home--drawn .figure--first::before,
   :is(.programme-photo--stair, .programme-photo--sign):empty::before, .counted { display: none; }
   /* nor the room that was made for it */
   .home:is(.home-welcome, .home-call, .home-feature).home--drawn { min-height: 0; padding-block: var(--space); }

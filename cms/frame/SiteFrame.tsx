@@ -98,6 +98,7 @@ function takeMedia(pending: any) {
 const object = (value: any) => (value && typeof value === 'object' ? value : null);
 /** What some settings of a page are seen at, besides those whose words are on it */
 const SEEN_AT: [setting: RegExp, holder: string][] = [
+  [/^look[.]initial/, '.prose--first > p:first-child'],
   [/^look[.]drawing/, '.opening-art'],
   [/^look[.]headings/, '.part--headed > :first-child'],
   [/^look[.]ending/, '.page-content > .part:last-child'],
@@ -140,6 +141,12 @@ function named(data: any, lists: { path: Path; fields: FieldDef[] | null; length
   }
   return { data, wordless };
 }
+
+/** Where a field stands: of what is drawn twice, as the button beside the menu is, the copy that is seen */
+const drawnAt = (places: Places, at: string) => {
+  const all = places.get(at) || [];
+  return all.find((el) => el.offsetWidth) || all[0];
+};
 
 /** An undo can take away what the drawer is about */
 const isThere = (data: any, thing: string) => !/\d$/.test(thing) || valueAt(data, pathOf(thing)) !== undefined;
@@ -241,11 +248,12 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     if (turn !== doc.turn || !path.length) return;
     typing.current?.end();
     const at = path.join('.');
-    const [el] = places.current.get(at) || [];
+    const el = drawnAt(places.current, at);
     const setting = path.filter((key) => typeof key === 'string').slice(-1);
     el?.scrollIntoView({ block: 'center', behavior: 'instant' });
-    if (type(el, at, 'end')) setOpen(null);
-    else if (doc.kind !== 'page' && doc.kind !== 'story') show(at in BANDS ? at : around(at), '', setting);
+    const isFolded = !!el?.closest('.site-nav') && !!document.querySelector<HTMLElement>('.nav-toggle')?.offsetWidth; // it is unfolded only while a drawer of it is open
+    if (!isFolded && type(el, at, 'end')) setOpen(null);
+    else if (doc.kind !== 'page' && doc.kind !== 'story') show(at in BANDS || at === 'button' ? at : around(at), '', setting);
     else if (path[0] === 'body') ask({ way: path.slice(2) });
     else if (path[0] === 'related') ask({ first: `links${path[1]}`, setting: path.slice(2) });
     else ask({ setting });
@@ -354,11 +362,16 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
       const t = e.target as Element | null;
       const d = docNow.current;
       if (!t?.closest || !d || t.closest('[data-cms-ui]')) return;
+      // nothing is passed on from here: the words of that button belong to the settings of the site
+      if (t.closest('.story-pass')) {
+        e.stopPropagation();
+        if (!d.menus) return e.preventDefault(), openSite('labels.shareStory');
+      }
       const link = t.closest('a');
       // (the line over a story leads to all of them, and to those of a theme)
       if (t.closest('.cms-text, .cms-typing') && !t.closest('.story-bar a')) return link ? e.preventDefault() : undefined;
       // (the sign on the cover of a film lies over its picture)
-      const hit = t.closest('[data-cms-f], [data-cms-img]') || t.closest('.video-cover')?.querySelector('[data-cms-img]');
+      const hit = t.closest('[data-cms-f], [data-cms-img]') || t.closest('.video-cover')?.querySelector('[data-cms-img]') || t.closest('.story-pass')?.querySelector('[data-cms-f]');
       const bar = t.closest('.site-header, .site-footer');
       // A link that is not itself being edited takes the editor to that page, as on the website. So do the menus and
       // the footer; their other words are changed in the settings of the site.
@@ -490,7 +503,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     holdMenu(thing);
     const at = again.current;
     again.current = '';
-    if (at) type(places.current.get(at)?.[0], at, 'end');
+    if (at) type(drawnAt(places.current, at), at, 'end');
   });
 
   const turn = doc?.turn;
@@ -504,11 +517,11 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     focused.current = `${doc.turn} ${doc.focus}`;
     const at = doc.focus === MENUS ? '' : doc.focus;
     const isThing = !at || !!fieldsAt(doc.kind, pathOf(at)).fields;
-    if (isThing || !type(places.current.get(at)?.[0], at, 'all')) show(isThing ? at : around(at));
+    if (isThing || !type(drawnAt(places.current, at), at, 'all')) show(isThing ? at : around(at));
   }, [doc, type, show]);
 
   // where the menu is folded away it unfolds for its panel, and that of an entry
-  const isMenu = !!open && !!doc?.menus && /^(nav([.]|$)|$)/.test(open.at);
+  const isMenu = !!open && !!doc?.menus && /^(nav([.]|$)|button$|$)/.test(open.at);
   useEffect(() => {
     const toggle = document.querySelector<HTMLElement>('.nav-toggle');
     if (!isMenu || !toggle?.offsetWidth) return;
@@ -518,7 +531,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
   }, [isMenu]);
   // and the entry stands over the panel that comes from below (it scrolls by itself, not with the page)
   useEffect(() => {
-    if (isMenu && open!.at && document.documentElement.classList.contains('nav-open')) elementOf(places.current, open!.at)?.scrollIntoView({ block: 'nearest' });
+    if (isMenu && open!.at && document.documentElement.classList.contains('nav-open')) (open!.at === 'button' ? document.querySelector('.site-nav > .bar-button') : elementOf(places.current, open!.at))?.scrollIntoView({ block: 'nearest' });
   }, [isMenu, open]);
 
   // in an earlier version, what is another than before is marked, and the first of it is in sight
@@ -601,7 +614,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     );
 
   /** Is a thing in the settings of the site, and not on the page that is open? */
-  const isOfSite = (at: string) => (doc.kind === 'site' ? at.split('.')[0] !== VIEWS[doc.view] : /^(look|footer|nav[.].*)?$/.test(at));
+  const isOfSite = (at: string) => (doc.kind === 'site' ? at.split('.')[0] !== VIEWS[doc.view] : /^(look|button|footer|nav[.].*)?$/.test(at));
   const nameOf = (at: string) => (doc.kind === 'home' && !isOfSite(at) ? titleOf('home', safe, at) : titleOf('site', siteNow.current, at));
   const openThing = (at: string) => {
     typing.current?.end();

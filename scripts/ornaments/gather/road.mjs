@@ -25,7 +25,7 @@ const light = (r = 3.2, reach = 10) => `<path d='${turn(8, (a, i) => line([at(r 
 
 /* ---- the halts: how far the road stays away, and the drawing around 0,0; `w` is a faint wash,
         `gates` the directions the road comes from ---- */
-const HALTS = {
+export const HALTS = {
   town: {
     r: 143,
     draw: (w, gates) => {
@@ -85,7 +85,7 @@ const HALTS = {
 /** Hills, drawn as the old maps draw them: rows of scales, each row standing on the tops of the one
  *  behind it. They stand on the window's edge, from y1 down to y2, in as many rows as `rows` says for
  *  each part of the way, 0 to 1. `over` tells whether a place is on them */
-function hills(edge, [y1, y2], rows, wide = 42) {
+export function hills(edge, [y1, y2], rows, wide = 42) {
   const high = wide * 0.62;
   const n = Math.round((y2 - y1) / wide);
   const scale = (row, y, k) => {
@@ -101,9 +101,9 @@ function hills(edge, [y1, y2], rows, wide = 42) {
   };
 }
 /** The outline of a range with two tops, at `a` and `b` of its length */
-const range = (a, high, b, low) => (t) => 0.7 + high * Math.exp(-(((t - a) / 0.2) ** 2)) + low * Math.exp(-(((t - b) / 0.13) ** 2));
+export const range = (a, high, b, low) => (t) => 0.7 + high * Math.exp(-(((t - a) / 0.2) ** 2)) + low * Math.exp(-(((t - b) / 0.13) ** 2));
 /** An orchard: trees as beads in slanting rows, inside an oval */
-const orchard = ([cx, cy], [rx, ry], free, lean = 24, gap = 13) => {
+export const orchard = ([cx, cy], [rx, ry], free, lean = 24, gap = 13) => {
   const out = [];
   for (let i = -20; i <= 20; i++)
     for (let j = -20; j <= 20; j++) {

@@ -1,6 +1,6 @@
 /**
  * The cogs outside of a page's text: on the homepage at its sections, cards and buttons, and on every page at the
- * site's name, the entries of the menu and the footer. They are seen where the pointer is. On a screen for fingers
+ * site's name, the entries of the menu, the button beside it and the footer. They are seen where the pointer is. On a screen for fingers
  * the ones of whole parts are always seen, and that of a single thing once it was tapped.
  */
 import React, { useEffect, useLayoutEffect, useState } from 'react';
@@ -73,7 +73,7 @@ export default function SiteCogs({ nav, parts, places, titleOf, onOpen, onNewSto
   // those in the menu stand in its entries, since it closes when the pointer leaves it
   const [entries, setEntries] = useState<[Element, string][]>([]);
   useLayoutEffect(() => {
-    const now = Array.from(document.querySelectorAll('.site-title, #mainNav, #mainNav li'), (el): [Element, string] => [el, el.matches('li') ? entryOf(el, nav) : el.id ? '' : LOOK]);
+    const now = Array.from(document.querySelectorAll('.site-title, .bar-button, #mainNav, #mainNav li'), (el): [Element, string] => [el, el.matches('li') ? entryOf(el, nav) : el.id ? '' : el.matches('.bar-button') ? 'button' : LOOK]);
     // (asked for only when something differs: a state set after every drawing keeps React drawing while someone types fast)
     if (now.length !== entries.length || now.some(([el, at], i) => el !== entries[i][0] || at !== entries[i][1])) setEntries(now);
   });
@@ -86,7 +86,7 @@ export default function SiteCogs({ nav, parts, places, titleOf, onOpen, onNewSto
             <GearIcon />
           </button>,
           el,
-          at,
+          el.closest('#mainNav .bar-button') ? 'button in the menu' : at,
         ),
       )}
     </>

@@ -34,8 +34,8 @@
 .art--paving { --drawing: url('../art/paving-phone.svg'); --place: 100% 100% / 430px 190px; --melt: radial-gradient(430px 190px at 100% 100%, #000 12%, rgba(0, 0, 0, 0.42) 32%, rgba(0, 0, 0, 0.3) 60%, transparent 95%); }
 /* a lighthouse, its light over the sea */
 .art--lighthouse { --drawing: url('../art/lighthouse-phone.svg'); --place: 100% 100% / 430px 216px; }
-@media (max-width: 599.98px) {
-  .part.art--lighthouse:not(:last-child) { --room-below: 9rem; --strip: calc(var(--band) + var(--room-below)); }   /* on a phone it stands under the words */
+@media (max-width: 959.98px) {
+  .part.art--lighthouse:not(:last-child) { --room-below: 9rem; --strip: calc(var(--band) + var(--room-below)); }   /* in one column it stands under the words */
 }
 /* on a window wider than the drawing the sea dissolves before the drawing's own edge */
 @media (min-width: 430.02px) and (max-width: 959.98px) {

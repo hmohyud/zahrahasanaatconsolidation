@@ -12,6 +12,7 @@ let look;
 let roll;
 let seen; // a place in the lane, on the sheet
 let wall; // how far to the right the houses stand
+let turn; // which of the lights is being drawn: 1 is the furthest
 
 /** Lines are thinner the further away they are: outlines, parts, fine work */
 const weights = (z) => (z < 1130 ? [1.3, 0.85, 0.55] : z < 1660 ? [1.05, 0.7, 0.45] : z < 2400 ? [0.85, 0.6, 0.4] : [0.7, 0.5, 0.35]);
@@ -95,18 +96,22 @@ const door = (z, angle, { w = 150, h = 292 } = {}) => {
   put(`M${-w / 2 - 16} -34H${w / 2 + 16}V0H${-w / 2 - 16}Z`, { map: ([u, v]) => seen(wall + v, 14, z - u), weight: thin, fill: 0.1 });
   // inside: light, and a second arch in it
   const lit = angle > 5 ? Math.min(0.72, 0.3 + angle / 200) : 0;
+  let glow;
   if (lit) {
     // a lit room, and through its arch the lamp itself; both lie behind the opening, as seen from here
     look(opening(z, w, h));
+    const lamp = seen(wall * 1.5 + 6, h * 0.66, z * 1.5);
+    const tall = seen(0, 0, z)[1] - seen(0, h, z)[1];
+    glow = { from: lamp, r: tall * 0.95, a: Math.min(0.9, lit + 0.2), b: lit * 0.62 };
     if (fine) {
       const room = (k) => ([u, v]) => seen(wall * k, -v, z * k - u);
-      put(round(9, 6, -h * 0.66), { map: room(1.5), weight: 0, fill: 1 });
+      put(round(9, 6, -h * 0.66), { map: room(1.5), weight: 0, fill: 1, light: turn });
       put(`M6 ${-h * 1.3}V${-h * 0.69}`, { map: room(1.5), weight: hair, open: true });
-      put(`${keel(8, -20, w * 0.62, -h * 0.66)}`, { map: room(1.24), weight: hair, fill: lit + 0.2 });
+      put(`${keel(8, -20, w * 0.62, -h * 0.66)}`, { map: room(1.24), weight: hair, fill: { from: lamp, r: tall * 0.62, a: 1, b: lit + 0.14 }, light: turn });
       put(keel(8, -20, w * 0.8, -h * 0.66), { map: room(1.24), weight: hair, open: true });
     }
     look();
-    put(rect(-w / 2, -h - 14, w / 2, -14), { map: face, weight: thin, fill: lit });
+    put(rect(-w / 2, -h - 14, w / 2, -14), { map: face, weight: thin, fill: glow, light: turn });
   } else put(rect(-w / 2, -h - 14, w / 2, -14), { map: face, weight: thin });
   // over it the carved shell, round it the arch of cut stones
   const top = -h - 14;
@@ -126,7 +131,7 @@ const lantern = (z, h, lit) => {
   const [bold, thin, hair] = weights(z);
   const x = wall - 46;
   const map = facing(z, x);
-  put('M-9 6L-11 34C-11 40 11 40 11 34L9 6Z', { map: ([u, v]) => map([u, v - h]), weight: thin, fill: lit });
+  put('M-9 6L-11 34C-11 40 11 40 11 34L9 6Z', { map: ([u, v]) => map([u, v - h]), weight: thin, fill: lit, light: turn });
   put('M-9 6H9M-4 6L-5 38M4 6L5 38M-8.6 0L-3 -12H3L8.6 0ZM0-12V-26M-6 40H6L3 47H-3Z', { map: ([u, v]) => map([u, v - h]), weight: hair, open: true });
   put(`M0 ${-h - 26}C10 ${-h - 40} 34 ${-h - 30} 46 ${-h - 44}M46 ${-h - 60}V${-h - 20}M46 ${-h - 24}C32 ${-h - 24} 24 ${-h - 30} 22 ${-h - 37}`, { map, weight: thin, open: true });
 };
@@ -139,18 +144,19 @@ const lattice = (map, u0, v0, u1, v1, step, weight) => {
   put(d, { map, weight, open: true });
 };
 /** A bay of turned wood hanging over the lane, light behind it */
-const bay = (z, w, h, high, out, glow) => {
+const bay = (z, w, h, high, out, glow, lit) => {
   const [bold, thin, hair] = weights(z);
   const [side, end] = [front(z, wall - out), ([u, v]) => seen(wall - out + u, -v, z - w / 2)];
   const step = z < 1160 ? 15 : z < 1750 ? 21 : 34;
   const rows = [h + high * 0.3, h + high * 0.86];
+  const behind = lit ? { fill: Math.min(0.42, glow * 1.9), dim: glow * 0.5, light: turn } : { fill: glow }; // above an open door someone is at home
   range(3).forEach((i) => {
     const [u0, u1] = [-w / 2 + 6 + (i * (w - 6)) / 3, -w / 2 + (i + 1) * ((w - 6) / 3)];
     lattice(side, u0, -rows[1], u1, -rows[0], step, hair);
-    put(rect(u0, -rows[1], u1, -rows[0]), { map: side, weight: thin, fill: glow });
+    put(rect(u0, -rows[1], u1, -rows[0]), { map: side, weight: thin, ...behind });
   });
   lattice(end, 5, -rows[1], out - 3, -rows[0], step, hair);
-  put(rect(5, -rows[1], out - 3, -rows[0]), { map: end, weight: thin, fill: glow });
+  put(rect(5, -rows[1], out - 3, -rows[0]), { map: end, weight: thin, ...behind });
   for (const [map, a, b] of [[side, -w / 2, w / 2], [end, 0, out]]) {
     put(`M${a} ${-h - high * 0.24}H${b}M${a} ${-h - high * 0.92}H${b}`, { map, weight: thin, open: true });
     put(rect(a, -h - high, b, -h), { map, weight: bold, fill: 0.09 });
@@ -203,15 +209,17 @@ const draw = ({ box, vp, horizon, eye, focal, side, houses, end, bold }) => {
   seen = (x, h, z) => [vp + (x * focal) / z, horizon + ((eye - h) * focal) / z];
   const patches = [];
   // first all that stands out into the lane, from near to far
+  turn = houses.filter((h) => h.door?.[1] > 5).length;
   for (const { door: d, bay: b, lamp, seat, pots = [] } of houses) {
     if (seat) bench(...seat);
     pots.forEach(([z, x, k]) => pot(z, x, k));
     if (lamp) lantern(...lamp);
-    if (b) bay(...b);
+    if (b) bay(...b, d?.[1] > 5);
     if (d) {
       door(d[0], d[1]);
-      if (d[1] > 5) patches.push(light(d[0], 150, d[1], ...d[2]));
+      if (d[1] > 5) patches.push({ ...light(d[0], 150, d[1], ...d[2]), light: turn });
     }
+    if (d?.[1] > 5) turn--;
   }
   // then their fronts
   houses.forEach(({ from, to, high, slits = [], courses = 0 }, i) => {
@@ -228,12 +236,16 @@ const draw = ({ box, vp, horizon, eye, focal, side, houses, end, bold }) => {
     if (i && high > before) put(rect(0, -high, 260, -before), { map: facing(from), weight: strong, fill: 0.03 });
   });
   // the light on the ground, the largest patch in front
-  for (const { patch, stones, from, to, strength } of patches) {
-    put(stones.map(([a, b]) => { const [p, q] = [ground(a), ground(b)]; const d = sub(q, p); const l = Math.hypot(...d) || 1; const n = [(-d[1] / l) * 0.32, (d[0] / l) * 0.32]; return `M${add(p, n).join(' ')}L${add(q, n).join(' ')}L${add(q, n, -1).join(' ')}L${add(p, n, -1).join(' ')}Z`; }).join(''), { weight: 0, open: true, fill: { from, to, a: 0.8, b: 0 } });
-    put(`M${patch.map((p) => p.join(' ')).join('L')}Z`, { map: ground, weight: 0, fill: { from, to, a: strength, b: 0 } });
+  for (const { patch, stones, from, to, strength, light } of patches) {
+    put(stones.map(([a, b]) => { const [p, q] = [ground(a), ground(b)]; const d = sub(q, p); const l = Math.hypot(...d) || 1; const n = [(-d[1] / l) * 0.32, (d[0] / l) * 0.32]; return `M${add(p, n).join(' ')}L${add(q, n).join(' ')}L${add(q, n, -1).join(' ')}L${add(p, n, -1).join(' ')}Z`; }).join(''), { weight: 0, open: true, fill: { from, to, a: 0.8, b: 0 }, light });
+    put(`M${patch.map((p) => p.join(' ')).join('L')}Z`, { map: ground, weight: 0, fill: { from, to, a: strength, b: 0 }, light });
   }
   gate(end);
-  return svg(box, `<g fill='none' stroke='#000' stroke-linecap='round' stroke-linejoin='round'>${sheet.picture()}</g>`);
+  const g = (d) => `<g fill='none' stroke='#000' stroke-linecap='round' stroke-linejoin='round'>${d}</g>`;
+  return {
+    dark: svg(box, g(sheet.picture())),
+    lights: svg(box, g(sheet.lit())),
+  };
 };
 
 const FAR = [

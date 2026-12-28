@@ -26,6 +26,11 @@ function Framed({ aspect, caption, captions, children }: { aspect?: number; capt
   );
 }
 
+/** The covers of films without a photo (styles/looks/pieces.css). The end of its address says which one a film has: so it is the
+ *  same wherever the film stands. Several beside each other take turns */
+const COVERS = ['dome', 'window', 'lantern'];
+const coverOf = (page: string) => COVERS[page.charCodeAt(page.length - 1) % COVERS.length];
+
 /**
  * A video behind its cover. Nothing is asked of the place it is kept until the cover is pressed; then its player takes
  * the cover's place (data-moves: public/site.js). Without JavaScript the cover is a link to `page`. `label` is what it is
@@ -39,7 +44,7 @@ export function Film({ page, title, label, poster, picture, ...frame }: { page: 
   return (
     <Framed {...frame} caption={frame.caption || (!onCover && !frame.captions?.length && title) || undefined}>
       <a
-        className={`video-cover video-cover--${poster ? 'photo' : 'drawn'}`}
+        className={`video-cover ${poster ? 'video-cover--photo' : `video-cover--drawn video-cover--${coverOf(page)}`}`}
         href={page}
         target="_blank"
         rel="noopener noreferrer"

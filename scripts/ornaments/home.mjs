@@ -33,7 +33,8 @@ export const files = {
   ...trees(),
   ...stairs(),
   ...signs(),
-  'home-doors': doors(),
+  'home-doors': doors('dark'),
+  'home-doors-light': doors('light'), // lies under it (styles/home.css)
   'home-doors-phone': doorsPhone(),
   'home-lattice': svg(
     wide,

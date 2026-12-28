@@ -101,9 +101,9 @@
 
    Where more of the page follows, some sections are a little higher on a wide screen for a drawing that shows something and
    would be cut or very small beside a few lines: a min-height or --room-above and --room-below, in the sheet of the drawing.
-   The last section of a page never is (a story that ends in photos is: styles/stories.css). On a phone these alone are, each
-   decided on its own: the lane, the house, the bridge, the olive, the lighthouse, the opening of the homepage and a story that
-   ends in photos; on an upright tablet only the lane (.art--doors in roots.css) */
+   The last section of a page never is (a story that ends in photos is: styles/stories.css). On phones and upright tablets these
+   alone are, each decided on its own: the lane, the house, the bridge, the lighthouse and a story that ends in photos; on a
+   phone also the olive and the opening of the homepage, which stand beside their words from a small tablet on */
 :where(.art, .home, .ending > .part, .highlight-card, .topics--cards .topic) {
   --strip: var(--band, var(--space, 2.5rem));
   --sunk: 0rem;

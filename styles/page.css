@@ -52,7 +52,47 @@
     line-height: 0.72;
   }
 }
+/* A story that begins in its text's own size, or with a photo beside its first words: its first letter is as high as three lines,
+   and its first line is in small capitals (not by text-transform, which Safari doesn't know there) */
+.story-bar + .part > :is(.prose--first:not(.prose--lead, .prose--centre), .media-row:first-child:has(> :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead))) { --initial: 3; --initial-size: 6.3em; }
+.story-bar + .part > .prose--first:not(.prose--lead, .prose--centre) > p:first-child::first-line,
+.story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead)::first-line { font-size: 1.16em; line-height: 1.55; font-weight: 500; font-variant-caps: all-small-caps; letter-spacing: 0.06em; }
+.story-bar + .part > .prose--first:not(.prose--lead, .prose--centre) > p:first-child::first-letter,
+.story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead)::first-letter { margin-left: var(--out, 0); font-variant-caps: normal; letter-spacing: 0; }
+/* Chrome sets it by the first line, which is higher than the others on a phone */
+@supports (initial-letter: 2) {
+  @media (max-width: 639px) {
+    .story-bar + .part > .prose--first:not(.prose--lead, .prose--centre) > p:first-child::first-letter,
+    .story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead)::first-letter { margin-top: -0.2em; }
+  }
+}
+/* Safari sets the letter in from the edge, and doesn't count that a slanted one leans over its word */
+@supports (-webkit-initial-letter: 2) and (not (initial-letter: 2)) {
+  .story-bar + .part > .prose--first:not(.prose--lead, .prose--centre) > p:first-child::first-letter,
+  .story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead)::first-letter { margin-inline: var(--out, -0.25em) var(--lean, 0.38em); }
+  .leans { --lean: 0.85em; }
+}
+/* Firefox: its small capitals leave figures and brackets as they are, and its large letter is measured by the first line, not by the text */
+@supports not ((initial-letter: 2) or (-webkit-initial-letter: 2)) {
+  .story-bar + .part > .prose--first:not(.prose--lead, .prose--centre) > p:first-child::first-line,
+  .story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead)::first-line { font-size: 0.812em; line-height: 2.214; font-variant-caps: normal; text-transform: uppercase; letter-spacing: 0.086em; }
+  .story-bar + .part > .prose--first:not(.prose--lead, .prose--centre) > p:first-child::first-letter,
+  .story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead)::first-letter { margin: 0.083em var(--lean, 0.07em) 0 var(--out, -0.04em); font-size: 7.9rem; line-height: 0.62; }
+  .leans { --lean: 0.135em; }
+  @media (max-width: 639px) {
+    .story-bar + .part > .prose--first:not(.prose--lead, .prose--centre) > p:first-child::first-letter,
+    .story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead)::first-letter { font-size: 7rem; }
+    .prose--first > p:first-child:not(:has(> strong:first-child)):where(:not([data-year], [data-day]))::first-letter { font-size: var(--initial-size, 3.9em); }
+  }
+}
 .page-content .hangs::first-letter { padding-bottom: 0.3em; } /* a J reaches below its line, and one more line makes room for it */
+/* a quotation mark before the letter is as large as it: in a wide margin it hangs outside, and the letter stands on the edge */
+@media (min-width: 960px) {
+  .story-bar + .part { --mark: 1em; }
+  .story-bar + .part .quoted { --out: calc(-1.88 * var(--mark)); }
+  .story-bar + .part .quoted--wide { --out: calc(-2.3 * var(--mark)); }
+  @supports not ((initial-letter: 2) or (-webkit-initial-letter: 2)) { .story-bar + .part { --mark: 0.17em; } }
+}
 
 /* a line in bold that stands where the heading would */
 .page-content .part--headed > p:first-child { margin-bottom: 0; font-family: var(--font-display); font-weight: 600; text-wrap: balance; }

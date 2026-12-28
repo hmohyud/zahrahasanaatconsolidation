@@ -1,0 +1,21 @@
+/* ========================================================================
+   OLDER BROWSERS: what the iPhones and iPads need that get no newer Safari than 15 or 16.1. Each block asks whether
+   the browser knows a thing that the site is made with; in every other browser nothing of this counts.
+   ======================================================================== */
+
+/* before 16.2 it mixes no colours: the gold buttons are of one gold */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  :is(.bar-button, .home-call .btn-primary, .btn-row.btn-row--gold > :first-child > a:first-child):not(.gold--none *) { --plate: var(--color-accent); }
+}
+/* before 16 it can't cut off without letting scroll … */
+@supports not (overflow-x: clip) {
+  html { overflow-x: hidden; }
+}
+/* … and doesn't know how large a container is: the drawings of "At a glance" would be many times too large, and lie over the words */
+@supports not (width: 1cqmin) {
+  .video-play { width: 5.25rem; }
+  .fact-box svg { display: none; }
+  .fact-box .fact::before { content: none; }
+  .fact-box .fact:not(.fact--lead) { padding-inline: 0; min-height: 0; }
+  .fact-box .fact-figure { font-size: 1.5em; }
+}

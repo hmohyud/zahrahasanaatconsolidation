@@ -140,6 +140,10 @@
       ]
     }
   ],
+  "button": {
+    "label": "Contribute",
+    "href": "contribute.html"
+  },
   "footer": {
     "brandText": "A charitable organisation working alongside underserved communities in India through nutrition, healthcare, education, livelihoods, wellness and local community centres.",
     "contactEmail": "info@zahrahasanaat.org",
@@ -226,6 +230,8 @@
   },
   "labels": {
     "backToStories": "All Stories",
+    "shareStory": "Share this story",
+    "linkCopied": "Link copied",
     "relatedDefault": "Explore further",
     "footerContactTitle": "Connect"
   },

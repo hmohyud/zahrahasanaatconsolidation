@@ -1,0 +1,155 @@
+/* ========================================================================
+   MOMENTS: drawings in which something happens once, when somebody arrives
+
+     .art--doors   the lamps in the doors of the lane are lit, from the furthest to the nearest
+     .art--pot     steam rises from the cooking pot
+     .art--kites   the kites climb, and their strings are let out
+
+   Such a drawing has two layers: the section's ::before (roots.css, care.css, learn.css) holds what stands
+   still, its ::after what lights up or moves. By themselves they show how it is afterwards. public/site.js
+   gives a section that is still out of sight .waits, and .arrives when its foot has come into view: the
+   sections that carry data-moment, which are those of MOMENTS in lib/looks.mjs. Nobody who asked for less
+   motion meets one of these classes, and no browser that doesn't know @property.
+
+   A name registered with @property is registered for the whole site: no other sheet may use it
+   (cms/tests/styles.test.mjs sees to that).
+   ======================================================================== */
+
+@property --l1 { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --l2 { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --l3 { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --l4 { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --risen { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
+@property --climb { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --tilt { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+/* ---------- the lane: its lamps ---------- */
+.art--doors { --lights: url('../art/doors-lights-phone.svg'); }
+.art--doors::after {
+  z-index: -2;   /* light lies under the lines */
+  right: 0;
+  bottom: 0;
+  width: 60rem;
+  aspect-ratio: 960 / 364;
+  background: var(--color-accent-pale);
+  -webkit-mask: var(--fade), var(--lights) 0 0 / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--lights) 0 0 / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
+}
+@media (min-width: 40em) { .art--doors::after { width: 72rem; } }
+@media (min-width: 60em) {
+  :is(.part--left, .part--right).art--doors { --lights: url('../art/doors-lights.svg'); }
+  .part--left.art--doors::after { left: var(--in); right: auto; }
+  .part--right.art--doors::after { left: auto; right: var(--in); scale: -1 1; }
+  :is(.part--left, .part--right).art--doors::after {
+    --dusk: linear-gradient(to top, #000 calc(var(--strip) - 0.6 * var(--band)), transparent calc(var(--strip) + 0.3 * var(--band))), linear-gradient(to right, transparent calc(var(--lane) - var(--gap, 5rem)), #000 calc(var(--lane) + 1rem));
+    width: 86rem;
+    aspect-ratio: 1560 / 680;
+    -webkit-mask: var(--lights) 0 0 / 100% 100% no-repeat, var(--fade), var(--dusk);
+    -webkit-mask-composite: source-in, source-in, source-over, source-over;
+    mask: var(--lights) 0 0 / 100% 100% no-repeat, var(--fade), var(--dusk);
+    mask-composite: intersect, intersect, add;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .art--doors.waits::after { opacity: 0; }
+  /* four lamps, from the furthest to the nearest. Each lights its own door, and the ground before it: from left to right the
+     doors stand one after another up to --x; the light on the ground lies in strips under them, the nearest one's lowest */
+  .art--doors { --x1: 72.05%; --x2: 74.95%; --x3: 80.8%; --strip1: 0 0 / 100% 86.7%; --strip2: 0 90.31% / 100% 4%; --strip3: 0 92.65% / 100% 2.1%; --strip4: 0 100% / 100% 7.2%; }
+  @media (min-width: 60em) { :is(.part--left, .part--right).art--doors { --x1: 50.05%; --x2: 54%; --x3: 61.6%; --strip1: 0 0 / 100% 86.9%; --strip2: 0 89.59% / 100% 3%; --strip3: 0 91.73% / 100% 2%; --strip4: 0 100% / 100% 8.1%; } }
+  .art--doors.arrives::after {
+    --lamp1: color-mix(in srgb, var(--color-accent-pale) calc(var(--l1) * 100%), transparent);
+    --lamp2: color-mix(in srgb, var(--color-accent-pale) calc(var(--l2) * 100%), transparent);
+    --lamp3: color-mix(in srgb, var(--color-accent-pale) calc(var(--l3) * 100%), transparent);
+    --lamp4: color-mix(in srgb, var(--color-accent-pale) calc(var(--l4) * 100%), transparent);
+    background:
+      linear-gradient(90deg, transparent var(--x3), var(--lamp4) 0),
+      linear-gradient(90deg, var(--lamp1) var(--x1), var(--lamp2) 0 var(--x2), var(--lamp3) 0 var(--x3), transparent 0) var(--strip1) no-repeat,
+      linear-gradient(90deg, var(--lamp2) var(--x2), var(--lamp3) 0 var(--x3), transparent 0) var(--strip2) no-repeat,
+      linear-gradient(90deg, var(--lamp3) var(--x3), transparent 0) var(--strip3) no-repeat,
+      linear-gradient(90deg, var(--lamp4) var(--x3), transparent 0) var(--strip4) no-repeat;
+    animation: lamps 3.1s linear both;
+  }
+}
+@keyframes lamps {
+  0% { --l1: 0; --l2: 0; --l3: 0; --l4: 0; }
+  9% { --l1: 0.78; }
+  14% { --l1: 0.66; }
+  29% { --l1: 1; }
+  23% { --l2: 0; }
+  32% { --l2: 0.78; }
+  37% { --l2: 0.66; }
+  52% { --l2: 1; }
+  46% { --l3: 0; }
+  55% { --l3: 0.78; }
+  60% { --l3: 0.66; }
+  75% { --l3: 1; }
+  69% { --l4: 0; }
+  79% { --l4: 0.78; }
+  84% { --l4: 0.66; }
+  100% { --l4: 1; }
+}
+
+/* ---------- the cooking pot: its steam rises ---------- */
+.art--pot { --steam: url('../art/pot-steam.svg'); }
+.art--pot::after {
+  inset: auto 0 0;
+  height: var(--tall);
+  background: var(--gold-line);
+  -webkit-mask: var(--fade), var(--steam) var(--lay), linear-gradient(transparent 0 0);
+  -webkit-mask-composite: source-in, source-over;
+  mask: var(--fade), var(--steam) var(--lay), linear-gradient(transparent 0 0);
+  mask-composite: intersect, add;
+  opacity: var(--art);
+}
+@media (min-width: 960px) {
+  :is(.part--left, .part--right).art--pot::after { inset: 0 -3.5rem 0 0; height: auto; }
+  .part--left.art--pot::after { inset: 0 0 0 -3.5rem; scale: -1 1; }
+}
+@media screen and (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+  :is(.part--left, .part--right).art--pot.waits::after { opacity: 0; }
+  :is(.part--left, .part--right).art--pot.arrives::after {
+    --fade: linear-gradient(to top, #000 calc(var(--risen) - 16%), transparent var(--risen));
+    animation: steam-rises 3.8s cubic-bezier(0.3, 0.1, 0.35, 1) both;
+  }
+}
+@media (hover: none), (pointer: coarse) { .art--pot { --lift: 0px; } }   /* nothing shifts under a finger that scrolls */
+@keyframes steam-rises {
+  from { --risen: 34%; transform: translateY(var(--lift, 2.2rem)); }
+  to { --risen: 100%; transform: none; }
+}
+
+/* ---------- the kites: they climb, and their strings are let out ---------- */
+@media (min-width: 960px) {
+  :is(.part--left, .part--right).art--kites { --sky: url('../art/kites-sky.svg'); }
+  .part--left.art--kites::after { left: var(--in); right: auto; scale: -1 1; }
+  .part--right.art--kites::after { left: auto; right: var(--in); }
+  :is(.part--left, .part--right).art--kites::after {
+    top: max(0.35 * (100% - min(40.9vw, 36.875rem)), 100% - min(69.4vw, 62.5rem));
+    width: min(222.8%, 79.5rem);
+    aspect-ratio: 1272 / 1000;
+    background: var(--gold-line);
+    -webkit-mask: var(--fade), var(--sky) center / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+    -webkit-mask-composite: source-in, source-over;
+    mask: var(--fade), var(--sky) center / 100% 100% no-repeat, linear-gradient(transparent 0 0);
+    mask-composite: intersect, add;
+  }
+  .part.art--kites:is(.part--left, .part--right):has(> .part-words + :not(.gallery:last-child, .list--beside))::after { inset-block: 0; aspect-ratio: auto; -webkit-mask: linear-gradient(to top, transparent, #000 9rem), var(--sky) 0 max(35% + min(9.975vw, 8.97rem), 100%) / 100% auto no-repeat; -webkit-mask-composite: source-in; mask: linear-gradient(to top, transparent, #000 9rem), var(--sky) 0 max(35% + min(9.975vw, 8.97rem), 100%) / 100% auto no-repeat; mask-composite: intersect; }
+}
+/* (only where there is a mouse: a picture that grows under a finger that scrolls would feel like an error) */
+@media screen and (min-width: 960px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* everything turns, and grows, around the reel, which lies 3.15% beside the middle of the drawing and 3.05% above it. Two numbers
+     move, and not the transform itself: that would get a layer of its own, and the letters above it would lose their fine edges
+     for as long as it lasts (Chrome on Windows) */
+  :is(.part--left, .part--right).art--kites:is(.waits, .arrives)::after { transform: translate(3.15%, -3.05%) scale(var(--climb)) rotate(var(--tilt)) translate(-3.15%, 3.05%); }
+  :is(.part--left, .part--right).art--kites.waits::after { --climb: 0.8; --tilt: 7deg; }
+  :is(.part--left, .part--right).art--kites.arrives::after { animation: kites-climb 4s both; }
+}
+@keyframes kites-climb {
+  0% { --climb: 0.8; --tilt: 7deg; animation-timing-function: cubic-bezier(0.4, 0, 0.35, 1); }
+  62% { --climb: 1; --tilt: -0.7deg; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  84% { --climb: 1; --tilt: 0.25deg; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  100% { --climb: 1; --tilt: 0deg; }
+}

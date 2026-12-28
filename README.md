@@ -87,6 +87,11 @@ Useful scripts:
 - `node scripts/ornaments.mjs` — draws every gold ornament anew; run it after changing
   a drawing in `scripts/ornaments/` or a colour scheme. What each drawing is and where it
   belongs stands at the top of its file.
+- `scripts/share-pictures.mjs` — run by the build: the picture that a shared link shows
+  for a page without a header photo, from the page's own drawing. A new drawing needs its
+  place in the table `PLACES` there; without it the page has the common picture.
+- `scripts/sharp-drawings.mjs` — run by the build: Safari draws a mask in an SVG file coarsely on a
+  fine screen, so a drawing made with one gets a second file, which only Safari there fetches.
 - `node scripts/check-colours.mjs` — the contrast of every pair of words and ground in
   every colour scheme, and colours that are written out where a token belongs.
 - `npm run cms:test` — all tests: the looks, the styles, the content, the publishing

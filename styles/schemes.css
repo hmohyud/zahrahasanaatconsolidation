@@ -53,7 +53,7 @@
 :is(.gold--quiet, .gold--none) .index-page::before,
 :is(.gold--quiet, .gold--none) :is(.btn-row--panels a, .related--court .related-links)::before,
 :is(.gold--quiet, .gold--none) :is(.site-nav, .has-wide > .submenu, .lost-page, .search-page .page-hero-bg, .sprig)::after { content: none; }
-:is(.gold--quiet, .gold--none) .video-cover--drawn { background-image: none; }
+:is(.gold--quiet, .gold--none) :is(.video-cover--drawn, .video-cover--window, .video-cover--dome) { background-image: none; }
 :is(.gold--quiet, .gold--none) .sprig { padding: 0; }
 :is(.gold--quiet, .gold--none) .index-page { --band: 0px; }
 @media (min-width: 60em) { :is(.gold--quiet, .gold--none) .related--court .related-links { margin-top: 2.5rem; } }
@@ -78,8 +78,8 @@
 /* ---------- headings ----------
    Amiri takes the place of the title typeface wherever that is used. It has one weight and no italics here, and browsers
    make none up: quotations and captions stand upright. */
-.titles--amiri { --font-display: 'Amiri', 'Title stand-in', Georgia, 'Times New Roman', serif; font-synthesis: none; }
-.titles--amiri :is(em, i):not(figcaption *) { font-synthesis: style; }
+.titles--amiri { --font-display: 'Amiri', 'Title stand-in', Georgia, 'Times New Roman', serif; font-synthesis: none; font-synthesis: small-caps; }   /* (small capitals: of the text, whose letters have none) */
+.titles--amiri :is(em, i):not(figcaption *) { font-synthesis: style; font-synthesis: style small-caps; }
 .titles--amiri :is(h1, h2, h3, h4, h6, .figure-number) { font-feature-settings: 'pnum'; }   /* else its 1 stands as wide as the other figures */
 
 /* Inter, the typeface of the text, takes the headings and what stands for one, the names of pages in lists for instance.

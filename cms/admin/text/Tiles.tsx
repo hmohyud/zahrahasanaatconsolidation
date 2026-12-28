@@ -61,12 +61,15 @@ function fit(box: HTMLElement, sheet: HTMLElement, show: Picture['show']) {
       drawing: (h * 0.92) / Math.min(piece.width, piece.height),
       // (the stem above and below a mark goes beyond the picture; the line is 154px wide: styles/page.css)
       mark: piece.height > 40 ? (h * 1.4) / piece.height : (w * 0.86) / 154,
+      letter: w / 250,
     };
     scale = by[show![1]];
     x = piece.left - page.left + piece.width / 2 - w / 2 / scale;
     y = piece.top - page.top + (show![1] === 'top' && piece.height * scale > h ? -0.04 * h : piece.height / 2 - h / 2 / scale);
     // (above a page there is no ground)
     if (show![1] !== 'mark') y = Math.max(0, y);
+    // (its ground begins above it, at the edge of the page)
+    if (show![1] === 'letter') [x, y] = [0, piece.top - page.top - 46];
   }
   sheet.style.transform = `scale(${scale}) translate(${-x}px, ${-y}px)`;
 }

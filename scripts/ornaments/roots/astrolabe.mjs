@@ -68,13 +68,14 @@ function disc(r, sky, rule) {
     const by = (up, back) => add(add(foot, way, up), along, -l * back);
     return through([[...by(0, 0.62), w * 0.2], [...by(0.18, 0.36), w * 0.76], [...by(0.5, 0.16), w], [...by(0.8, 0.03), w * 0.56], [...tip, 0.4]], 1.5);
   });
-  const net = [
+  const shapes = [
     ring(plate) + ring(edge),
     ring(sun.r, sun.c) + ring(sun.r - sun.w, sun.c),
     bar(add([0, 0], east, -edge - 1), add([0, 0], east, edge + 1), r * 0.032),
     bar([0, 0], add([0, 0], winter, edge + 1), r * 0.032),
     curves(leaves.map((l) => smooth([...beside(l, 0.5), ...beside(l, -0.5).reverse()], 0.12, true))),
-  ].map((d) => `<path d='${d}'/>`).join('');
+  ];
+  const net = shapes.map((d) => `<path d='${d}'/>`).join('');
   const ribs = leaves.map((l) => smooth(l.filter((q) => q.s > l[l.length - 1].s * 0.24 && q.s < l[l.length - 1].s * 0.82).map((q) => q.p), 0.15));
   const signs = range(60).map((i) => {
     const to = unit(sub(at(equatorial(i * 6 * RAD, 0)), sun.c));
@@ -93,23 +94,24 @@ function disc(r, sky, rule) {
   const sights = halves([[reach * 0.8, -w * 0.9], [reach * 0.83, -w * 0.9], [reach * 0.83, w * 2.1], [reach * 0.8, w * 2.1]]);
   const hub = ring(r * 0.055);
   const petals = range(8).map((i) => [out(i * 45 + rule, r * 0.02), out(i * 45 + rule, r * 0.042)]);
-  const ruler = `<path d='${arm}'/><path d='${hub}'/><path d='${sights}'/>`;
 
-  const big = `x='${f(-r - 4)}' y='${f(-r - 4)}' width='${f(2 * r + 8)}' height='${f(2 * r + 8)}'`;
-  const under = (id, shapes) => `<mask id='${id}' maskUnits='userSpaceOnUse' ${big}><rect ${big} fill='#fff'/><g fill='#000' fill-rule='evenodd'>${shapes}</g></mask>`;
-  return (
-    `<defs>${under('n', net)}${under('u', ruler)}${under('a', `<path d='${arm}'/><path d='${hub}'/>`)}<clipPath id='p'><path d='${ring(edge)}'/></clipPath><clipPath id='h'><path d='${height(0)}'/></clipPath></defs>` +
-    `<g mask='url(#u)'>` +
+  // what lies under other things: cut by one after the other, each a path of the whole drawing with a hole
+  const [side, whole] = [f(-r - 4), f(2 * r + 8)];
+  const cuts = (id, outlines) => outlines.map((d, i) => `<clipPath id='${id}${i}'><path clip-rule='evenodd' d='M${side} ${side}h${whole}v${whole}h-${whole}z${d}'/></clipPath>`).join('');
+  const under = (id, outlines, body) => outlines.reduceRight((inner, _, i) => `<g clip-path='url(#${id}${i})'>${inner}</g>`, body);
+  const face =
     `<path d='${ring(r) + ring(plate)}' fill='#000' fill-opacity='.09' fill-rule='evenodd' stroke='none'/>` +
     `<path d='${ring(r) + ring(rim)}'/><path d='${ring(scale)}' stroke-width='.8'/><path d='${marks(degreesOfIt)}' stroke-width='.7' stroke-linecap='butt'/>` +
     `<path d='${dots(range(36).map((i) => out(i * 10 + 5, mix(scale, rim, 0.76))))}' stroke-width='2.2'/>` +
-    `<g mask='url(#n)'><g clip-path='url(#p)' stroke-width='.7' opacity='.75'><path d='${ring(equator) + ring(inner)}'/><path d='${heights}'/><path d='${directions}' clip-path='url(#h)'/><path d='${height(0)}' stroke-width='1.2'/></g>` +
-    `<g stroke-width='2.4'>${net}</g></g>` +
+    under('n', shapes, `<g clip-path='url(#p)' stroke-width='.7' opacity='.75'><path d='${ring(equator) + ring(inner)}'/><path d='${heights}'/><path d='${directions}' clip-path='url(#h)'/><path d='${height(0)}' stroke-width='1.2'/></g><g stroke-width='2.4'>${net}</g>`) +
     `<g fill='#000' opacity='.2' fill-rule='evenodd' stroke='none'>${net}</g>` +
     `<path d='${curves(ribs)}' stroke-width='.7'/><path d='${marks(signs)}' stroke-width='.7' stroke-linecap='butt'/>` +
-    `<path d='${dots(leaves.map((l) => l[l.length - 1].p))}' stroke-width='3.4'/>` +
-    `</g>` +
-    `<g mask='url(#a)' stroke-width='2.4'><path d='${arm}'/><path d='${hub}'/></g><g fill='#000' stroke='none' opacity='.24'><path d='${arm}'/><path d='${hub}'/></g>` +
+    `<path d='${dots(leaves.map((l) => l[l.length - 1].p))}' stroke-width='3.4'/>`;
+  return (
+    `<defs>${cuts('n', shapes)}${cuts('u', [arm, hub, sights])}<clipPath id='p'><path d='${ring(edge)}'/></clipPath><clipPath id='h'><path d='${height(0)}'/></clipPath></defs>` +
+    under('u', [arm, hub, sights], face) +
+    // the rule's own lines, the two halves and the hub: none runs through another
+    `<g stroke-width='2.4'>${under('u', [arm, hub], `<path d='${arm}'/><path d='${hub}'/>`)}</g><g fill='#000' stroke='none' opacity='.24'><path d='${arm}'/><path d='${hub}'/></g>` +
     `<path d='${sights}' fill='#000' fill-opacity='.5' stroke-width='1'/><path d='${marks(petals)}' stroke-width='1.6'/>`
   );
 }

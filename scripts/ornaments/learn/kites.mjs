@@ -158,12 +158,14 @@ function house(right) {
 const string = ({ to, near, knot, hand, sag }) =>
   pen(`M${to([0, -30]).map(f).join(' ')}L${knot.join(' ')}L${to([0, 26]).map(f).join(' ')}`, 0.8) + dot(...knot, [1.1, 1.4, 1.8][near]) + pen(hanging(knot, hand, sag), 0.9);
 
-/** Of the `sky` the kites that are farther away come first; the last has the ribbon. What stands in front of them all is `near` */
+/** Of the `sky` the kites that are farther away come first; the last has the ribbon. What stands in front of them all is `near`; it is
+ *  only left out of the sky here */
 const flying = (box, sky, tail, near = []) => {
   const things = sky.map((k) => ({ outline: outlineOf(k.to), draw: kite(k.to, k.near) + string(k) }));
-  return drawing(box, layers('k', box, [...things.slice(0, -1), tail, things.at(-1), ...near]));
+  return drawing(box, layers('k', box, [...things.slice(0, -1), tail, things.at(-1), ...near.map(({ outline }) => ({ outline, draw: '' }))]));
 };
 
+/** In two layers, for the kites climb (styles/looks/moments.css): the roof with the reel, and the sky. The reel is at 196, 469.5 */
 export function kites() {
   const lying = set(196, COPING - 16.5, 0, 0.92);
   const sky = [
@@ -172,7 +174,8 @@ export function kites() {
     { near: 2, to: set(330, 182, -17, 2.7, 0.94), knot: [291, 234], hand: lying([2, -13]), sag: 8 },
   ];
   const tail = through([sky[2].to([0, 70]), [404, 432], [462, 492], [540, 474], [600, 452], [664, 486], [708, 532], [770, 520]]);
-  return flying(BOX, sky, ribbon(tail, 14, 7.37), [house(356), { outline: mapped(REEL, lying), draw: reel(lying) }]);
+  const near = [house(356), { outline: mapped(REEL, lying), draw: reel(lying) }];
+  return { roof: drawing(BOX, layers('k', BOX, near)), sky: flying(BOX, sky, ribbon(tail, 14, 7.37), near) };
 }
 /** For a phone: over the heading, from one edge to the other. Whoever holds the strings stands outside the picture */
 export function kitesSmall() {

@@ -262,13 +262,15 @@ function pot() {
   bundle([452, 890], [[-10, 260, 240], [34, 200, 200]], { strands: 3, wide: 20, waist: 6, body: 8, gather: 60 }, [[0, 0.5, scroll(-1, 20, 3)], [2, 0.7, scroll(1, 26, 3)], [1, 1, scroll(-1, 14, 3)]]);
 
   const soft = (id, from, to, stops) => `<linearGradient id='${id}' gradientUnits='userSpaceOnUse' ${from[1] === to[1] ? `x1='${from[0]}' x2='${to[0]}'` : `x1='0' y1='${from[1]}' x2='0' y2='${to[1]}'`}>${stops.map(([o, a]) => `<stop offset='${o}' stop-opacity='${a}'/>`).join('')}</linearGradient>`;
-  return drawing(
+  // in two layers, for the steam rises (styles/looks/moments.css)
+  const brass = drawing(
     [0, 0, W, H],
     `${lines([metal], ` fill='url(#m)' stroke='none'`)}${lines(wash, ` fill='#000' fill-opacity='.1' stroke='none'`)}${lines(line)}${lines(fine, ` stroke-width='.8'`)}${lines(leaves, ` stroke-width='.9' fill='#000' fill-opacity='.2'`)}` +
-      `<path d='${dots(beads)}' stroke-width='3.4'/><path d='${dots(grains)}' stroke-width='2.3'/>` +
-      `<g stroke='url(#s)' stroke-width='1.1'>${lines(steam)}<path d='${dots(eyes)}' stroke-width='4.4'/></g>`,
-    soft('m', [0, 0], [565, 0], [[0, 0.03], [0.6, 0.05], [1, 0.18]]) + soft('s', [0, 905], [0, 770], [[0, 0], [1, 1]]),
+      `<path d='${dots(beads)}' stroke-width='3.4'/><path d='${dots(grains)}' stroke-width='2.3'/>`,
+    soft('m', [0, 0], [565, 0], [[0, 0.03], [0.6, 0.05], [1, 0.18]]),
   );
+  const rising = drawing([0, 0, W, H], `<g stroke='url(#s)' stroke-width='1.1'>${lines(steam)}<path d='${dots(eyes)}' stroke-width='4.4'/></g>`, soft('s', [0, 905], [0, 770], [[0, 0], [1, 1]]));
+  return { brass, rising };
 }
 
 /* ------------------------------------------------------------------ the healing plants */
@@ -467,11 +469,96 @@ function seedling(ink, [x, y, k]) {
   frond(ink, pen(tip, -72, moves([18, 84, 66])), 9 * k, 3, 10 * k, 2);
 }
 
+/* ---- the roots that go down through the edge of the section into the ground of the next one ---- */
+
+/** A smooth way through points (a centripetal Catmull-Rom curve) that sways a little from side to side, as roots do */
+function wander(points, sway = 0, turns = 3) {
+  const p = [[0, 1].map((k) => 2 * points[0][k] - points[1][k]), ...points, [0, 1].map((k) => 2 * points[points.length - 1][k] - points[points.length - 2][k])];
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const out = [points[0]];
+  for (let i = 1; i < p.length - 2; i++) {
+    const [a, b, c, d] = p.slice(i - 1, i + 3);
+    const t1 = Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1]));
+    const t2 = t1 + Math.sqrt(Math.hypot(c[0] - b[0], c[1] - b[1]));
+    const t3 = t2 + Math.sqrt(Math.hypot(d[0] - c[0], d[1] - c[1]));
+    for (let k = 1; k <= 24; k++) {
+      const t = t1 + ((t2 - t1) * k) / 24;
+      const [A, B, C] = [mix(a, b, t / t1), mix(b, c, (t - t1) / (t2 - t1)), mix(c, d, (t - t2) / (t3 - t2))];
+      out.push(mix(mix(A, B, t / t2), mix(B, C, (t - t1) / (t3 - t1)), (t - t1) / (t2 - t1)));
+    }
+  }
+  const measured = (list) => {
+    let far = 0;
+    return list.map((q, i) => {
+      const [a, b] = [list[Math.max(0, i - 1)], list[Math.min(list.length - 1, i + 1)]];
+      if (i) far += Math.hypot(q[0] - list[i - 1][0], q[1] - list[i - 1][1]);
+      return [q[0], q[1], Math.atan2(b[1] - a[1], b[0] - a[0]), far];
+    });
+  };
+  const line = measured(out);
+  const len = line[line.length - 1][3];
+  return along(measured(line.map(([x, y, a, s]) => {
+    const o = sway * Math.sin((2 * Math.PI * turns * s) / len) * Math.min(1, s / 40);
+    return [x - Math.sin(a) * o, y + Math.cos(a) * o];
+  })));
+}
+/** Roots, each { way, wide, sway, turns, hairs }: what is named first lies in front. `taken` is what lies in front of all of them */
+function into(ink, roots, taken) {
+  const before = [];
+  for (const { way, wide, thin = 0.7, sway = 3, turns = 3, hairs = [40, 30], from = 0.1 } of roots) {
+    const path = wander(way, sway, turns);
+    const width = (t) => (wide - thin) * Math.max(0, 1 - t) ** 0.8 + thin;
+    const hidden = (p) => taken(p) || before.some((b) => b(p));
+    strap(ink, path, width, hidden);
+    const middle = Array.from({ length: Math.ceil(path.len / 3) }, (_, i) => [...path.at(i * 3), width((i * 3) / path.len) / 2 + 2]);
+    // rings on the skin of the thick ones
+    if (wide > 8) for (let s = 14; s < path.len * 0.42; s += 9 + s * 0.045) {
+      const [r, side] = [width(s / path.len) / 2, Math.round(s) % 2 ? 1 : -1];
+      ink.hair.push(...visible((t) => path.at(s + 1.6 * Math.sin(Math.PI * t), side * r * (1 - 1.15 * t)), 0, 1, hidden, 12, 12));
+    }
+    const [gap, far] = hairs;
+    let side = 1;
+    for (let s = path.len * from; s < path.len * 0.94; s += gap * (0.8 + 0.4 * Math.abs(Math.sin(s)))) {
+      const l = far * (1 - 0.45 * (s / path.len)) * (0.75 + 0.25 * Math.sin(s * 1.7));
+      const hair = pen(path.at(s, (side * width(s / path.len)) / 2), path.way(s) + side * 52, [[-side * 30, l * 1.4, l * 1.1], [side * 34, l * 0.9, l * 0.7]]);
+      if (!hidden(hair.at(hair.len)) && !hidden(hair.at(1))) {
+        ink.hair.push(...visible(hair.at, 0, hair.len, hidden, 60, 30));
+        ink.seeds.push(hair.at(hair.len));
+      }
+      side = -side;
+    }
+    const [end, a] = [path.at(path.len), path.way(path.len)];
+    ink.seeds.push(step(end, a, 7), step(end, a, 14));
+    before.push(([x, y]) => middle.some(([m, n, r]) => Math.abs(x - m) < 12 && Math.hypot(x - m, y - n) < r));
+  }
+}
+const DEEP = [
+  { way: [[906, 398], [908, 450], [904, 520], [884, 596], [838, 668], [768, 724], [682, 756], [590, 762], [512, 742]], wide: 13, sway: 5, turns: 4, hairs: [44, 34], from: 0.16 },
+  { way: [[703, 410], [699, 500], [712, 556], [702, 624], [664, 690], [634, 762], [598, 822]], wide: 6, sway: 4, turns: 3, hairs: [38, 28], from: 0.24 },
+  { way: [[905, 534], [874, 566], [816, 584], [752, 616], [676, 626], [600, 660], [530, 652], [470, 672]], wide: 6, sway: 4, turns: 4, hairs: [40, 26] },
+  { way: [[893, 566], [930, 616], [988, 648], [1032, 706], [1120, 744]], wide: 6.5, sway: 4, turns: 3, hairs: [40, 30] },
+  { way: [[848, 652], [838, 706], [858, 760], [846, 826], [866, 862]], wide: 5, sway: 4, turns: 2, hairs: [36, 26] },
+  { way: [[984, 438], [989, 500], [1022, 566], [1064, 584], [1120, 632]], wide: 4, sway: 3, turns: 2, hairs: [38, 26] },
+  { way: [[712, 552], [668, 572], [612, 566], [548, 590], [492, 584], [436, 600]], wide: 3.6, sway: 4, turns: 3, hairs: [38, 24] },
+  { way: [[557, 410], [553, 494], [564, 540], [552, 586], [536, 618]], wide: 3.2, sway: 3, turns: 2, hairs: [34, 22], from: 0.36 },
+  { way: [[760, 728], [728, 778], [736, 820], [716, 858]], wide: 3.8, sway: 3, turns: 2, hairs: [32, 22] },
+  { way: [[1000, 662], [980, 716], [1000, 768], [984, 812]], wide: 3.6, sway: 3, turns: 2, hairs: [32, 22] },
+];
+const SHALLOW = [
+  { way: [[906, 398], [908, 450], [902, 516], [876, 580], [824, 632], [756, 664], [684, 672], [622, 656]], wide: 12, sway: 5, turns: 3, hairs: [42, 30], from: 0.18 },
+  { way: [[703, 410], [699, 494], [712, 546], [698, 604], [716, 660], [700, 728]], wide: 5.6, sway: 4, turns: 3, hairs: [36, 26], from: 0.26 },
+  { way: [[904, 528], [872, 556], [816, 566], [752, 590], [684, 588], [612, 606], [556, 596]], wide: 5.6, sway: 4, turns: 3, hairs: [38, 24] },
+  { way: [[889, 552], [922, 596], [972, 620], [1030, 668], [1120, 690]], wide: 6, sway: 4, turns: 3, hairs: [38, 26] },
+  { way: [[838, 620], [826, 668], [844, 712], [832, 758]], wide: 4.6, sway: 3, turns: 2, hairs: [32, 22] },
+  { way: [[984, 438], [989, 500], [1026, 556], [1120, 590]], wide: 4, sway: 3, turns: 2, hairs: [36, 24] },
+  { way: [[557, 410], [553, 494], [562, 536], [536, 574], [488, 584]], wide: 3.2, sway: 3, turns: 2, hairs: [30, 20], from: 0.4 },
+];
+
 /**
  * The three side by side, and their roots: the fennel's runs along the foot to the words, the chamomile's joins it,
  * then the seedling's. Each plant is [x, y, size]; `fine` is how many rays, seeds and side leaves the fennel has.
  */
-function herbs({ box, plants, fine, depth, swing, waves, ends, rootlets }) {
+function herbs({ box, plants, fine, depth, swing, waves, ends, rootlets, deep }) {
   const ink = { stems: [], hair: [], petals: [], veins: [], seeds: [], grains: [] };
   fennel(ink, plants[0], fine);
   chamomile(ink, plants[1]);
@@ -507,6 +594,7 @@ function herbs({ box, plants, fine, depth, swing, waves, ends, rootlets }) {
     ink.hair.push(...visible(hair.at, 0, hair.len, taken, 60, 30));
     ink.seeds.push(hair.at(hair.len));
   }
+  if (deep) into(ink, deep, taken);
 
   return drawing(
     [0, 0, ...box],
@@ -684,9 +772,7 @@ const pondLow = () =>
     [[0, 0, 130, 240, 'right'], [0, 0, 480, 56, 'down']],
   );
 
-export const files = {
-  pot: pot(),
-  herbs: herbs({
+const HERBS = {
     box: [1100, 525],
     plants: [[905, 392, 1], [702, 398, 1], [556, 402, 1]],
     fine: [13, 6, 7],
@@ -701,7 +787,17 @@ export const files = {
       [2, 0.05, -1, 20], [2, 0.09, 1, 16], [2, 0.4, 1, 16], [2, 0.7, 1, 14],
       [3, 0.16, 1, 30], [3, 0.34, -1, 22], [3, 0.52, 1, 26], [3, 0.74, -1, 18],
     ],
-  }),
+};
+
+const thePot = pot();
+
+export const files = {
+  pot: thePot.brass,
+  'pot-steam': thePot.rising,
+  herbs: herbs(HERBS),
+  // where the next section lies on sand, the roots go on into it: the same drawing, higher by the depth of the roots
+  'herbs-deep': herbs({ ...HERBS, box: [1100, 525 + 350], deep: DEEP }),
+  'herbs-deep-short': herbs({ ...HERBS, box: [1100, 525 + 250], deep: SHALLOW }),
   // for one column: smaller plants, close together, on a shorter plait
   'herbs-low': herbs({
     box: [400, 205],

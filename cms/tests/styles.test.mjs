@@ -1,7 +1,8 @@
 /**
  * Each page of the built site brings the part of the stylesheet it needs (scripts/page-styles.mjs). What a page could
- * need must be in that part, for a phone draws the page with it alone. And nothing grows or moves under a finger that
- * only wants to scroll. Run: node cms/tests/styles.test.mjs
+ * need must be in that part, for a phone draws the page with it alone. Nothing grows or moves under a finger that
+ * only wants to scroll. And a name that is registered with @property has one meaning on the whole site.
+ * Run: node cms/tests/styles.test.mjs
  */
 import fs from 'node:fs';
 import postcss from 'postcss';
@@ -70,10 +71,19 @@ const movesUnderFinger = (css) => {
 };
 if (movesUnderFinger('.card:hover img{transform:scale(1.03)}').length !== 1) failures++, console.log('  FAIL a photo that grows under a finger is not noticed');
 if (movesUnderFinger('@media (hover: hover) and (pointer: fine){.card:hover img{transform:scale(1.03)}}.card:hover{color:red}').length) failures++, console.log('  FAIL what only a mouse sets off is taken for a fault');
-const sheets = new URL('../../styles/', import.meta.url);
-for (const file of fs.readdirSync(sheets, { recursive: true }).filter((name) => name.endsWith('.css'))) {
-  for (const rule of movesUnderFinger(fs.readFileSync(new URL(file.replaceAll('\\', '/'), sheets), 'utf8'))) failures++, console.log('  FAIL grows or moves under a finger, too:', file, rule);
-}
+const folder = new URL('../../styles/', import.meta.url);
+const sheets = Object.fromEntries(fs.readdirSync(folder, { recursive: true }).filter((name) => name.endsWith('.css')).map((name) => [name.replaceAll('\\', '/'), fs.readFileSync(new URL(name.replaceAll('\\', '/'), folder), 'utf8')]));
+for (const [file, css] of Object.entries(sheets)) for (const rule of movesUnderFinger(css)) failures++, console.log('  FAIL grows or moves under a finger, too:', file, rule);
 
-console.log(failures ? `${failures} failed` : "ok: a page's own styles hold everything it could need, and nothing moves under a finger");
+/* What @property says of a name holds on the whole site: where another sheet means something else by it, its value is thrown away */
+const registeredTwice = (all) =>
+  Object.entries(all).flatMap(([file, css]) =>
+    [...css.matchAll(/@property (--[\w-]+)/g)].flatMap(([, name]) =>
+      Object.keys(all).filter((other) => other !== file && new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(all[other])).map((other) => `${name} of ${file} stands in ${other}, too`),
+    ),
+  );
+if (registeredTwice({ 'a.css': "@property --reach { syntax: '<number>'; }", 'b.css': '.b { --reach: 2rem; }', 'c.css': '.art--reach, .c { --reaching: 1; }' }).length !== 1) failures++, console.log('  FAIL a registered name that another sheet uses is not noticed');
+for (const what of registeredTwice(sheets)) failures++, console.log('  FAIL a registered name with two meanings:', what);
+
+console.log(failures ? `${failures} failed` : "ok: a page's own styles hold everything it could need, nothing moves under a finger, and a registered name has one meaning");
 process.exit(failures ? 1 : 0);

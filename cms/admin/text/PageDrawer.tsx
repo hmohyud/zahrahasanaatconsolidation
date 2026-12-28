@@ -262,17 +262,26 @@ function linksOf(info: PageInfo, onPage: Change): Group[] {
 }
 
 const TOP = '.page-hero';
-const PLACES: Record<string, string> = { drawing: '.cms-text .opening-art', headings: '.cms-text .part--headed > :first-child' };
-function pageFace(info: PageInfo, onPage: Change, { stand, dirty, onStand }: Pick<Props, 'stand' | 'dirty' | 'onStand'>): FaceOf {
+/** The words that begin with a large letter (styles/page.css, styles/looks/give.css) */
+const FIRST_LETTER = '.cms-text .prose--first > p:first-child:not(:has(> strong:first-child), [data-year], [data-day], .page-hero--joined + .page-main .part:first-child *)';
+const PLACES: Record<string, string> = { drawing: '.cms-text .opening-art', initial: FIRST_LETTER, headings: '.cms-text .part--headed > :first-child' };
+function pageFace(info: PageInfo, onPage: Change, { stand, dirty, onStand }: Pick<Props, 'stand' | 'dirty' | 'onStand'>, onPhone?: (on: boolean) => void): FaceOf {
   const { fields } = KINDS[info.kind] as { fields: Field[] };
   const looks: Field[] = fields.find((f) => f.name === 'look')!.fields;
   const has = !!info.doc.heroImage;
-  const placeOf = (selector: string) => () => (document.querySelector(selector) || document.querySelector(TOP))?.getBoundingClientRect();
+  const placeOf = (selector: string) => () => {
+    const seen = (document.querySelector(selector) || document.querySelector(TOP))?.getBoundingClientRect();
+    // (the ground of the first letter begins above it)
+    return seen && selector === FIRST_LETTER ? new DOMRect(seen.x, seen.y - 48, seen.width, seen.height + 48) : seen;
+  };
   const about = {
     value: { ...info.written, ...info.doc.look },
     set(changes: Record<string, any>, step?: string) {
       for (const [name, value] of Object.entries(changes)) {
-        if (looks.some((f) => f.name === name)) onPage(['look'], changed(info.doc.look, { [name]: value }), step);
+        // (what is seen only as on a phone is shown so, and by undo, too: DocEditor.tsx)
+        const isUnseen = name === 'initial' && window.innerWidth >= 960;
+        if (isUnseen) onPhone?.(true);
+        if (looks.some((f) => f.name === name)) onPage(['look'], changed(info.doc.look, { [name]: value }), isUnseen ? 'initialPhone' : step);
         else onPage([name], value, step);
       }
     },
@@ -287,6 +296,7 @@ function pageFace(info: PageInfo, onPage: Change, { stand, dirty, onStand }: Pic
     photo: () => has,
     drawing: () => hasRoomForDrawing(info.kind, info.doc.body),
     headings: () => !!document.querySelector('.cms-text .part--headed'),
+    initial: () => !!document.querySelector(FIRST_LETTER),
   };
   const choices = groupsOf(looks.filter(({ name }) => !isSeen[name] || isSeen[name]()), about).map((group): Group => ({ ...group, words, at: group.name === 'ending' ? () => atEnd(230) : placeOf(PLACES[group.name] || TOP) }));
   return {
@@ -364,7 +374,7 @@ type Props = {
 };
 export default function PageDrawer({ text, info, subject, aim, onOpen, onPage, onClose, ...about }: Props) {
   const wordsBefore = useRef(new Map<string, string>());
-  const { pick } = useContext(Forms);
+  const { pick, onPhone } = useContext(Forms);
   // a block without words goes on in a drawer of its own: its photos are chosen, or the cursor is in its first box
   const onAdded = () => {
     const block = blocks.blockIn(text.editor.state);
@@ -373,7 +383,7 @@ export default function PageDrawer({ text, info, subject, aim, onOpen, onPage, o
     choosePhotos(text, pick);
   };
   const faces: Record<Subject, () => FaceOf | null> = {
-    page: () => pageFace(info, onPage, about),
+    page: () => pageFace(info, onPage, about, onPhone),
     section: () => sectionFace(text, info, wordsBefore.current),
     block: () => blockFace(text, info),
     add: () => addFace(text, info, aim.first === 'words', onAdded),

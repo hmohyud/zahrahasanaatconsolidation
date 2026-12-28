@@ -8,6 +8,7 @@ import { columns } from './gather/columns.mjs';
 import { rays } from './gather/rays.mjs';
 import { ribbons } from './gather/ribbons.mjs';
 import { road } from './gather/road.mjs';
+import { files as roadOn } from './gather/road-on.mjs';
 import { streams } from './gather/streams.mjs';
 import { table } from './gather/table.mjs';
 import { trunk } from './gather/trunk.mjs';
@@ -33,6 +34,7 @@ export const files = {
     { points: [[26, 320], [42, 250], [82, 172], [134, 104], [192, 62], [262, 40]], wide: 35, woven: 0.72, threads: 6 },
   ),
   'gather-road': road('dark', [860, 2100]),
+  ...roadOn,
   'gather-streams': streams('ivory', [0, -1150, 600, 3450]),
   'gather-table': table('dark', [-1000, -640, 1500, 840]),
   'gather-trunk': trunk('ivory', [0, 0, 640, 1060], [70, 530], 62),

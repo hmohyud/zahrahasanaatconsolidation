@@ -15,10 +15,11 @@
  *   number   a number (min..max)         tags      a list of short words
  *   slugs    a list of page file names   focus     a focal point such as "50% 30%"
  *   object   a group of `fields`         list      a repeatable group of `fields`
+ *            (`whole`: filled in or left empty, but not by half)
  *   richtext formatted text with blocks
  */
 import { BLOCKS, LEAF_BLOCKS, f, look, zoom } from '../../lib/blocks.mjs';
-import { DRAWINGS, ENDINGS, GROUNDS, HEADERS, HEADER_PHOTOS, HEADINGS, HOME_ART, HOME_FIGURES, HOME_PLATES, HOME_ROWS, RELATED, SITE_LOOKS, STORY_LISTS } from '../../lib/looks.mjs';
+import { DRAWINGS, ENDINGS, GROUNDS, HEADERS, HEADER_PHOTOS, HEADINGS, HOME_ART, HOME_FIGURES, HOME_PLATES, HOME_ROWS, INITIALS, RELATED, SITE_LOOKS, STORY_LISTS } from '../../lib/looks.mjs';
 
 export { BLOCKS, LEAF_BLOCKS };
 
@@ -65,7 +66,7 @@ export const KINDS = {
       f('image', 'heroImage', 'Photo at the top'),
       f('focus', 'heroFocus', 'What must be seen in the photo'),
       f('focus', 'heroFocusPhone', 'What must be seen in the photo on a phone'),
-      pageLook(),
+      pageLook(look('initial', 'Behind the first letter, on a phone', INITIALS)),
       f('richtext', 'body', 'Page content', { blocks: 'all' }),
       f('list', 'related', 'Related links (shown at the bottom)', {
         itemLabel: 'title',
@@ -202,6 +203,7 @@ export const KINDS = {
           }),
         ]),
       }),
+      f('object', 'button', 'Button beside the menu', { whole: true, fields: [f('string', 'label', 'Label', { max: 30 }), f('link', 'href', 'Link (e.g. education.html)')] }),
       f('object', 'footer', 'Footer', {
         required: true,
         fields: [
@@ -236,6 +238,8 @@ export const KINDS = {
       f('object', 'labels', 'Shared labels', {
         fields: [
           f('string', 'backToStories', 'Back-link on a story page'),
+          f('string', 'shareStory', 'Share button under a story (none if empty)'),
+          f('string', 'linkCopied', 'What it says once the link is copied'),
           f('string', 'relatedDefault', 'Default heading for related links'),
           f('string', 'footerContactTitle', 'Footer contact column heading'),
         ],

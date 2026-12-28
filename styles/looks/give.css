@@ -196,8 +196,8 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
 
 /* A bridge whose arches grow towards the right edge. It starts low under the words and stands beside them at the end */
 .part.art--bridge::before { --piece: url('../art/bridge-low.svg'); inset: auto 0 0 auto; width: 100%; aspect-ratio: 420 / 250; }
-@media (max-width: 599.98px) {
-  .part.art--bridge:not(:last-child) { --room-below: 9rem; --strip: calc(var(--band) + var(--room-below)); }   /* a phone shows its arches under the words */
+@media (max-width: 959.98px) {
+  .part.art--bridge:not(:last-child) { --room-below: 9rem; --strip: calc(var(--band) + var(--room-below)); }   /* in one column its arches show under the words */
 }
 @media (min-width: 600px) {
   .part.art--bridge::before { --piece: url('../art/bridge.svg'); aspect-ratio: 1440 / 560; }

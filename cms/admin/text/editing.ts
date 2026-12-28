@@ -328,6 +328,16 @@ export class PageEditing {
     if (event.key.length === 1 && !(event.ctrlKey || event.metaKey || event.altKey)) return isBlock(selection); // a letter never takes the place of a block
     if (event.key === 'Escape') return this.onTools(event.key), true;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') return this.onLink(), true;
+    // the first line begins before its large letter, and not behind it, where Chrome goes
+    if (event.key === 'Home' && !(event.ctrlKey || event.metaKey || event.altKey))
+      setTimeout(() => {
+        const { view, state } = this.editor;
+        const { focusNode, focusOffset } = document.getSelection()!;
+        const $now = focusNode && view.dom.contains(focusNode) ? state.doc.resolve(view.posAtDOM(focusNode, focusOffset)) : null;
+        if (!$now?.parent.isTextblock || !$now.parentOffset || $now.parentOffset > 2) return;
+        const { node, offset } = view.domAtPos($now.start());
+        document.getSelection()![event.shiftKey ? 'extend' : 'collapse'](node, offset);
+      });
     // an input method is about to replace what is selected
     if (event.keyCode === 229) return acrossLines(selection) && this.run((e) => e.commands.deleteSelection()) && false;
     const back = event.key === 'Backspace';

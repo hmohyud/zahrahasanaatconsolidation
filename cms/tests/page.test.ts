@@ -623,6 +623,19 @@ async function main() {
   if (!readied(word).isLess || readied(google).isLess) fail('pasting says that pictures stayed behind when they did, and only then');
   same('a document from Google', bones(google), '<p>Dear friends,</p><ul><li><p>Meals</p></li></ul><p>Thank you!</p>');
   console.log('letters from Word and Google Docs keep their lists and headings');
+
+  /* ---- 8: a line of Arabic is broken where one pauses ---- */
+
+  const { compose } = await import('../../lib/compose');
+  const pieces = (node: any): string => node.text ?? `${node.type}(${node.children.map((n: any) => pieces(n)).join('|')})`;
+  const arabic = (...children: any[]) => compose([{ type: 'p', children }] as any)[0].runs[0].nodes.map((n) => pieces(n)).join();
+  const words = 'الخلق عيال الله، واحب الخلق الى الله انفعهم لعياله';
+  const kept = words.replace('الى ', 'الى\u00a0'); // "to" stays with its word
+  same('a line of Arabic', arabic({ type: 'text', text: words }), `p(phrase(${kept.replace('، ', '،)| |phrase(')}))`);
+  same('a link over its pause stays one link', arabic({ type: 'a', url: 'https://example.org/', children: [{ type: 'text', text: words }] }), `p(a(${words}))`);
+  const [before, after] = [words.slice(0, words.indexOf('، ') + 1), words.slice(words.indexOf('، ') + 1)];
+  same('and one that begins with the space there, too', arabic({ type: 'text', text: before }, { type: 'a', url: 'https://example.org/', children: [{ type: 'text', text: after }] }), `p(${before}|a(${after}))`);
+  same('a link in one of the two parts does not keep them together', arabic({ type: 'text', text: before + ' ' }, { type: 'a', url: 'https://example.org/', children: [{ type: 'text', text: after.trim() }] }), `p(phrase(${before})| |phrase(a(${after.trim()})))`);
   console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
   process.exit(failures ? 1 : 0);
 }

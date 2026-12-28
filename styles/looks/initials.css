@@ -1,0 +1,53 @@
+/* ========================================================================
+   LOOKS: INITIALS — the gold ground of a page's large first letter, on phones and tablets held upright
+   (lib/looks.mjs: INITIALS; components/ContentView.tsx sets the classes; drawn by scripts/ornaments/initials.mjs)
+
+     .initial .initial--<which>   on the article
+
+   The letter stays text and stands where it stood (styles/page.css). Its ground lies behind it, comes in at the edge of the
+   window, and over the first line of words it comes apart: nothing is moved and nothing gets higher. The drawings count in
+   pixels of a phone, on which the text is 16.96px (--of); so they grow with the letter. On a wide screen the letter is far from
+   the edge, and most openings have a large drawing at their other side: there it stays plain.
+   ======================================================================== */
+.initial { --of: 16.96; }
+.initial .prose--lead { --of: 21.6; }
+.initial--sun { --letter: url('../art/initial-sun.svg'); }             /* education: the sun with which the great manuscripts open */
+.initial--rings { --letter: url('../art/initial-rings.svg'); }         /* wellness: rings on water */
+.initial--lozenges { --letter: url('../art/initial-lozenges.svg'); }   /* grants and loans: one holds the other */
+.initial--sprouts { --letter: url('../art/initial-sprouts.svg'); }     /* the scholarship: seed leaves, row upon row */
+.initial--scales { --letter: url('../art/initial-scales.svg'); }       /* gifts to it: each rests on two others */
+.initial--lenses { --letter: url('../art/initial-lenses.svg'); }       /* Together for Good: circles that share their edges */
+.initial--weave { --letter: url('../art/initial-weave.svg'); }         /* Taqreeb, to bring closer: strands from two sides */
+.initial--niches { --letter: url('../art/initial-niches.svg'); }       /* the conference of 2025: arch beside arch, one hall */
+
+/* the first words, if they begin with a large letter (styles/page.css) */
+.initial .prose--first > p:first-child:where(:not(:has(> strong:first-child), [data-year], [data-day])) { position: relative; z-index: 0; }
+.initial .prose--first > p:first-child:where(:not(:has(> strong:first-child), [data-year], [data-day]))::after {
+  --one: calc(1em / var(--of));
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(-40 * var(--one));
+  left: calc(-52 * var(--one));
+  width: calc(312 * var(--one));
+  height: calc(200 * var(--one));
+  background: var(--gold-line);
+  -webkit-mask: var(--letter) 0 0 / 100% 100% no-repeat;
+  mask: var(--letter) 0 0 / 100% 100% no-repeat;
+  clip-path: inset(max(0px, 40 * var(--one) - var(--band, 2.5rem)) 0 0 0);   /* where the letter is larger, the ground still ends at the top of its section */
+  pointer-events: none;
+}
+.page-hero--joined + .page-main .part:first-child .prose--first > p:first-child::after { content: none; }   /* no large letter there: give.css */
+/* Under the list "On this page" it hangs from the list's last line. On a tablet the list has none: there the ground comes up out of the paper */
+.initial .part:has(> .contents) .prose--first > p:first-child::after { clip-path: none; }
+@media (min-width: 720px) {
+  .initial .part:has(> .contents) .prose--first > p:first-child::after {
+    --rise: linear-gradient(transparent calc(4 * var(--one)), #000 calc(46 * var(--one)));
+    -webkit-mask: var(--rise), var(--letter) 0 0 / 100% 100% no-repeat;
+    -webkit-mask-composite: source-in;
+    mask: var(--rise), var(--letter) 0 0 / 100% 100% no-repeat;
+    mask-composite: intersect;
+  }
+}
+@media (min-width: 960px) { .initial .prose--first > p:first-child::after { display: none; } }
+@media (prefers-contrast: more), (forced-colors: active) { .initial .prose--first > p:first-child::after { display: none; } }

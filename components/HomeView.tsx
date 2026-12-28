@@ -167,7 +167,7 @@ export default function HomeView({
 
   return (
     <>
-      <PageMeta site={site} description={home.hero.text} file="" picture={!!home.hero.image} />
+      <PageMeta site={site} description={home.hero.text} file="" />
       {/* the largest thing on the first screen, so the browser fetches it before the drawings further down */}
       {opening && (
         <Head>
@@ -259,7 +259,7 @@ export default function HomeView({
               {home.why?.heading && <h2>{statement(home.why.heading)}</h2>}
               <p>{said(home.why?.intro)}</p>
             </div>
-            <div className="home-points">
+            <div className="home-points" data-draws="points">
               {home.why?.differentiators?.map((d: any, i: number) => (
                 <div className={`drawn--${known(HOME_FIGURES, d.figure) || HOME_FIGURES[i % HOME_FIGURES.length].value} reveal`} key={i}>
                   <h3>{d.heading}</h3>
@@ -310,7 +310,7 @@ export default function HomeView({
         </section>
 
         {/* ---------- IMPACT ---------- */}
-        <section className={band(site, 'figures', 'green', look.figures)}>
+        <section className={band(site, 'figures', 'green', look.figures)} data-draws="tree">
           <div className="container">
             <h2 className="reveal" style={{ ['--longest' as any]: longestOf(sec.impactTitle) }}>{sec.impactTitle}</h2>
             {home.impact?.map((s: any, i: number) => {

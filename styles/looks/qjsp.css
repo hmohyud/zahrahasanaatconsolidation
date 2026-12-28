@@ -21,8 +21,8 @@
 .art--papyrus { --piece: url('../art/papyrus-low.svg'); --place: right bottom / max(24.375rem, 62vw) auto; }
 .art--olive { --low: max(24.375rem, 58vw); --piece: url('../art/olive-low.svg'); --place: left 0 bottom calc(-0.133 * var(--low)) / var(--low) auto; }   /* the roses on the section's edge. (A place in a mask has one, two or four parts: with three Firefox drops the whole mask) */
 .art--binding { --piece: url('../art/binding-low.svg'); --place: right bottom / min(78vw, 24rem) auto; }
-/* on a phone the branch has room under the words, and its roses are whole */
-@media (max-width: 599.98px) {
+/* on a phone, and until there is room for it beside the words, the branch has room under them, and its roses are whole */
+@media (max-width: 679.98px) {
   .part.art--olive:not(:last-child) { --room-below: 7.5rem; --strip: calc(var(--band) + var(--room-below)); --place: left bottom / var(--low) auto; }
 }
 /* pieces for few words: where nothing but words stands beside them, a tablet is wide enough for both. The palmette tree

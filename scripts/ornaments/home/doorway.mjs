@@ -102,42 +102,58 @@ function column(x, tall) {
 }
 
 /** `arch` seven times in true perspective: equal distances, each drawn smaller about the point the eye is on.
- *  `dress(i, w)` gives what is drawn on the wall around opening i, where w(px) is a line that ends up px wide */
-function passage({ arch, floor, eye, box, apart, thick, light, dress }) {
+ *  `dress(i, w)` gives what is drawn on the wall around opening i, where w(px) is a line that ends up px wide.
+ *  `part`: 'all' of it, or for a moment in two layers (styles/looks/moments.css) the passage while it is still 'dark', and
+ *  the 'light' alone, from the last doorway out over the steps */
+function passage({ arch, floor, eye, box, apart, thick, light, dress, part = 'all' }) {
   const [x0, y0, w0, h0] = box;
   const at = (depth) => 1 / (1 + depth);
   const place = (k, body) => `<g transform='translate(${f(eye[0] * (1 - k))} ${f(eye[1] * (1 - k))})scale(${k.toFixed(4)})'>${body}</g>`;
   const opening = (d = 0) => `M-${f(arch.half + d)} ${f(floor)}V0${arch.head(d).replace(/^M\S+ 0/, '')}V${f(floor)}`;
+  /** The opening as it stands `k` as large, all its places worked out: two of them in one path, and the second is a hole in the first */
+  const openingAt = (k) => {
+    const on = (n, i) => (eye[i] * (1 - k) + n * k).toFixed(2);
+    return `${opening().replace(/([MLHVA])([^MLHVA]*)/g, (_, sign, given) => {
+      const n = given.match(/-?\d*\.?\d+/g).map(Number);
+      if (sign === 'H' || sign === 'V') return sign + on(n[0], sign === 'V' ? 1 : 0);
+      const [x, y] = n.slice(-2);
+      return `${sign}${sign === 'A' ? `${[n[0] * k, n[1] * k].map((r) => r.toFixed(2)).join(' ')} ${n.slice(2, 5).join(' ')} ` : ''}${on(x, 0)} ${on(y, 1)}`;
+    })}Z`;
+  };
+  const grey = (v) => `#${Math.round(v * 255).toString(16).padStart(2, '0').repeat(3)}`;
   const spot = (k, x, y) => `${f(eye[0] + (x - eye[0]) * k)} ${f(eye[1] + (y - eye[1]) * k)}`;
-  const out = [`<path d='M${x0} ${y0}h${w0}v${h0}h-${w0}z' fill='url(#l)' stroke='none'/>`];
+  const out = [`<path d='M${x0} ${y0}h${w0}v${h0}h-${w0}z' fill='${part === 'dark' ? '#1d1d1d' : 'url(#l)'}' stroke='none'/>`];
+  const alone = part === 'light';
+  /** How strong the light is on the sides of doorway i, and on the floor behind it */
+  const [onSides, onFloor] = { all: [(i) => 0.1 + 0.05 * i, (i) => 0.05 + 0.055 * i], dark: [(i) => 0.09 + 0.012 * i, (i) => 0.05 + 0.012 * i], light: [(i) => 0.05 + 0.095 * i, (i) => 0.07 + 0.09 * i] }[part];
   for (let i = 6; i >= 0; i--) {
     const [k, back] = [at(apart * i), at(apart * i + thick)];
     const w = (px) => (px / k).toFixed(2);
     const far = 4000;
-    const grey = (v) => `#${Math.round(v * 255).toString(16).padStart(2, '0').repeat(3)}`;
     out.push(
       // the wall, and the depth of its opening catching a little of the light
-      place(back, `<path d='M-${far}-${far}H${far}V${far}H-${far}Z${opening()}Z' fill='#000' fill-rule='evenodd' stroke='none'/><path d='${opening()}' stroke-width='${((0.7 * 1) / back).toFixed(2)}'/>`),
-      `<mask id='o${i}' maskUnits='userSpaceOnUse' x='${x0}' y='${y0}' width='${w0}' height='${h0}'>${place(k, `<path d='${opening()}Z' fill='#fff' stroke='none'/>`)}${place(back, `<path d='${opening()}Z' fill='#000' stroke='none'/>`)}</mask>`,
-      `<path d='M${x0} ${y0}h${w0}v${h0}h-${w0}z' fill='${grey(0.1 + 0.05 * i)}' stroke='none' mask='url(#o${i})'/>`,
-      place(k, dress(i, w, opening)),
+      place(back, `<path d='M-${far}-${far}H${far}V${far}H-${far}Z${opening()}Z' fill='#000' fill-rule='evenodd' stroke='none'/>${alone ? '' : `<path d='${opening()}' stroke-width='${((0.7 * 1) / back).toFixed(2)}'/>`}`),
+      `<path d='${openingAt(k)}${openingAt(back)}' fill='${grey(onSides(i))}' fill-rule='evenodd' stroke='none'/>`,
+      alone ? '' : place(k, dress(i, w, opening)),
     );
     if (i) {
       // the floor up to the next wall, lighter the deeper it lies
       const near = at(apart * (i - 1) + thick);
       const h = arch.half;
-      out.push(`<path d='M${spot(k, -h, floor)}L${spot(near, -h, floor)}H${f(eye[0] + (h - eye[0]) * near)}L${spot(k, h, floor)}Z' fill='${grey(0.05 + 0.055 * i)}' stroke-width='.7'/>`);
-      for (const x of [-0.5, 0, 0.5]) out.push(`<path d='M${spot(k, x * h, floor)}L${spot(near, x * h, floor)}' stroke-width='.6' stroke='#888'/>`);
+      out.push(`<path d='M${spot(k, -h, floor)}L${spot(near, -h, floor)}H${f(eye[0] + (h - eye[0]) * near)}L${spot(k, h, floor)}Z' fill='${grey(onFloor(i))}'${alone ? " stroke='none'" : " stroke-width='.7'"}/>`);
+      if (!alone) for (const x of [-0.5, 0, 0.5]) out.push(`<path d='M${spot(k, x * h, floor)}L${spot(near, x * h, floor)}' stroke-width='.6' stroke='#888'/>`);
     }
   }
+  // it falls out over the steps
+  if (alone) out.push(`<path d='M${-arch.half} ${floor}H${arch.half}L${arch.half + 60} ${y0 + h0}H${-arch.half - 60}Z' fill='url(#s)' stroke='none'/>`);
   return (
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='${box.map(f).join(' ')}'><defs><radialGradient id='l' gradientUnits='userSpaceOnUse' cx='${eye[0]}' cy='${eye[1]}' r='${light}'><stop stop-color='#e8e8e8'/><stop offset='1' stop-color='#777'/></radialGradient></defs>` +
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='${box.map(f).join(' ')}'><defs><radialGradient id='l' gradientUnits='userSpaceOnUse' cx='${eye[0]}' cy='${eye[1]}' r='${light}'><stop stop-color='${alone ? '#fff' : '#e8e8e8'}'/><stop offset='1' stop-color='${alone ? '#8c8c8c' : '#777'}'/></radialGradient>${alone ? `<radialGradient id='s' gradientUnits='userSpaceOnUse' cx='${eye[0]}' cy='${floor}' r='${arch.half * 1.05}'><stop stop-color='${grey(0.26)}'/><stop offset='1' stop-color='#000'/></radialGradient>` : ''}</defs>` +
     `<mask id='m' maskUnits='userSpaceOnUse' x='${x0}' y='${y0}' width='${w0}' height='${h0}'><g fill='none' stroke='#fff' stroke-linejoin='round'>${out.join('')}</g></mask><path d='M${x0} ${y0}h${w0}v${h0}h-${w0}z' mask='url(#m)'/></svg>`
   );
 }
 
 /** For a window 1440 wide: the first arch's middle at 1230, so the window's right edge cuts its shoulder */
-export function doors() {
+export function doors(part) {
   const arch = keelArch({ half: 300, round: 210, turn: 62, hollow: 1500 });
   const floor = 172;
   const v = vine(arch.side(36), 13.6);
@@ -163,7 +179,7 @@ export function doors() {
     if (i < 4) return `<path d='${line(1)}' stroke-width='${w(1.2)}'/><path d='${line(9)}${line(27)}' stroke-width='${w(0.65)}'/><path d='${line(18)}' stroke-width='${w(2.2)}' ${pearls(18, 130)}/>`;
     return `<path d='${line(1)}' stroke-width='${w(1.1)}'/><path d='${line(14)}' stroke-width='${w(0.6)}'/>`;
   };
-  return passage({ arch, floor, eye: [-70, 30], box: [-560, -540, 770, 755], apart: 0.42, thick: 0.05, light: 120, dress });
+  return passage({ arch, floor, eye: [-70, 30], box: [-560, -540, 770, 755], apart: 0.42, thick: 0.05, light: 120, dress, part });
 }
 
 /** For a phone 390 wide: the same doorways at the foot of the section, fewer things on each */

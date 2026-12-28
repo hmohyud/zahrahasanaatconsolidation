@@ -5,15 +5,15 @@ import type { Option } from './Tiles';
 
 /** The best ones first. Each list takes those that it has (lib/looks.mjs: ART, HEADERS, DRAWINGS, ENDINGS) */
 const SUBJECTS: [about: RegExp, drawings: string][] = [
-  [/food|meal|ration|kitchen|cook|hung(er|ry)|nutrition|grocer|feast|niyaaz/gi, 'pot table wheat bowl grapes ears jar ewer rice dates comb'],
-  [/health|medic|doctor|clinic|hospital|surg|patient|therap|heal(ing|ed)/gi, 'herbs jar lamps pond crystal lotus lantern nigella citron miswak optics pomegranate cane'],
-  [/learn|educat|school|student|teach|tuition|librar|book|scholar|stud(y|ies)|class(es)?\b|academ/gi, 'library book leaves astrolabe scroll arcade headpiece lantern colonnade blossom pen almond'],
-  [/grant|loan|financ|fund|money|livelihood|business|work|job|income/gi, 'steelyard dinar loom threads beads brass wheel cart needle key'],
+  [/food|meal|ration|kitchen|cook|hung(er|ry)|nutrition|grocer|feast|niyaaz/gi, 'pot table wheat bowl grapes story-bearing ears jar ewer rice dates comb'],
+  [/health|medic|doctor|clinic|hospital|surg|patient|therap|heal(ing|ed)/gi, 'herbs story-flowering jar lamps pond crystal lotus lantern nigella citron miswak optics pomegranate cane'],
+  [/learn|educat|school|student|teach|tuition|librar|book|scholar|stud(y|ies)|class(es)?\b|academ/gi, 'library book leaves astrolabe scroll arcade story-written headpiece lantern colonnade blossom pen almond'],
+  [/grant|loan|financ|fund|money|livelihood|business|work|job|income/gi, 'steelyard dinar loom story-planted threads beads brass wheel cart needle key'],
   [/wellness|wellbeing|exercise|calm|women|yoga|hapkido/gi, 'pond lotus climber blossom vase bough water jasmine almond'],
   [/\bart(s|ist)?\b|paint|craft|embroid|stitch|colou?r|creat/gi, 'painting dish vase cloth lustre ivory glass filigree tiles tiraz needle'],
-  [/cent(re|er)s?\b|building|room|hall|house|home|space/gi, 'house door courtyard quarter doors arches key'],
+  [/cent(re|er)s?\b|building|room|hall|house|home|space/gi, 'house story-housed door courtyard quarter doors arches key'],
   [/outreach|neighbo|street|visit|volunteer|door/gi, 'doors knocker road quarter knots lantern roofs comb key'],
-  [/dialogue|interfaith|gather|together|unity|solidarity|conference|harmony|common|community|partner/gi, 'circles rings table streams bridge arches boats tent columns roundel rivers olive comb'],
+  [/dialogue|interfaith|gather|together|unity|solidarity|conference|harmony|common|community|partner/gi, 'circles rings story-entwined table streams bridge arches boats tent columns roundel rivers olive comb'],
   [/mazaar|mausoleum|syedna|shrine|dome|architect|marble|cairo|fatimid/gi, 'ribbed-dome dome paving keel palmettes vault roofs stair inlay'],
   [/pray|faith|quran|light|night|saint|guid|vision/gi, 'rays sunlight niche lamps night-sky sun star lighthouse carpet stardome'],
   [/donat|giv(e|ing)|contribut|support|zakat|sadaqah|charit|sponsor/gi, 'ears jars dinar water ewer olive palm dates rice pomegranate'],

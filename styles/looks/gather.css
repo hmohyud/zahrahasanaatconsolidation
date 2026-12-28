@@ -94,6 +94,15 @@
 @media (min-width: 640px) {
   .art--columns::before { height: 17.5rem; }
 }
+/* behind the words the beam comes out of the ground softly: its upper edge would cut a line of them in two */
+@media (max-width: 959.98px) {
+  .art--columns::before {
+    -webkit-mask-image: var(--fade), linear-gradient(transparent 1%, #000 46%);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--fade), linear-gradient(transparent 1%, #000 46%);
+    mask-composite: intersect;
+  }
+}
 /* wider than the drawing: its beam runs out at the right edge */
 @media (min-width: 1056px) { .art--columns::before { background-position: 100% 100%; } }
 /* under a photo with its words: a strip of its own as high as the columns and their beam. (From 1200px on they stand beside the photo) */
@@ -116,6 +125,11 @@
   .art--columns > .media-row--inset:not(.media-row--right) { grid-template-rows: 0 auto auto 1fr; }
   .art--columns > .media-row--inset:not(.media-row--right) .media-row-media { align-self: start; }
   .art--columns > .media-row--inset:not(.media-row--right) .media-row-body { padding-bottom: calc(23rem - var(--band)); }
+}
+@media (min-width: 1680px) {   /* the photo is no taller than the window, and the columns take the room under the words */
+  .page-content .art--columns > .media-row--inset:not(.media-row--right) .media-row-media img { max-height: 52rem; object-fit: cover; object-position: 16% 30%; }
+  .art--columns:has(> .media-row--inset:not(.media-row--right))::before { height: 26rem; }
+  .art--columns > .media-row--inset:not(.media-row--right) .media-row-body { padding-bottom: calc(28rem - var(--band)); }
 }
 /* beside the words they stand on the foot of the section, and the beam runs out at the window's edge */
 @media (min-width: 960px) {
@@ -315,4 +329,62 @@
   /* the line runs from bead to bead, and fades out under the last one */
   .timeline li::before { inset: calc(var(--date) * 0.6) auto calc(var(--date) * -0.6) var(--line); width: 1px; height: auto; background: var(--hair); }
   .timeline li:last-child::before { bottom: 0; background: linear-gradient(var(--hair), transparent); }
+}
+
+/* A record that leads to the path ahead: the thread of the timeline runs on past the last list, opens into the two edges of a
+   road and crosses into the next section, where it is the caravan road. One drawing seen through two openings: --thread is the
+   same place in both, --u the measure of the drawing (scripts/ornaments/gather/road-on.mjs) */
+@media screen and (min-width: 960px) {
+  .part:has(> .timeline + .highlight-card--open:last-child):has(+ .art--road.part--left),
+  .part:has(> .timeline + .highlight-card--open:last-child) + .art--road.part--left {
+    --u: min(0.05rem, 0.0834vw);   /* with larger letters it stays as wide as its room */
+    --side: max(var(--gutter), (100% - var(--page-width)) / 2);
+    --between: clamp(3rem, 5.5vw, 5rem);
+    --thread: calc(var(--side) + (100% - 2 * var(--side) - var(--between)) * 5 / 12 + var(--between) / 2);
+  }
+  .part:has(> .timeline + .highlight-card--open:last-child):has(+ .art--road.part--left) { position: relative; isolation: isolate; }
+  .part:has(> .timeline + .highlight-card--open:last-child):has(+ .art--road.part--left)::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    bottom: 0;
+    left: calc(var(--thread) - 4 * var(--u));
+    width: calc(712 * var(--u));
+    aspect-ratio: 712 / 118;
+    background: url('../art/gather-road-join.svg') 0 100% / 100% auto no-repeat;
+    -webkit-mask-image: linear-gradient(transparent, #000 calc(24 * var(--u)));
+    mask-image: linear-gradient(transparent, #000 calc(24 * var(--u)));
+    pointer-events: none;
+  }
+  .part:has(> .timeline + .highlight-card--open:last-child) + .art--road.part--left::before {
+    grid-column: auto;
+    inset: 0 0 auto calc(var(--thread) - 4 * var(--u));
+    height: calc(1720 * var(--u));
+    background: url('../art/gather-road-on-tall.svg') 0 0 / calc(712 * var(--u)) auto no-repeat, url('../art/gather-road-hills.svg') 100% calc(300 * var(--u)) / calc(190 * var(--u)) auto no-repeat;
+    -webkit-mask: none;
+    mask: none;
+  }
+  /* the thread */
+  .part:has(+ .art--road.part--left) > .timeline:has(+ .highlight-card--open:last-child) > li:last-child::before { background: var(--hair); }
+  .part:has(+ .art--road.part--left) > .timeline + .highlight-card--open:last-child { position: relative; isolation: isolate; }
+  .part:has(+ .art--road.part--left) > .timeline + .highlight-card--open:last-child::after {
+    content: '';
+    position: absolute;
+    inset: -3.3rem auto calc(94 * var(--u) - var(--band)) calc((100% - var(--between)) * 5 / 12 + var(--between) / 2);
+    z-index: -1;
+    width: 1px;
+    background: linear-gradient(to top, transparent, var(--hair) calc(24 * var(--u)));
+  }
+}
+@media screen and (min-width: 75em) {
+  .part:has(> .timeline + .highlight-card--open:last-child):has(+ .art--road.part--left),
+  .part:has(> .timeline + .highlight-card--open:last-child) + .art--road.part--left { --u: min(0.0625rem, 0.0834vw); }
+  .part:has(> .timeline + .highlight-card--open:last-child) + .art--road.part--left::before { height: calc(1186 * var(--u)); background: url('../art/gather-road-on.svg') 0 0 / calc(712 * var(--u)) auto no-repeat, url('../art/gather-road-hills.svg') 100% 0 / calc(190 * var(--u)) auto no-repeat; }
+}
+/* The drawings are left out for a reader who asked for more contrast or for colours of their own: then the thread ends as it did
+   (belongs to the rules for that in grounds.css) */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .part:has(> .timeline + .highlight-card--open:last-child):has(+ .art--road.part--left)::after { content: none; }
+  .part:has(+ .art--road.part--left) > .timeline + .highlight-card--open:last-child::after { content: none; }
+  .part:has(+ .art--road.part--left) > .timeline:has(+ .highlight-card--open:last-child) > li:last-child::before { background: linear-gradient(var(--hair), transparent); }
 }

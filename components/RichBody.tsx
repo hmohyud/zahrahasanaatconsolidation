@@ -11,7 +11,7 @@ import { CaptionedPhoto, Carousel, Gallery, MediaText, TextPhoto } from './block
 import { Timeline } from './blocks/timeline';
 import { Embed, PortalEmbed, VideoFile } from './blocks/video';
 import { compose, composeStory, isArabic, isBrief, isDrawn, isOnward, textOf, type Part, type Run } from '../lib/compose';
-import { BESIDE_ON_TABLETS, DARK_GROUNDS, drawsGold, MEDALLIONS } from '../lib/looks.mjs';
+import { BESIDE_ON_TABLETS, DARK_GROUNDS, drawsGold, MEDALLIONS, MOMENTS } from '../lib/looks.mjs';
 import { ornamentFor } from '../lib/ornament';
 import { copyOf } from '../lib/picture';
 import { anchorOf, cssUrl } from '../lib/url';
@@ -90,11 +90,15 @@ const components: Blocks = {
     const said = [props?.children?.props?.content ?? []].flat().filter((n: any) => n?.type !== 'text' || n.text?.trim());
     const label = said.length === 1 && said[0].bold && 'label';
     const arabic = isArabic({ text });
-    const mark = classes([arabic ? 'arabic-line' : onward ? 'onward' : classes([props?.mark, /^["“‘'(]*J/.test(text) && 'hangs']), label]);
+    // what the first letter of a text needs to know of itself, if it is a large one (styles/page.css)
+    const [first] = said;
+    const letter = [/^["“‘'(]*J/.test(text) && 'hangs', /^["“‘']/.test(text) && 'quoted', /^“/.test(text) && 'quoted--wide', first?.italic && /^[VWY]/.test(first.text || '') && 'leans'];
+    const mark = classes([arabic ? 'arabic-line' : onward ? 'onward' : classes([props?.mark, ...letter]), label]);
     return <p className={mark || undefined} {...(arabic && { lang: 'ar', dir: 'rtl' })} data-year={props?.year} data-day={props?.day}>{props?.children}</p>;
   },
-  // pieces that lib/compose.ts sees in the text: a line of a heading, the thing to do in a list
+  // pieces that lib/compose.ts sees in the text: a line of a heading, what one says in one breath in a line of Arabic, the thing to do in a list
   line: ({ children }: any) => <span className="line">{children}</span>,
+  phrase: ({ children }: any) => <span className="phrase">{children}</span>,
   action: ({ children }: any) => <div className="action">{children}</div>,
   img: TextPhoto,
   a: TextLink,
@@ -177,7 +181,8 @@ export default function RichBody({ content, kind = 'page', doc, site }: { conten
   const chosen = doc?.look || {};
   // the medallions over the headings, and the drawing, start from a different one on each page
   let turn = Array.from(String(doc?.title || '')).reduce((n, c) => n + c.charCodeAt(0), 0);
-  const drawings = ['rosette', 'roundel', 'vine', 'keel'].filter((d) => doc?.heroImage || d !== ornamentFor(kind, doc || {}));
+  const overTitle = ornamentFor(kind, doc || {}).replace(/^story-.*/, 'vine');
+  const drawings = ['rosette', 'roundel', 'vine', 'keel'].filter((d) => doc?.heroImage || d !== overTitle);
   const drawing = !drawn ? 'none' : chosen.drawing || (kind === 'page' && !isDrawn(parts[0]?.look) ? drawings[turn % drawings.length] : 'none');
   const many = parts.filter((p) => p.heading).length > 1;
 
@@ -215,7 +220,7 @@ export default function RichBody({ content, kind = 'page', doc, site }: { conten
           </>
         );
         return (
-          <div className={classes(look)} style={{ ...behind, ...longest }} key={i}>
+          <div className={classes(look)} style={{ ...behind, ...longest }} data-moment={(art && MOMENTS.includes(art)) || undefined} key={i}>
             {opening ? (
               <>
                 <div className="opening-words">

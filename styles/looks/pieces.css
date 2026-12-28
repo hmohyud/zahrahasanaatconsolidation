@@ -42,10 +42,18 @@
 }
 .page-content a.video-cover { color: var(--color-accent-pale); text-decoration: none; }
 .video-cover:focus-visible { outline: 3px solid var(--color-accent-pale); outline-offset: -6px; }
-.video-cover--drawn { background: url('../art/cover-light.svg') 0 0 / auto min(172cqh, 107cqw) no-repeat var(--ground); }
+/* three covers, all of light on its way through a dark room: from a turning lantern, a round window, the stars in a dome
+   (scripts/ornaments/covers.mjs). A film has one of them (components/blocks/video.tsx); of several on a page each has the next */
+.video-cover--drawn { --cover: url('../art/cover-light.svg') 0 0 / auto min(172cqh, 107cqw); background: var(--cover) no-repeat var(--ground); }
+.video-cover--window { --cover: var(--art-cover-window) 50% 72% / cover; }
+.video-cover--dome { --cover: var(--art-cover-dome) 50% 0 / cover; }
+:where(.video:has(~ .video)) .video-cover--drawn { --cover: url('../art/cover-light.svg') 0 0 / auto min(172cqh, 107cqw); }
+:where(.video ~ .video) .video-cover--drawn { --cover: var(--art-cover-window) 50% 72% / cover; }
+:where(.video ~ .video ~ .video) .video-cover--drawn { --cover: var(--art-cover-dome) 50% 0 / cover; }
 
 .page-content .video-cover img { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; object-fit: cover; object-position: 50% 25%; }
-.video-cover--photo { --ground: rgba(var(--wash), 0.5); }
+.video-cover--photo { --ground: rgba(var(--wash), 0.5); isolation: isolate; }
+.page-content .video-cover--photo img, .home-film-frame .video-cover--photo img { z-index: -1; }   /* under the ring that shows where the keyboard is */
 
 .video-play { grid-row: 2; position: relative; width: clamp(68px, 17.4cqmin, 104px); overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .video-play-ring { fill: var(--ground); }
@@ -322,8 +330,12 @@
 .page-content tr:has(> :nth-child(4)) > :not(.cell-figure) { min-width: 9rem; }
 .page-content .cell-figure { text-align: right; white-space: nowrap; }
 .page-content td.cell-figure { font: 600 1.4rem / 1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; color: var(--color-secondary); }
-.page-content tr.share { position: relative; }
-.page-content tr.share > :first-child::after { content: ''; position: absolute; left: 0; bottom: -1px; width: var(--share); height: 3px; background: var(--color-accent); }
+/* a share of the whole as a bar on the line under its row. Safari places nothing against a row, so it starts from where the words end:
+   1.25em is the height of their line, --under what the cell leaves below it. (Under the last row the frame cuts off what is lower) */
+.page-content table { position: relative; }
+.page-content tr.share > :first-child::after { content: ''; position: absolute; left: 0; width: var(--share); height: 3px; margin-top: calc(1.25em + var(--under, 0.75rem) - 1px); background: var(--color-accent); }
+.page-content tr.share:last-child > :first-child::after { margin-top: calc(1.25em + var(--under, 0.75rem) - 3px); }
+@media (min-width: 960px) { .page-content tr.share { --under: 0.9rem; } }
 
 @media (min-width: 960px) {
   .table-frame { margin: 2.75rem 0; padding-inline: 0; }
@@ -348,6 +360,10 @@
     animation: pushed linear both;
     animation-timeline: scroll(self inline);
   }
+}
+/* the others show at least that a phone's list goes on; its last words end before that */
+@supports not (animation-timeline: scroll()) {
+  @media (max-width: 719.98px) { .contents ol { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - min(3rem, 12vw)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - min(3rem, 12vw)), transparent); } }
 }
 
 /* ---------- lists, quotations, dividers ----------
@@ -417,6 +433,7 @@
 @media (max-width: 959px) {
   .part--opening:has(> .contents) { display: flex; flex-direction: column; }
   .page-content .part > .contents { order: -1; margin-bottom: clamp(2.25rem, 1.8rem + 1.6vw, 3.25rem); }
+  .page-content .part--opening > .contents { margin-top: 0; }   /* nothing stands above it here */
 }
 @media (min-width: 960px) {
   .part:not(.part--opening) > .contents { margin-bottom: 3.25rem; }
@@ -441,6 +458,8 @@
   @supports (hanging-punctuation: first) {
     .page-content :where(:not(.btn-row > *, .action)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img)) { padding-right: 0.82em; }
     .page-content :where(:not(.btn-row > *)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img))::after { --away-at: right 0 top 47%; content: ''; content: '' / ' (opens in a new tab)'; position: absolute; height: 1lh; }
+    /* (in columns it hangs in its paragraph: Safari would look for its place outside them) */
+    @media (min-width: 960px) { .page-content :is(.prose--columns, .media-row--even) :has(> a[target='_blank']) { position: relative; } }
   }
 }
 /* buttons and the links of the footer have no arrow, and say it only to who listens */

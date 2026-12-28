@@ -131,6 +131,12 @@
   .page-content .part > .topics.topics--beside + .media-row > .media-row-media { margin: 0 calc(-1 * var(--far, 0px)) 1.6rem 0; }
   .page-content .part--headed > :first-child:has(+ .topics--beside + .media-row) { grid-column: 1; }
   .part--headed > :first-child + .topics--beside + .media-row { grid-row: 1 / span 2; }
+  .part--headed:has(> :first-child + .topics--beside + .media-row) { grid-template-rows: auto 1fr; }   /* and the topics stay near the heading */
+}
+@media (min-width: 1680px) {   /* the column is wider than that here: the photos fill it, still in few, large rows */
+  .part > .gallery:has(+ .topics--beside) { max-width: none; }
+  .part > .gallery:has(+ .topics--beside) .img-gallery :is(img, figure) { flex-basis: var(--phone, calc(var(--r, 1.5) * 9rem)); }
+  .part > .gallery:has(+ .topics--beside) .img-gallery-beside { display: contents; }
 }
 
 /* ---------- small headings before a photo row, all on one side (.part--with-photo in styles/looks/gather.css): the row's own is one of them ---------- */
@@ -140,4 +146,27 @@
 }
 @media (min-width: 960px) {
   .part--with-photo > .part-words:has(> .prose > :is(h3, h4)) + .media-row > .media-row-body { margin-top: 2.25rem; }
+}
+
+/* The roots of the healing plants go on through the edge of their section into the ground of the next one, as roots do.
+   The drawing is the same, higher by the depth of its roots (scripts/ornaments/care.mjs: DEEP), and so is its box: what was the
+   whole height is 525 parts of it now. Only where the next section is on sand and leaves room there: a heading in the middle, and a photo on the left with its words
+   beside its middle. (75em: with larger letters the roots stay short) */
+@media screen and (min-width: 960px) and (forced-colors: none) {
+  .part.part--left.art--herbs:has(+ .part--sand.part--headed > .media-row--split:nth-child(2):not(.media-row--right)) {
+    --drawing: url('../art/herbs-deep-short.svg');
+    --high: calc(775 / 525);
+    --lay: calc(100% - min(0px, (100vw - 1440px) * 0.24)) calc(100% / var(--high) + 1rem) / auto min(100%, (20vw + 270px) * var(--high)) no-repeat;
+    --fade: linear-gradient(to top, rgba(0, 0, 0, 0.5), #000 40%);
+    z-index: 1;
+    overflow: clip visible;
+  }
+  .part.part--left.art--herbs:has(+ .part--sand.part--headed > .media-row--split:nth-child(2):not(.media-row--right))::before { inset: 0 0 auto; height: calc(100% * var(--high)); }
+}
+@media screen and (min-width: 75em) and (forced-colors: none) {
+  .part.part--left.art--herbs:has(+ .part--sand.part--headed > .media-row--split:nth-child(2):not(.media-row--right)) {
+    --drawing: url('../art/herbs-deep.svg');
+    --high: calc(875 / 525);
+    --lay: calc(100% - min(0px, (100vw - 1440px) * 0.24)) calc(100% / var(--high)) / auto min(100%, (20vw + 270px) * var(--high)) no-repeat;
+  }
 }

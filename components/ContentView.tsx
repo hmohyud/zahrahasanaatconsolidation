@@ -41,8 +41,9 @@ export function Header({ kind, doc, site }: { kind: 'page' | 'story'; doc: any; 
 /** The text of a page or a story, in its bands */
 export function Article({ kind, doc, site }: { kind: 'page' | 'story'; doc: any; site: SiteSettings }) {
   const ending = kind === 'story' && drawsGold(site.look) ? endingFor(doc) : 'none';
+  const initial = drawsGold(site.look) && doc.look?.initial;
   return (
-    <article className={`page-content page-content--${kind} ${kind === 'page' ? 'reveal ' : ''}rule-${(turnOf(doc.title) % 3) + 1}${ending === 'none' ? '' : ` ending ending--${ending}`}`}>
+    <article className={`page-content page-content--${kind} ${kind === 'page' ? 'reveal ' : ''}rule-${(turnOf(doc.title) % 3) + 1}${ending === 'none' ? '' : ` ending ending--${ending}`}${initial ? ` initial initial--${initial}` : ''}`}>
       {kind === 'story' && (
         <div className="story-bar">
           <p className="story-back">
@@ -63,6 +64,30 @@ export function Article({ kind, doc, site }: { kind: 'page' | 'story'; doc: any;
       )}
       <RichBody content={doc.body} kind={kind} doc={doc} site={site} />
     </article>
+  );
+}
+
+/** Passing a story on. public/site.js shows it where the browser can do that, and does it. On a phone, where the drawing at the
+ *  story's end begins right beside it, its first word is enough for the eye. That the address was copied is said twice: in the
+ *  button, for the eye, and after it, for a screen reader, which would not hear it from within a button */
+function PassOn({ words, copied }: { words: string; copied?: string }) {
+  const [first, ...rest] = words.split(' ');
+  return (
+    <p className="story-pass" data-pass-on={copied || ''} hidden>
+      <button type="button" aria-label={words}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="18" cy="5" r="2.7" />
+          <circle cx="6" cy="12" r="2.7" />
+          <circle cx="18" cy="19" r="2.7" />
+          <path d="M8.4 10.6l7.2-4.2M8.4 13.4l7.2 4.2" />
+        </svg>
+        <span>
+          {first}
+          {rest.length > 0 && <i> {rest.join(' ')}</i>}
+        </span>
+      </button>
+      <span className="story-told" role="status" />
+    </p>
   );
 }
 
@@ -107,13 +132,13 @@ export default function ContentView({
         title={doc.title}
         description={summary(doc.subtitle, doc.body)}
         file={file && `${file}.html`}
-        picture={!!doc.heroImage}
         article={kind === 'story'}
       />
       <Layout site={site}>
         <Header kind={kind} doc={doc} site={site} />
         <div className="page-main">
           {body ?? <Article kind={kind} doc={doc} site={site} />}
+          {kind === 'story' && labels.shareStory && <PassOn words={labels.shareStory} copied={labels.linkCopied} />}
           {kind === 'page' && <PageLinks doc={doc} file={file} site={site} tiles={tiles} />}
         </div>
         {more && more.length > 0 && (

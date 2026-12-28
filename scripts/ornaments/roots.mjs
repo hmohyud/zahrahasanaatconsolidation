@@ -9,6 +9,9 @@ import { doors, doorsPhone } from './roots/doors.mjs';
 import { house, housePhone } from './roots/house.mjs';
 import { quarter, quarterPhone } from './roots/quarter.mjs';
 
+/* The lane in two drawings that lie on each other: its lines, and under them the light of its lamps (styles/looks/moments.css) */
+const [lane, lanePhone] = [doors(), doorsPhone()];
+
 export const files = {
   canopy: canopy(),
   'canopy-narrow': canopyNarrow(),
@@ -20,7 +23,9 @@ export const files = {
   'house-phone': housePhone(),
   quarter: quarter(),
   'quarter-phone': quarterPhone(),
-  doors: doors(),
-  'doors-phone': doorsPhone(),
+  doors: lane.dark,
+  'doors-lights': lane.lights,
+  'doors-phone': lanePhone.dark,
+  'doors-lights-phone': lanePhone.lights,
   court: court(),
 };

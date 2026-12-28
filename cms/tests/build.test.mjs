@@ -104,7 +104,6 @@ publish('gifs', {}, img(still), img(moving));
 
 // ---- the rest of the site: no story is left, and most pages that old addresses lead to are gone
 fs.cpSync(path.join(repo, 'content', 'settings'), path.join(lab, 'content', 'settings'), { recursive: true });
-fs.cpSync(path.join(repo, 'public', 'assets', 'share'), path.join(lab, 'public', 'assets', 'share'), { recursive: true });
 fs.cpSync(path.join(repo, 'scripts', 'old-addresses.json'), path.join(lab, 'scripts', 'old-addresses.json'));
 publish('connect', { title: 'Connect' }, p(t('Write to us.')));
 const names = fs.readdirSync(path.join(lab, 'content', 'pages')).map((f) => f.replace(/[.]mdx$/, ''));
@@ -114,7 +113,14 @@ const names = fs.readdirSync(path.join(lab, 'content', 'pages')).map((f) => f.re
 const sheet = '/base/_next/static/css/site.css';
 const asksForStyles = `<link rel="preload" href="${sheet}" as="style"/><link rel="stylesheet" href="${sheet}" data-n-g=""/><script defer="" src="/base/site.js"></script>`;
 put(`out/${sheet.slice('/base/'.length)}`, fs.readdirSync(path.join(repo, 'styles'), { recursive: true }).filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(path.join(repo, 'styles', f), 'utf8')).join('\n'));
-for (const name of ['site.js', 'search.js']) fs.copyFileSync(path.join(repo, 'public', name), path.join(lab, 'out', name));
+for (const name of ['site.js', 'search.js', 'draw.js']) fs.copyFileSync(path.join(repo, 'public', name), path.join(lab, 'out', name));
+
+// the drawings are there as Next and the site's own folder have them
+const DRAWINGS = [['styles/art', 'out/_next/static/media'], ['public/assets/emblems', 'out/assets/emblems']];
+for (const [from, to] of DRAWINGS) fs.cpSync(path.join(repo, from), path.join(lab, to), { recursive: true });
+const ours = DRAWINGS.flatMap(([from, to]) => fs.readdirSync(path.join(repo, from)).filter((f) => f.endsWith('.svg')).map((f) => [f, fs.readFileSync(path.join(repo, from, f), 'utf8'), `${to}/${f}`]));
+const styles = () => read(`out/${sheet.slice('/base/'.length)}`);
+const stylesBefore = styles();
 
 let slowest = 0;
 /** Something the build does: it has to be done in seconds. */
@@ -173,16 +179,56 @@ check(nextConfig.staticPageGenerationTimeout >= 600, 'a page may take ten minute
 check(read('out/drawings.html').split('media-row--art').length === 5 && read('out/drawings.html').split('media-row--ink').length === 3, 'drawings of black lines, and only those, are drawn in gold');
 
 fs.copyFileSync(path.join(lab, 'public', 'search-index.json'), path.join(lab, 'out', 'search-index.json'));
-fs.cpSync(path.join(lab, 'public', 'assets', 'share'), path.join(lab, 'out', 'assets', 'share'), { recursive: true });
 const finish = await run('finish-build.mjs');
 check(finish.status === 0, `the build is finished (${finish.said})`);
 check(finish.said.includes(` ${names.length} with their own styles`) && names.every((name) => read(`out/${name}.html`).startsWith('<style>')), 'and every page has the styles it needs');
 const scripts = new Set(names.map((name) => /<script defer="" src="([^"]*)"/.exec(read(`out/${name}.html`))[1]));
 check(scripts.size === 1 && /^[/]base[/]site[.]js[?][0-9a-f]{8}$/.test([...scripts][0]), `and asks for the site's script as it is now (${[...scripts].join(', ')})`);
+// Safari on a fine screen has a second file of each drawing with lines in its masks; all others have the drawing as it was made
+check(!finish.said.includes('stays as it was drawn'), `every drawing can be made sharp for Safari (${finish.said})`);
+const seconds = new Set();
+for (const [name, before, file] of ours) {
+  const lines = [...before.matchAll(/<mask\b[^]*?<\/mask>/g)].some(([mask]) => /<use\b|\sclass='|\sstroke='(?!none)|\sstroke-width=/.test(mask));
+  const second = file.replace(/svg$/, 'fine.svg');
+  check(read(file) === before && fs.existsSync(path.join(lab, second)) === lines, `${name} stays as it is, and has ${lines ? 'a' : 'no'} second file`);
+  if (!lines) continue;
+  seconds.add(path.basename(second));
+  const fine = read(second);
+  check(!fine.includes('<mask') && /<image\b[^>]* href="data:image\/svg[+]xml,%3Csvg /.test(fine), `${name}: in the second it is a picture`);
+  check(/viewBox='[^']+'/.exec(fine)[0] === /viewBox='[^']+'/.exec(before)[0] && ['garden', 'tile', 'indigo', 'wine', 'ink'].every((scheme) => fine.includes(`<g id='${scheme}'>`) === before.includes(`<g id='${scheme}'>`)), `${name}: and has its size, and the names the colour schemes ask for`);
+}
+const forSafari = /@media[(]-webkit-min-device-pixel-ratio:1[.]5[)][{]@supports[(]hanging-punctuation:first[)][{]([^{}]*)[{]([^{}]*)[}][}][}]/g;
+const close = (css) => css.replace(/\s/g, '');
+const stylesNow = styles();
+const added = [...close(stylesNow).matchAll(forSafari)];
+check(close(stylesNow).replace(forSafari, '') === close(stylesBefore), 'the stylesheet is as it was, but for the rules for Safari');
+check(added.length > 50 && added.every(([, selector, lines]) => close(stylesBefore).includes(`${selector}{`) && lines.includes('.fine.svg')), 'and each of those gives something the site has its second drawing');
+const { default: sharpened, safari } = await import('../../scripts/sharp-drawings.mjs');
+const ring = ({ root = '', style = '', line = '', cuts = " stroke='#000' stroke-width='2'", ink = '#c9a545' } = {}) =>
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 30'${root}>${style}<mask id='m'><rect width='60' height='30' fill='#fff'/><circle r='9'${cuts}/></mask><g mask='url(#m)' fill='none' stroke='${ink}'><circle r='20'${line}/></g></svg>`;
+check([{}, { style: '<style>.l{stroke:#000}</style>', cuts: " class='l'" }].every((one) => sharpened(ring(one)).includes('<image')), 'a drawing with a line in its mask becomes a picture');
+for (const [what, one] of Object.entries({
+  'a colour of the schemes in its styles': { style: '<style>.l{fill:var(--a)}</style>' },
+  'a colour of the schemes that lies elsewhere in the file': { ink: 'url(#shade)' },
+  'an ink that its <svg> gives to all': { root: " stroke='#c9a545'" },
+  'lines that are as wide at every size': { line: " vector-effect='non-scaling-stroke'" },
+})) {
+  let refused = '';
+  try { sharpened(ring(one)); } catch (e) { refused = e.message; }
+  check(refused, `a drawing with ${what} stays as it was drawn, and the build says so`);
+}
+const twice = safari('.a{color:red;mask:url(x.svg) 0 0;mask-size:9px;--b:url(y.svg)}.c{--d:url(x.svg);color:red}', new Map([['x.svg', 'x.fine.svg']]));
+check(twice.endsWith('{.a{mask:url(x.fine.svg) 0 0;mask-size:9px;--b:url(y.svg)}}}.c{--d:url(x.svg);color:red}@media(-webkit-min-device-pixel-ratio:1.5){@supports(hanging-punctuation:first){.c{--d:url(x.fine.svg)}}}'), `what follows a drawing in its rule holds for the second one, too (${twice})`);
+check([...stylesNow.matchAll(/[\w-]+[.]fine[.]svg/g)].every(([name]) => seconds.has(name)) && [...seconds].filter((name) => !stylesNow.includes(name)).every((name) => fs.existsSync(path.join(lab, 'out', 'assets', 'emblems', name))), 'and there is a file for each, and none too many');
+check(read('out/connect.html').includes('.fine.svg') && names.every((name) => !close(/^<style>([^]*?)<[/]style>/.exec(read(`out/${name}.html`))[1]).replace(forSafari, '').includes('.fine.')), 'so does the part of it that stands in a page');
 if (finish.status === 0) {
+  check(fs.statSync(path.join(lab, 'out', 'assets', 'share', 'zahra-hasanaat.jpg')).size > 20000, 'the picture that stands for the whole site is made');
   check(/url=[/]base[/]connect[.]html"/.test(read('out/connect/index.html')) && read('out/connect/index.html').includes('href="https://site.example/base/connect.html"'), 'an old address leads to the page that replaced it');
   check(/url=[/]base[/]"/.test(read('out/about-us/index.html')) && read('out/about-us/index.html').includes('href="https://site.example/base/"') && /::warning::The old address [/]about-us[/] led to about[.]html, which is no longer on the website/.test(finish.said), `and to the homepage, with a warning, once that page has been taken off the website (${read('out/about-us/index.html')})`);
 }
+const media = () => DRAWINGS.flatMap(([, to]) => fs.readdirSync(path.join(lab, to)).sort().map((f) => read(`${to}/${f}`)));
+const made = media();
+check((await run('finish-build.mjs')).status === 0 && media().join() === made.join() && styles() === stylesNow, 'and finishing a build twice leaves the drawings and the stylesheet alone');
 // ...while an address that is not ours still stops it: nobody types those in the editor
 put('scripts/old-addresses.json', JSON.stringify({ '/about-us/': 'https://zahrahasanaat.org.evil.example/' }));
 const astray = await run('finish-build.mjs');

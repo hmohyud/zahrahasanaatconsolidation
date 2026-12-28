@@ -1562,6 +1562,14 @@ async function main() {
       await type('');
       check(patches().pop().remove === true, 'words that are taken out leave nothing behind');
 
+      // the button beside the menu is drawn twice: in the bar, and in the menu that folds away on a small screen
+      const copies: any[] = Array.from(frameWin.document.querySelectorAll('.bar-button'));
+      for (const [turn, seen] of [[5, 0], [6, 1]]) {
+        copies.forEach((copy, i) => [copy, ...Array.from(copy.querySelectorAll('*'))].forEach((el: any) => Object.defineProperty(el, 'offsetWidth', { value: i === seen ? 90 : 0, configurable: true })));
+        await tell({ type: 'doc', turn, formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'button.label' });
+        check(copies.length === 2 && !!box() && copies[seen].contains(box()), `its words are typed where it is seen (${seen ? 'bar' : 'menu'})`);
+      }
+
       await tell({ type: 'doc', turn: 3, formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'siteTitle' });
       const sent = patches().length;
       await type('');
