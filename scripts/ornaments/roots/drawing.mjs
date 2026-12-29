@@ -64,8 +64,9 @@ export const brief = (d) => read(d).map(({ start, by, close }) => {
   return `M${a.join(' ')}${by.map((q) => { const [from, to] = [a, tenths(q)]; a = to.slice(-2); return step(from, to); }).join('')}${close ? 'z' : ''}`;
 }).join('').replace(/ -/g, '-');
 
-/** `box`: x, y, width, height; nothing outside it is drawn. `bold`: how much stronger every line is */
-export function drawing(box, bold = 1) {
+/** `box`: x, y, width, height; nothing outside it is drawn. `bold`: how much stronger every line is. `least`: how long a scrap of
+ *  a line must be to stay, when things that stand before it hide the rest of it on both sides */
+export function drawing(box, bold = 1, least = 0) {
   const CELL = 0.4;
   const taken = sheet(box, CELL);
   const ink = new Map(); // by weight
@@ -81,9 +82,14 @@ export function drawing(box, bold = 1) {
     let a = start;
     let pen = null; // where the last piece ended, if it was seen to its end
     let d = '';
+    let run = { d: '', long: 0, cut: false }; // what is seen of it without a break; `cut`: it comes out from behind something
+    const keep = (cut) => {
+      if (!(cut && run.cut && run.long < least)) d += run.d;
+      run = { d: '', long: 0, cut };
+    };
     const go = (p) => {
       const r = tenths(p);
-      if (!pen || len(sub(pen, r)) > 0.05) d += `M${f(r[0])} ${f(r[1])}`;
+      if (!pen || len(sub(pen, r)) > 0.05) run.d += `M${f(r[0])} ${f(r[1])}`;
       pen = r;
     };
     const outline = [start];
@@ -101,15 +107,18 @@ export function drawing(box, bold = 1) {
           if (end > open) {
             go(at(a, s, open));
             const q = tenths(part(a, s, open, end));
-            d += step(pen, q);
+            run.d += step(pen, q);
+            run.long += len(sub(q.slice(-2), pen));
             pen = q.slice(-2);
           }
           if (!seen) pen = null;
           open = null;
         }
+        if (!seen) keep(true);
       }
       a = b;
     }
+    keep(false);
     if (weight && d) ink.set(weight, (ink.get(weight) || '') + d.replace(/ -/g, '-'));
     return { outline, take: () => { taken.take(outline); if (air) for (const [x, y] of outline) taken.take([[x - air, y - air], [x + air, y - air], [x + air, y + air], [x - air, y + air]]); } };
   };

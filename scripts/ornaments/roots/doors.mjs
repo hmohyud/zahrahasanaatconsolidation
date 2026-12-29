@@ -4,8 +4,8 @@
  * right. Lengths are in the lane's own units: x to the right of the eye, h above the ground, z away from the eye.
  */
 import { svg } from '../tools.mjs';
-import { drawing, keel, rect, round } from './drawing.mjs';
-import { add, dice, mix, range, sub, toward } from './tools.mjs';
+import { drawing, keel, read, rect, round } from './drawing.mjs';
+import { add, cut, dice, inside, mix, points, range, sub, toward } from './tools.mjs';
 
 let put;
 let look;
@@ -83,12 +83,15 @@ const opening = (z, w, h) => {
   const [a, b] = [seen(wall, h + 14, z + w / 2), seen(wall, 14, z - w / 2)];
   return [a[0], b[0], seen(wall, h + 14, z - w / 2)[1], b[1]];
 };
+/** The leaf turns on the far post and opens into the lane */
+const swung = (z, angle, { w = 150, h = 292 } = {}) => {
+  const a = (angle * Math.PI) / 180;
+  leaf(([u, v]) => seen(wall - u * Math.sin(a), 14 - v, z + w / 2 - u * Math.cos(a)), w, h, weights(z), z < 2500);
+};
+/** All the rest of the door, which stands behind its leaf */
 const door = (z, angle, { w = 150, h = 292 } = {}) => {
   const [bold, thin, hair] = weights(z);
   const fine = z < 2500;
-  const a = (angle * Math.PI) / 180;
-  // the leaf turns on the far post and opens into the lane
-  leaf(([u, v]) => seen(wall - u * Math.sin(a), 14 - v, z + w / 2 - u * Math.cos(a)), w, h, [bold, thin, hair], fine);
   const face = front(z);
   // the step
   put(`M${-w / 2 - 16} 0V-14H${w / 2 + 16}V0Z`, { map: front(z, wall - 34), weight: thin, fill: 0.06 });
@@ -135,14 +138,17 @@ const lantern = (z, h, lit) => {
   put('M-9 6H9M-4 6L-5 38M4 6L5 38M-8.6 0L-3 -12H3L8.6 0ZM0-12V-26M-6 40H6L3 47H-3Z', { map: ([u, v]) => map([u, v - h]), weight: hair, open: true });
   put(`M0 ${-h - 26}C10 ${-h - 40} 34 ${-h - 30} 46 ${-h - 44}M46 ${-h - 60}V${-h - 20}M46 ${-h - 24}C32 ${-h - 24} 24 ${-h - 30} 22 ${-h - 37}`, { map, weight: thin, open: true });
 };
-const lattice = (map, u0, v0, u1, v1, step, weight) => {
-  let d = '';
+/** The bars of a lattice, each from end to end */
+const crossed = (u0, v0, u1, v1, step) => {
+  const bars = [];
   for (let s = u0 - (v1 - v0) + step; s < u1; s += step) {
     const [a, b] = [Math.max(s, u0), Math.min(s + (v1 - v0), u1)];
-    if (b > a) d += `M${a} ${v0 + (a - s)}L${b} ${v0 + (b - s)}M${a} ${v1 - (a - s)}L${b} ${v1 - (b - s)}`;
+    if (b > a) bars.push([[a, v0 + (a - s)], [b, v0 + (b - s)]], [[a, v1 - (a - s)], [b, v1 - (b - s)]]);
   }
-  put(d, { map, weight, open: true });
+  return bars;
 };
+const lines = (bars) => bars.map((bar) => `M${bar.map((p) => p.join(' ')).join('L')}`).join('');
+const lattice = (map, u0, v0, u1, v1, step, weight) => put(lines(crossed(u0, v0, u1, v1, step)), { map, weight, open: true });
 /** A bay of turned wood hanging over the lane, light behind it */
 const bay = (z, w, h, high, out, glow, lit) => {
   const [bold, thin, hair] = weights(z);
@@ -161,10 +167,15 @@ const bay = (z, w, h, high, out, glow, lit) => {
     put(`M${a} ${-h - high * 0.24}H${b}M${a} ${-h - high * 0.92}H${b}`, { map, weight: thin, open: true });
     put(rect(a, -h - high, b, -h), { map, weight: bold, fill: 0.09 });
   }
-  // its little roof and its brackets
+  // its little roof
   put(`M${-w / 2 - 8} ${-h - high}H${w / 2 + 8}V${-h - high - 8}H${-w / 2 - 8}Z`, { map: front(z, wall - out - 10), weight: thin, fill: 0.09 });
   put(rect(0, -h - high - 8, out + 10, -h - high), { map: ([u, v]) => seen(wall - out - 10 + u, -v, z - w / 2 - 8), weight: thin, fill: 0.09 });
-  for (const u of [-w / 2 + 10, 0, w / 2 - 10]) put(`M0 ${-h}C0 ${-h + 22} ${out * 0.4} ${-h + 34} ${out} ${-h + 48}V${-h}Z`, { map: ([p, v]) => seen(wall - out + p, -v, z - u), weight: thin, fill: 0.09 });
+};
+/** What carries a bay: three brackets on the wall, the nearest first, so that each stands before the next. `wanted` is asked how far away one is */
+const brackets = ([z, w, h, , out], wanted) => {
+  for (const at of [z - w / 2 + 10, z, z + w / 2 - 10].filter(wanted)) {
+    put(`M0 ${-h}C0 ${-h + 22} ${out * 0.4} ${-h + 34} ${out} ${-h + 48}V${-h}Z`, { map: ([p, v]) => seen(wall - out + p, -v, at), weight: weights(z)[1], fill: 0.09 });
+  }
 };
 const pot = (z, x, k = 1) => {
   const [, thin, hair] = weights(z);
@@ -193,16 +204,24 @@ const gate = (z) => {
   put('M-260 0V-560H500V0Z', { map, weight: 0.5, fill: 0.08 });
   put(range(8).map((i) => rect(-260 + i * 100, -620, -200 + i * 100, -560)).join(''), { map, weight: 0.4, fill: 0.08 });
 };
+/** A small window with a pointed top; the bars of its lattice end where that begins */
 const slit = (z, u, h) => {
   const [, thin, hair] = weights(z);
   const map = front(z);
-  lattice(map, u - 15, -h - 50, u + 15, -h, z < 1400 ? 10 : 15, hair);
-  put(keel(u, -h, 30, -h - 40, 0.5), { map, weight: thin, fill: 0.3 });
+  const arch = keel(u, -h, 30, -h - 40, 0.5);
+  const [{ start, by }] = read(arch);
+  const edge = [start, ...points({ start: by[0], by: by.slice(1, 3) }, 24), by[3]];
+  const bars = crossed(u - 15, -h - 60, u + 15, -h, z < 1400 ? 10 : 15).flatMap(([p, q]) => {
+    const places = range(150).map((i) => [mix(p[0], q[0], i / 149), mix(p[1], q[1], i / 149)]);
+    return cut(places, (at) => !inside(edge, at)).map((run) => [run[0], run[run.length - 1]]);
+  });
+  put(lines(bars), { map, weight: hair, open: true });
+  put(arch, { map, weight: thin, fill: 0.3 });
 };
 
 /** The houses, from the nearest to the furthest: from where to where along the lane, how high, and what each has */
 const draw = ({ box, vp, horizon, eye, focal, side, houses, end, bold }) => {
-  const sheet = drawing(box, bold);
+  const sheet = drawing(box, bold, 3);
   ({ put, look } = sheet);
   roll = dice(3);
   wall = side;
@@ -215,6 +234,11 @@ const draw = ({ box, vp, horizon, eye, focal, side, houses, end, bold }) => {
     pots.forEach(([z, x, k]) => pot(z, x, k));
     if (lamp) lantern(...lamp);
     if (b) bay(...b, d?.[1] > 5);
+    // the leaf of an open door stands before those brackets of the bay that are further away than the post on which it turns
+    const post = d ? d[0] + 75 : Infinity;
+    if (b) brackets(b, (at) => at < post);
+    if (d) swung(d[0], d[1]);
+    if (b) brackets(b, (at) => at >= post);
     if (d) {
       door(d[0], d[1]);
       if (d[1] > 5) patches.push({ ...light(d[0], 150, d[1], ...d[2]), light: turn });
@@ -268,7 +292,7 @@ export const doors = () => draw({
   houses: [
     { from: 300, to: 640, high: 700, bay: [430, 220, 400, 210, 62, 0.16], slits: [[560, 0, 150]] },
     { from: 640, to: 1130, high: 640, door: [880, 104, [980, 0.5]], lamp: [738, 268, 1], bay: [1015, 180, 400, 170, 56, 0.24], seat: [560, 715], pots: [[1000, 40, 1]] },
-    { from: 1130, to: 1640, high: 790, door: [1350, 62, [700, 0.42]], lamp: [1212, 268, 0.9], bay: [1470, 230, 430, 200, 58, 0.18], slits: [[1200, 0, 480]], pots: [[1455, 36, 0.9]] },
+    { from: 1130, to: 1640, high: 790, door: [1350, 62, [700, 0.42]], lamp: [1212, 268, 0.9], bay: [1470, 230, 430, 200, 58, 0.18], pots: [[1455, 36, 0.9]] },
     ...FAR,
   ],
   end: 9000,
