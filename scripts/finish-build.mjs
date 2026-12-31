@@ -11,7 +11,8 @@
  *     only Safari there asks for it (scripts/sharp-drawings.mjs);
  *   - in each page's head, a request to fetch its two main fonts straight away,
  *     the part of the stylesheet that the page needs (scripts/page-styles.mjs),
- *     and the address of the site's script as it is now;
+ *     and the address of the site's script as it is now; and where the page begins,
+ *     what puts a visitor's own settings on it (public/view.js);
  *   - robots.txt, and sitemap.xml with the pages the site's own search lists.
  *
  * It only ever writes inside out/.
@@ -19,6 +20,7 @@
 import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { Script } from 'vm';
 import matter from 'gray-matter';
 import sharp from 'sharp';
 import pageStyles from './page-styles.mjs';
@@ -229,9 +231,14 @@ for (const dir of [['_next', 'static', 'media'], ['assets', 'emblems']].map((nam
 /* ---- the styles and the script ---- */
 
 // For ten minutes a browser uses a file again without asking. So that a new page never meets the script from before,
-// the script has another address when it has changed: site.js?1a2b3c4d (and site.js asks for search.js and draw.js in the same way).
-const [script, search, draw] = ['site.js', 'search.js', 'draw.js'].map((name) => fs.readFileSync(path.join(OUT, name), 'utf8'));
-const stamp = createHash('sha256').update(script + search + draw).digest('hex').slice(0, 8);
+// the script has another address when it has changed: site.js?1a2b3c4d (and site.js asks for the others in the same way).
+const [script, view, ...others] = ['site.js', 'view.js', 'settings.js', 'search.js', 'draw.js'].map((name) => fs.readFileSync(path.join(OUT, name), 'utf8'));
+const stamp = createHash('sha256').update([script, view, ...others].join('')).digest('hex').slice(0, 8);
+
+// What a visitor chose has to be on the page before it is seen, so it doesn't wait for a file: without its comments
+const first = view.replace(/\/\*[^]*?\*\/|(^|\s)\/\/ .*$/gm, '').replace(/\s*\n\s*/g, '\n').trim();
+new Script(first); // or the build ends here
+if (/<\/?script/i.test(first)) throw new Error('view.js cannot hold a tag');
 
 // The whole sheet no longer holds up the first look at a page: it comes as if it were for paper, which a browser
 // doesn't wait for, and public/site.js puts it to use when it is there. (What a search finds comes later still, so
@@ -248,12 +255,12 @@ for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
     if (!address.startsWith(`${BASE}/_next/`) || !inside(OUT, file)) throw new Error(`${f}: ${address} is not the site's own stylesheet`);
     const css = safari(fs.readFileSync(file, 'utf8'), finer);
     fs.writeFileSync(file, css);
-    sheets.set(address, pageStyles(css, script));
+    sheets.set(address, pageStyles(css, script + view));
   }
   const own = sheets.get(address)(html) + safariHere(html, finer);
   fs.writeFileSync(
     path.join(OUT, f),
-    html.replace(`src="${BASE}/site.js"`, `src="${BASE}/site.js?${stamp}"`).replace(all, () => `<style>${own}</style><link rel="stylesheet" href="${address}" ${mark} media="print"/>`)
+    html.replace(`src="${BASE}/site.js"`, `src="${BASE}/site.js?${stamp}"`).replace(`<script src="${BASE}/view.js"></script>`, () => `<script>${first}</script>`).replace(all, () => `<style>${own}</style><link rel="stylesheet" href="${address}" ${mark} media="print"/>`)
   );
   dressed++;
 }

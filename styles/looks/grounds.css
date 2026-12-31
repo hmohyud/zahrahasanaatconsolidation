@@ -85,6 +85,7 @@
    this wins over the sheet of every drawing */
 @media (prefers-contrast: more), (forced-colors: active) {
   .art::before, .art::after, .medal > :first-child::before, .ruled > :first-child::after, .opening-art { display: none; }
+  .medal > :first-child { padding-left: 0; }
   .art { --room-above: 0rem !important; --room-below: 0rem !important; min-height: 0 !important; grid-template-rows: auto !important; }
   .part--photo { --ground: var(--cloth); }
 }

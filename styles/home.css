@@ -142,7 +142,10 @@
    What is white in it so becomes the paper. For that no element around it may be a layer of its own */
 .programme--first .programme-photo:not(:empty) { background: none; mix-blend-mode: multiply; -webkit-mask: var(--fade); mask: var(--fade); }
 .on-dark .programme--first .programme-photo { mix-blend-mode: normal; }
-@media (forced-colors: active) { .programme--first .programme-photo:not(:empty) { mix-blend-mode: normal; } }
+@media (forced-colors: active) {
+  .programme--first .programme-photo:not(:empty) { mix-blend-mode: normal; }
+  :is(.programme-photo--stair, .programme-photo--sign):empty::before { display: none; }
+}
 
 /* ---------- FIGURES ---------- */
 .home-figures > .container { display: grid; }
@@ -272,6 +275,11 @@
 
   .home-stories .btn { display: flex; width: max-content; margin: 2rem auto 0; }
   .home-stories .story-grid .story-card--vine .story-picture { flex: 0 1 8rem; min-height: 8rem; }
+  /* for a reader with the largest letters: the narrow strip that it is in the list of stories (styles/stories.css) */
+  @media (max-width: 19em) {
+    .home-stories .story-grid .story-card--vine .story-picture { flex-basis: 13cqi; }
+    .home-stories .story-card--vine .story-picture::after { background: var(--orn-vine-small) 50% 50% / 210% auto no-repeat; opacity: 1; }
+  }
 
   .home-call .btn-group { justify-content: center; }
   .home-call.home--drawn { --faint: 0.14; }   /* bright lines */
@@ -400,7 +408,7 @@
 /* ==================== WITHOUT ORNAMENT ==================== */
 @media (prefers-contrast: more), (forced-colors: active) {
   .home--drawn::before, .home--drawn::after, .home--drawn .home-points > div::before, .home--drawn .figure--first::before,
-  :is(.programme-photo--stair, .programme-photo--sign):empty::before, .counted { display: none; }
+  .counted { display: none; }
   /* nor the room that was made for it */
   .home:is(.home-welcome, .home-call, .home-feature).home--drawn { min-height: 0; padding-block: var(--space); }
   .home-welcome .home-words { grid-column: 1 / -1; }

@@ -109,11 +109,11 @@ publish('connect', { title: 'Connect' }, p(t('Write to us.')));
 const names = fs.readdirSync(path.join(lab, 'content', 'pages')).map((f) => f.replace(/[.]mdx$/, ''));
 
 // every page asks for the stylesheet the way Next writes it, and finish-build.mjs puts the part that the page needs in its place;
-// and for the site's script, whose address has to change whenever the script does
+// for the site's script, whose address has to change whenever the script does; and for what puts a visitor's own settings on it
 const sheet = '/base/_next/static/css/site.css';
-const asksForStyles = `<link rel="preload" href="${sheet}" as="style"/><link rel="stylesheet" href="${sheet}" data-n-g=""/><script defer="" src="/base/site.js"></script>`;
+const asksForStyles = `<link rel="preload" href="${sheet}" as="style"/><link rel="stylesheet" href="${sheet}" data-n-g=""/><script defer="" src="/base/site.js"></script><script src="/base/view.js"></script>`;
 put(`out/${sheet.slice('/base/'.length)}`, fs.readdirSync(path.join(repo, 'styles'), { recursive: true }).filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(path.join(repo, 'styles', f), 'utf8')).join('\n'));
-for (const name of ['site.js', 'search.js', 'draw.js']) fs.copyFileSync(path.join(repo, 'public', name), path.join(lab, 'out', name));
+for (const name of ['site.js', 'view.js', 'settings.js', 'search.js', 'draw.js']) fs.copyFileSync(path.join(repo, 'public', name), path.join(lab, 'out', name));
 
 // the drawings are there as Next and the site's own folder have them
 const DRAWINGS = [['styles/art', 'out/_next/static/media'], ['public/assets/emblems', 'out/assets/emblems']];
@@ -184,6 +184,9 @@ check(finish.status === 0, `the build is finished (${finish.said})`);
 check(finish.said.includes(` ${names.length} with their own styles`) && names.every((name) => read(`out/${name}.html`).startsWith('<style>')), 'and every page has the styles it needs');
 const scripts = new Set(names.map((name) => /<script defer="" src="([^"]*)"/.exec(read(`out/${name}.html`))[1]));
 check(scripts.size === 1 && /^[/]base[/]site[.]js[?][0-9a-f]{8}$/.test([...scripts][0]), `and asks for the site's script as it is now (${[...scripts].join(', ')})`);
+const inPage = new Set(names.map((name) => /<script>([^]*?)<[/]script>/.exec(read(`out/${name}.html`))?.[1]));
+check(inPage.size === 1 && [...inPage][0]?.includes('window.zhView = ') && !/[/][*]|[/][/] /.test([...inPage][0]) && !names.some((name) => read(`out/${name}.html`).includes('view.js')), 'what a visitor chose waits for no file: that script stands in the page');
+check(names.every((name) => ['.letters--plain', '.titles--inter', '.colours--indigo'].every((look) => /^<style>[^]*?<[/]style>/.exec(read(`out/${name}.html`))[0].includes(look))), 'and so do the looks that they can choose');
 // Safari on a fine screen has a second file of each drawing with lines in its masks; all others have the drawing as it was made
 check(!finish.said.includes('stays as it was drawn'), `every drawing can be made sharp for Safari (${finish.said})`);
 const seconds = new Set();

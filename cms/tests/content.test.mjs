@@ -590,8 +590,8 @@ for (const picture of HOSTILE_PICTURES) {
   const page = (doc) => draw(ContentView, { kind: 'page', doc: { title: 'x', body: emptyBody, ...doc }, site });
   for (const [where, style, ...wanted] of [
     ['the homepage hero', styleOf(draw(HomeView, { site, home: { ...home, hero: { ...home.hero, image: picture } }, featured: [] }), '<section class="hero'), '--hero-img'],
-    ['a page banner', styleOf(draw(PageHero, { title: 'x', heroImage: picture }), '<section class="page-hero'), '--hero-img'],
-    ['a page banner with a focal point', styleOf(page({ heroImage: picture, heroFocus: '50% 10%' }), '<section class="page-hero'), '--hero-img', '--hero-pos'],
+    ['a page banner', styleOf(draw(PageHero, { title: 'x', heroImage: picture }), '<section class="page-hero'), '--hero-img', '--longest'],
+    ['a page banner with a focal point', styleOf(page({ heroImage: picture, heroFocus: '50% 10%' }), '<section class="page-hero'), '--hero-img', '--hero-pos', '--longest'],
     ['a photo behind a section', styleOf(page(body(section({ image: picture }), p(t('x')))), '<div class="part'), '--behind'],
     ['a photo behind a section with a focal point', styleOf(page(body(section({ image: picture, focus: '50% 10%' }), p(t('x')))), '<div class="part'), '--behind', '--focus'],
   ]) {

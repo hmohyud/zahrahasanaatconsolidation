@@ -28,11 +28,13 @@ body { scrollbar-color: var(--stone) transparent; }
 .site-title a, .contact-row dd a { position: relative; }
 .site-title a::before, .contact-row dd a::before { content: ''; position: absolute; inset: 50% 0 auto; height: 2.75rem; transform: translateY(-50%); }
 
-.nav-toggle, .header-search, .search-close { display: grid; place-items: center; width: var(--hit); height: var(--hit); }
+.nav-toggle, .header-search, .header-view, .search-close { display: grid; place-items: center; width: var(--hit); height: var(--hit); }
 /* their lines are borders, not grounds: those would vanish where Windows sets the colours (forced-colors) */
-.nav-toggle, .header-search { color: inherit; }
-.nav-toggle:hover, .header-search:hover { color: var(--color-primary-dark); }
-.header-search svg { width: var(--icon); }
+.nav-toggle, .header-search, .header-view { color: inherit; }
+.nav-toggle:hover, .header-search:hover, .header-view:is(:hover, [aria-expanded='true']) { color: var(--color-primary-dark); }
+:is(.header-search, .header-view) svg { width: var(--icon); }
+.header-view { border: 0; background: none; cursor: pointer; }
+@media (scripting: none) { .header-view { display: none; } }
 .nav-toggle { order: 1; margin-right: calc((var(--icon) - var(--hit)) / 2); }
 .nav-toggle span { grid-area: 1 / 1; width: var(--icon); border-top: 1.5px solid; transition: transform var(--transition); }
 .nav-toggle span:first-child { transform: translateY(calc(-0.32 * var(--icon))); }
@@ -184,10 +186,21 @@ html .bar-button:hover { --light: 40%; }
   .site-header > .container { position: relative; display: grid; grid-template-columns: minmax(auto, 1fr) auto minmax(auto, 1fr); }
   .site-title { font-size: 1.75rem; }
   .nav-toggle, .site-nav > :is(noscript, .bar-button) { display: none; }
-  .header-search, .site-nav ~ .bar-button { grid-area: 1 / 3; justify-self: end; }
-  .header-search { margin-right: calc((var(--icon) - var(--hit)) / 2); }
-  .bar-button { margin-right: calc(var(--icon) + 1.05rem); white-space: nowrap; }
+  /* at the right end the cog, before it the lens, and then the button. A site may be without the cog */
+  .header-search, .header-view, .site-nav ~ .bar-button { grid-area: 1 / 3; justify-self: end; }
+  .site-header { --signs: 1; }
+  .site-header:has(.header-view) { --signs: 2; }
+  .header-view { margin-right: calc((var(--icon) - var(--hit)) / 2); }
+  .header-search { margin-right: calc((var(--icon) - var(--hit)) / 2 + (var(--signs) - 1) * var(--hit)); }
+  .bar-button { margin-right: calc(var(--icon) + 1.05rem + (var(--signs) - 1) * var(--hit)); white-space: nowrap; }
   .bar-button a { min-height: 2.5rem; padding: 0.4rem 1.25rem; }
+  /* where there is only just room for all of it, the menu stands in the middle between its neighbours */
+  @media (not (min-width: 67em)) {
+    .site-header > .container { grid-template-columns: auto 1fr auto; }
+    .site-nav { justify-self: center; }
+    .site-title { font-size: 1.6rem; }
+    .bar-button a { padding-inline: 0.95rem; }
+  }
 
   .menu { display: flex; }
   .menu > li { position: relative; }
@@ -383,6 +396,7 @@ html .bar-button:hover { --light: 40%; }
 /* the letter stands beside the names it leads */
 .index-stories section { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); padding-block: 0.25rem; border-top: 1px solid color-mix(in srgb, var(--color-accent-deep) 25%, transparent); }
 .index-stories h3 { color: var(--color-accent-deep); font-size: 1.9rem; line-height: 2.75rem; }
+@media (max-width: 19em) { .index-stories section { grid-template-columns: 2.1rem minmax(0, 1fr); } }
 
 @media (min-width: 37.5em) {
   .index-page { --band: 58vw; }

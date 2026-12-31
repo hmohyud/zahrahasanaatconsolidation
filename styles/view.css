@@ -1,0 +1,111 @@
+/* ========================================================================
+   WHAT A VISITOR CHOOSES under the cog in the bar. public/settings.js draws
+   the panel, public/view.js puts the choice on every page:
+
+     larger letters        --larger on the root (globals.css); the pages are then
+                           laid out as in a window that is so much narrower
+     colour-blind mode     the scheme .colours--indigo (schemes.css): of all of them
+                           the one that every kind of eye tells apart from the gold
+     plain font            .titles--inter (schemes.css), and .letters--plain for
+                           whatever else is set in the typeface of the titles
+     more contrast         the rules for (prefers-contrast: more), here and in all
+     no animations         other files, and those for (prefers-reduced-motion): they
+                           also serve everyone whose device asks for it by itself
+
+   These rules come after the schemes: they set the tokens of any of them anew.
+   ======================================================================== */
+
+/* ---------- the panel ---------- */
+.view-panel {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: var(--gutter);
+  width: min(20rem, 100% - 2 * var(--gutter));
+  max-height: calc(100dvh - var(--header-height) - 0.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.1rem 1.4rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-top-color: var(--color-accent);
+  background: var(--color-background);
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+.view-panel[hidden] { display: none; }
+.view-title { margin-bottom: 0.6rem; font: 600 1.4rem / 1.2 var(--font-display); }
+.view-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; min-height: 2.9rem; border-top: 1px solid var(--color-border); }
+label.view-row { flex-wrap: nowrap; cursor: pointer; }
+/* four letters, each as large as it makes the others; under the chosen one lies a bar */
+.view-letters { display: flex; margin-right: -0.55rem; }
+.view-letters label { position: relative; display: grid; align-items: end; justify-items: center; width: min(2.4rem, 13vw); height: 2.9rem; padding-bottom: 0.7rem; font-weight: 600; line-height: 1; cursor: pointer; }
+.view-letters label:nth-child(1) { font-size: 0.95rem; }
+.view-letters label:nth-child(2) { font-size: 1.15rem; }
+.view-letters label:nth-child(3) { font-size: 1.4rem; }
+.view-letters label:nth-child(4) { font-size: 1.7rem; }
+.view-letters input { position: absolute; inset: 0; appearance: none; border-bottom: 0 solid; cursor: pointer; outline-offset: -3px; }
+.view-letters input:checked { border-bottom-width: 4px; color: var(--color-primary); }
+.view-letters input:checked + span { color: var(--color-primary); }
+/* a lozenge that lies at the left, or at the right in a filled field */
+.view-panel [type='checkbox'] {
+  --mark: 0.62rem;
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 2.6rem;
+  height: 1.4rem;
+  border: 1.5px solid var(--color-muted);
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: background-color var(--transition), border-color var(--transition);
+}
+.view-panel [type='checkbox']::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - var(--mark) / 2);
+  left: 0.32rem;
+  border: calc(var(--mark) / 2) solid;
+  transform: rotate(45deg);
+  transition: left var(--transition);
+}
+.view-panel [type='checkbox']:checked { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.view-panel [type='checkbox']:checked::before { left: calc(100% - 0.32rem - var(--mark)); }
+.view-panel [type='checkbox']:disabled { cursor: default; opacity: 0.6; }
+.view-panel button { min-height: 2.9rem; border: 0; background: none; color: var(--color-primary-dark); font: 600 0.95rem var(--font-primary); text-decoration: underline 1px var(--color-accent); text-underline-offset: 0.3em; cursor: pointer; }
+
+.view-panel > button { display: block; width: 100%; border-top: 1px solid var(--color-border); text-align: left; }
+@media (forced-colors: active) { .view-panel [type='checkbox'] { appearance: auto; } .view-panel [type='checkbox']::before { content: none; } }
+
+/* ---------- plain font ----------
+   (Plain is the typeface of the text, cut to the size of that of the titles by view.js.) Its numerals are wider than
+   theirs, and stand higher in their line */
+.letters--plain { --font-display: Plain, var(--font-primary); }
+.letters--plain .figure--first { --digits: 0.82; }
+.letters--plain .figure--first h3 { translate: 0 0.12em; }
+.letters--plain .page-hero--colonnade h1 { max-width: 9em; margin-inline: auto; }   /* in one line it would lie over the columns */
+
+/* ---------- more contrast ----------
+   The drawings and the photos under words are gone by the rules of the other files. Here the inks grow darker and the
+   grounds clearer, until every word has 7 to 1 (scripts/check-colours.mjs computes it for each scheme). */
+@media (prefers-contrast: more) {
+  :root:root {
+    --color-foreground: #14110c; --color-background: #fffdf9; --color-light-gray: #f6efe1; --color-muted: #3f382c; --color-border: #978c77;
+    --color-primary: var(--ground-4); --color-primary-dark: var(--ground-4); --color-secondary: var(--ground-5);
+    --head-1: var(--ground-4); --head-2: var(--ground-5); --head-3: var(--ground-5);
+    --green-1: var(--ground-4); --green-2: var(--ground-5); --green-3: var(--ground-5);
+    --night-1: var(--color-dark); --night-2: var(--color-dark); --night-3: rgb(var(--wash));
+  }
+  :root:root:not(.gold--none) { --color-accent-deep: #503c06; --color-accent-pale: #fbeecb; }
+  :root.gold--none { --color-accent-deep: #403b32; --color-accent-pale: #f3efe7; }
+  .part:where(:not(.on-dark)) { --tint: 255, 253, 249; }
+  .part--sand:where(:not(.on-dark)) { --tint: 246, 239, 225; }
+  .on-dark.on-dark { --color-foreground: #fff; --color-muted: #fff; --color-secondary: #fff; --color-primary: var(--color-accent-pale); --color-primary-dark: var(--color-accent-pale); --color-accent-deep: var(--color-accent-pale); --color-border: rgba(255, 255, 255, 0.6); }
+  .page-hero p, .hero p, .lost-page, .site-footer, .search-page .search-field input::placeholder { color: #fff; }
+  .site-footer h2 { color: var(--color-accent-pale); }
+  :is(.bar-button, .home-call .btn-primary, .btn-row--gold > :first-child > a:first-child):not(.gold--none *) { --ink: #14110c !important; }   /* the gold ones */
+  .hero-pattern { display: none; }
+  .hero--photo .hero-bg { box-shadow: inset 0 0 0 100vmax rgba(var(--film), 0.6); }   /* over the film or its first picture, whichever is there */
+  :focus-visible { outline-width: 3px; }
+  /* a name that stands on a photo (pieces.css) */
+  @media (min-width: 45em) { .related--tiles .related-label { background: linear-gradient(transparent, rgba(var(--wash), 0.85) 40%, rgba(var(--wash), 0.95)); } }
+}

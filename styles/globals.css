@@ -11,6 +11,8 @@
 
 :root {
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 10' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M0 5h12.8M9 1l4 4-4 4'/%3E%3C/svg%3E");
+  /* a net of octagons and diamonds in white lines: faint over the homepage's first screen, and on the green beside the photo at the top of a page */
+  --lattice: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M18.75 0 H45.25 L64 18.75 V45.25 L45.25 64 H18.75 L0 45.25 V18.75 Z'/%3E%3Cpath d='M32 0 L64 32 L32 64 L0 32 Z'/%3E%3C/g%3E%3C/svg%3E");
   /* Warm "museum" palette: ivory ground, ink text, restrained green/gold accents */
   --color-foreground: #23201A;        /* warm ink */
   --color-background: #F7F0E2;         /* warm ivory */
@@ -85,9 +87,11 @@
 html { scroll-behavior: smooth; overflow-x: clip; scroll-padding-top: calc(var(--header-height) + 1.5rem); }
 /* the bar itself lies in that strip and is always in view: the page stays where it is when the keyboard reaches its links */
 .site-header :is(a, button) { scroll-margin-top: calc(-1 * var(--header-height) - 1.5rem); }
+/* --larger: how much larger a visitor wants the letters (public/view.js) */
+html { font-size: calc(100% * var(--larger, 1)); }
 /* On a very wide screen (1700px, 2200px) everything grows together, instead of leaving wider and wider margins; not yet for letters that are large already */
-@media (min-width: 106.25em) { html { font-size: 112.5%; } }
-@media (min-width: 137.5em) { html { font-size: 131.25%; } }
+@media (min-width: 106.25em) { html { font-size: calc(112.5% * var(--larger, 1)); } }
+@media (min-width: 137.5em) { html { font-size: calc(131.25% * var(--larger, 1)); } }
 /* An iPhone held sideways would enlarge some of the text by half, and leave the rest */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* What is as large as its room allows doesn't grow with a phone's own text zoom, as all other text does: its end would be outside, and
@@ -197,7 +201,7 @@ html:not(.js) .reveal { animation: showAnyway 0.6s ease 3s forwards; }
   inset: 0;
   z-index: 1;
   opacity: 0.07;
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M18.75 0 H45.25 L64 18.75 V45.25 L45.25 64 H18.75 L0 45.25 V18.75 Z'/%3E%3Cpath d='M32 0 L64 32 L32 64 L0 32 Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-image: var(--lattice);
 }
 
 .hero-inner {

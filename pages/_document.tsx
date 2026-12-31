@@ -6,6 +6,7 @@ const bp = process.env.NEXT_PUBLIC_BASE_PATH || '';
 const NEXT_PAGES = JSON.stringify({ prefetch: [{ where: { and: [{ href_matches: `${bp}/*.html` }, { not: { selector_matches: '[target=_blank]' } }] }, eagerness: 'moderate' }] });
 
 export default function Document({ __NEXT_DATA__ }: DocumentProps) {
+  const isEditor = __NEXT_DATA__.page.startsWith('/cms');
   // the looks of the whole site stand on the root itself, so that what public/site.js adds to the page has them too
   const { site } = __NEXT_DATA__.props.pageProps || {};
   return (
@@ -34,6 +35,8 @@ export default function Document({ __NEXT_DATA__ }: DocumentProps) {
         <script type="speculationrules" dangerouslySetInnerHTML={{ __html: NEXT_PAGES }} />
       </Head>
       <body>
+        {/* what the visitor chose under the cog in the bar. The build writes it into the page (scripts/finish-build.mjs) */}
+        {!isEditor && <script src={`${bp}/view.js`} />}
         <Main />
         <NextScript />
       </body>

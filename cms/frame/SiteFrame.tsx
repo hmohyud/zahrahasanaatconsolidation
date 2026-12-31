@@ -378,6 +378,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
       if (bar ? !d.menus : link && !hit && !link.querySelector('[data-cms-f], [data-cms-img]')) {
         if (e.defaultPrevented) return; // the site's own script has opened a list of the menu with it
         if (t.closest('.header-search')) return e.preventDefault(), post({ type: 'find' });
+        if (t.closest('.header-view')) return openSite('view');
         if (t.closest('a, button')) e.preventDefault();
         const to = link && destination(link.getAttribute('href'), 'zh');
         const words = !to && bar?.matches('.site-footer') && placeOfWords(siteNow.current, t.closest('a, p, h2')?.textContent || '');

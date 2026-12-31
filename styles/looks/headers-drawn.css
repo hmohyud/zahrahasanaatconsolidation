@@ -29,7 +29,7 @@
 .page-hero--dish::before { background: var(--large) left calc(50vw + var(--words) - 1rem) center / auto max(100%, (50vw - var(--words) + 1rem) / 1.142) no-repeat; }
 
 /* ---------- on phones: the small picture at the foot, and on behind the words ---------- */
-@media (max-width: 700px) {
+@media (max-width: 699.98px) {
   :is(.page-hero--door, .page-hero--dome, .page-hero--niche, .page-hero--courtyard, .page-hero--arches, .page-hero--knocker, .page-hero--tree, .page-hero--dish)::before {
     --clear: var(--rising);
     background: var(--small) right bottom / auto 8rem no-repeat;

@@ -94,8 +94,8 @@ Useful scripts:
   fine screen, so a drawing made with one gets a second file, which only Safari there fetches.
 - `node scripts/check-colours.mjs` — the contrast of every pair of words and ground in
   every colour scheme, and colours that are written out where a token belongs.
-- `npm run cms:test` — all tests: the looks, the styles, the content, the publishing
-  step and the editor.
+- `npm run cms:test` — all tests: the looks, the styles, a visitor's own settings, the
+  content, the publishing step and the editor.
 - `node scripts/parity.mjs` / `parity-assets.mjs` — verify the exported site
   still contains every word/image/link of the original static site (kept
   locally in `preview/`, not tracked in the repo).
@@ -106,6 +106,12 @@ Useful scripts:
 
 ## Notes
 
+- The cog in the bar holds a visitor's own settings: larger letters, more contrast, a
+  colour-blind mode, a plain font, no animations (`public/settings.js` draws the panel). They
+  are kept in that browser only. `public/view.js`, which the build writes into every page,
+  puts them on by answering the media queries of the styles in the visitor's place. So a new
+  style works with them by itself, if its widths are in `px` or `em`, if what moves asks for
+  `prefers-reduced-motion`, and if what lies under words goes with `prefers-contrast: more`.
 - The optional two-password gate (`public/gate.html`) remains disabled.
 - Original WordPress placeholder text (e.g. the Taqreeb FAQ/portfolio demo
   copy) is preserved verbatim by explicit decision — edit it via the CMS

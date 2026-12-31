@@ -33,5 +33,6 @@
 @import './home.css' screen;
 @import './looks/moments.css' screen;
 @import './schemes.css' screen;
+@import './view.css' screen;
 @import './older.css' screen;
 @import './print.css' print;

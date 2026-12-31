@@ -38,25 +38,28 @@ export default function PageHero({
   const size = letters > 50 ? 'page-hero--long' : letters > 28 ? 'page-hero--mid' : letters < 18 ? 'page-hero--short' : '';
   const cls = ['page-hero', look, size].filter(Boolean).join(' ');
   const [phone, wide] = [860, Infinity].map((width) => heroImage && copyOf(heroImage, heroPicture, width));
-  const style = heroImage
-    ? ({
-        // cssUrl keeps the address inside its own url("..."): it can never add CSS to the page
-        ['--hero-img' as any]: cssUrl(wide),
-        ...(phone !== wide ? { ['--hero-img-phone' as any]: cssUrl(phone) } : {}),
-        ...(heroFocus ? { ['--hero-pos' as any]: heroFocus } : {}),
-        ...(heroFocusPhone ? { ['--hero-pos-phone' as any]: heroFocusPhone } : {}),
-        // its shape, and the letters of the title's longest word, or of two that stay together, which have to fit beside it
-        ...(photo === 'whole' && heroPicture ? { ['--shape' as any]: +(heroPicture.w / heroPicture.h).toFixed(4) } : {}),
-        ...(photo === 'whole' ? { ['--longest' as any]: longestOf(title) } : {}),
-      } as React.CSSProperties)
-    : undefined;
+  const style = {
+    ...(heroImage
+      ? {
+          // cssUrl keeps the address inside its own url("..."): it can never add CSS to the page
+          ['--hero-img' as any]: cssUrl(wide),
+          ...(phone !== wide ? { ['--hero-img-phone' as any]: cssUrl(phone) } : {}),
+          ...(heroFocus ? { ['--hero-pos' as any]: heroFocus } : {}),
+          ...(heroFocusPhone ? { ['--hero-pos-phone' as any]: heroFocusPhone } : {}),
+          // its shape
+          ...(photo === 'whole' && heroPicture ? { ['--shape' as any]: +(heroPicture.w / heroPicture.h).toFixed(4) } : {}),
+        }
+      : {}),
+    // the letters of the title's longest word, or of two that stay together: they have to fit their place
+    ['--longest' as any]: longestOf(title) || 1,
+  } as React.CSSProperties;
   return (
     <section className={cls} style={style}>
       {/* the largest thing on the first screen, so the browser fetches it before it has read the styles */}
       {heroPicture && (
         <Head>
-          <link key="hero-phone" rel="preload" as="image" href={asset(phone)} media="(max-width: 700px)" />
-          <link key="hero-wide" rel="preload" as="image" href={asset(wide)} media="(min-width: 700.02px)" />
+          <link key="hero-phone" rel="preload" as="image" href={asset(phone)} media="(max-width: 699.98px)" />
+          <link key="hero-wide" rel="preload" as="image" href={asset(wide)} media="(min-width: 700px)" />
         </Head>
       )}
       <div className="page-hero-bg"></div>

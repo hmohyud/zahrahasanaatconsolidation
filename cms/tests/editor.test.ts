@@ -1556,6 +1556,11 @@ async function main() {
       await tell({ type: 'opening' });
       check(!box(), 'when another page is on its way, nothing is written into this one any more');
 
+      await tell({ ...homepage, turn: 1, ack: 1, formKey: 1 });
+      await send($('.header-view'), 'click');
+      const { type: asks, docId, focus } = toEditor[toEditor.length - 1];
+      check(asks === 'open' && docId === 'settings.site' && focus === 'view' && !$('.view-panel'), 'the cog in the bar leads to its words');
+
       const email = site.footer.contactEmail;
       await tell({ type: 'doc', turn: 2, formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'footer.contactEmail' });
       check(box()?.textContent === email && !!box().closest('.site-footer'), 'the settings of the site open at the words that were clicked on another page');

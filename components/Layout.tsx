@@ -7,6 +7,7 @@ import React, { createContext, useContext } from 'react';
 import { useRouter } from 'next/compat/router';
 import QuickSearch from './QuickSearch';
 import SiteLink, { Email } from './SiteLink';
+import ViewSettings from './ViewSettings';
 import { Instagram, Outward } from './icons';
 import { link } from '../lib/url';
 
@@ -17,6 +18,8 @@ export type SiteSettings = {
   nav: NavItem[];
   /** the one in gold beside the menu */
   button?: { label?: string; href?: string };
+  /** the words of the panel under the cog */
+  view?: { title?: string; letters?: string; contrast?: string; colours?: string; plain?: string; still?: string; reset?: string };
   footer: {
     brandText: string;
     contactEmail: string;
@@ -137,6 +140,7 @@ export function Header({ site }: { site: SiteSettings }) {
         </nav>
         <BarButton site={site} here={here} />
         <QuickSearch site={site} />
+        <ViewSettings site={site} />
       </div>
       <div className="reading-line" aria-hidden="true"></div>
     </header>

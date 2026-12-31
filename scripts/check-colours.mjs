@@ -7,7 +7,8 @@
  *
  * lists the colours written out elsewhere, each with the token nearest to it, and the drawings that a site
  * with little gold would keep, and computes the contrast of every pair of words and ground that is in use, in
- * every scheme: words need 4.5 to 1, large figures and lines 3 to 1. Ends with an error if anything needs work.
+ * every scheme: words need 4.5 to 1, large figures and lines 3 to 1, and for whoever asks for more contrast every word
+ * 7 to 1. Ends with an error if anything needs work.
  * What may stand anywhere: black, white, grey, ink and the tints of paper, the same in every scheme; a breath
  * of light on a dark ground; and the gold of a drawing, whether it is cut out of it by a mask or lies in a
  * section that has it (.art--…).
@@ -131,29 +132,38 @@ const PAIRS = [
   [['--color-accent'], HEAD, 3],
 ];
 
+/** The same for whoever asks for more contrast: styles/view.css sets the tokens anew */
+const MORE = [
+  [['--color-foreground', '--color-muted', '--color-primary', '--color-primary-dark', '--color-secondary', '--color-accent-deep'], ['--color-background', '--color-light-gray', '--color-surface'], 7],
+  [['#ffffff', '--color-accent-pale'], [...HEAD, ...SECTION, ...DARK.slice(3), '80% --film', '85% --wash'], 7],
+  [['#14110c'], ['--color-accent'], 7],
+  [['--color-border'], ['--color-background', '--color-surface'], 3],
+];
+
 const light = (rgb) => rgb.slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
 const over = (top, ground) => top.slice(0, 3).map((v, i) => v * top[3] + ground[i] * (1 - top[3]));
 const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
 const every = tokens(styles['styles/schemes.css'], "[class*='colours--']:not(.colours--green)");
 const ungilt = tokens(styles['styles/schemes.css'], '.gold--none');
+const darker = ['', ':not(.gold--none)', '.gold--none'].map((gold) => tokens(styles['styles/view.css'], gold === '.gold--none' ? ':root.gold--none' : `:root:root${gold}`));
 const designed = {}; // what the design as it was made has: a scheme need not do better where that falls short
 let count = 0;
-for (const [scheme, own] of [['', null], ...Object.entries(schemes)]) for (const gold of ['', 'none']) {
-  const set = { ...present, ...(own && every), ...own, ...(gold && ungilt) };
+for (const [scheme, own] of [['', null], ...Object.entries(schemes)]) for (const gold of ['', 'none']) for (const more of ['', 'more contrast']) {
+  const set = { ...present, ...(own && every), ...own, ...(gold && ungilt), ...(more && { ...darker[0], ...darker[gold ? 2 : 1] }) };
   const written = (text) => (text.includes('var(') ? written(text.replace(/var\((--[\w-]+)\)/g, (_, name) => set[name])) : text);
   const value = (name) => {
     const [, share, wash, black] = /^(\d+)% (.+?)( over black)?$/.exec(name) || [];
     if (wash) return over([...value(wash).slice(0, 3), share / 100], black ? [0, 0, 0] : [255, 255, 255]);
     return colour(written(set[name] || name));
   };
-  for (const [words, grounds, need] of PAIRS) for (const w of words) for (const g of grounds) {
-    const pair = `${w} on ${g}`;
+  for (const [words, grounds, need] of more ? MORE : PAIRS) for (const w of words) for (const g of grounds) {
+    const pair = `${w} on ${g}${more && `, ${more}`}`;
     const is = contrast(over(value(w), value(g)), value(g));
     designed[pair] ??= is;
     count++;
     if (is >= need) continue;
-    const asDesigned = is >= designed[pair] - 0.005;
+    const asDesigned = !more && is >= designed[pair] - 0.005;
     if (!asDesigned) problems++;
     if (!asDesigned || !(scheme || gold)) console.log(`${is.toFixed(2)} to 1 where ${need} is needed: ${pair}, ${[scheme && `colours ${scheme}`, gold && 'no gold'].filter(Boolean).join(', ') || 'as designed'}`);
   }

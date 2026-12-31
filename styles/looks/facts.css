@@ -62,7 +62,7 @@
    and where letters are so large that they need all the room. The looks multiply the sizes of their drawings by it */
 .facts { --drawings: 1; }
 .gold--none .facts { --drawings: 0; }
-@media (prefers-contrast: more), (forced-colors: active) { .facts { --drawings: 0; } }
+@media (max-width: 19em), (prefers-contrast: more), (forced-colors: active) { .facts { --drawings: 0; } }
 @container card (max-width: 12rem) { .facts { --drawings: 0; } }
 
 /* ---------- the words ---------- */

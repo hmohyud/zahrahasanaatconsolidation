@@ -54,7 +54,7 @@
 }
 /* A story that begins in its text's own size, or with a photo beside its first words: its first letter is as high as three lines,
    and its first line is in small capitals (not by text-transform, which Safari doesn't know there) */
-.story-bar + .part > :is(.prose--first:not(.prose--lead, .prose--centre), .media-row:first-child:has(> :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead))) { --initial: 3; --initial-size: 6.3em; }
+.story-bar + .part > :is(.prose--first:not(.prose--lead, .prose--centre), .media-row:first-child:has(> :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead))) { --initial: var(--high, 3); --initial-size: 6.3em; }
 .story-bar + .part > .prose--first:not(.prose--lead, .prose--centre) > p:first-child::first-line,
 .story-bar + .part > .media-row:first-child > :is(.media-row-before, :first-child + .media-row-body) > p:first-child:not(.lead)::first-line { font-size: 1.16em; line-height: 1.55; font-weight: 500; font-variant-caps: all-small-caps; letter-spacing: 0.06em; }
 .story-bar + .part > .prose--first:not(.prose--lead, .prose--centre) > p:first-child::first-letter,
@@ -125,6 +125,15 @@
   .medal > :first-child::before { position: absolute; left: 0; top: 0.56em; width: 1.75rem; transform: translateY(-50%); }
   /* a small heading that follows at once keeps clear of the section's own */
   .page-content .part--headed > :first-child + :is(.media-row, .prose:has(> :is(h3, h4):first-child)) { margin-top: 2.1rem; }
+}
+/* where letters are so large that they need all the room there is, no medallion stands before a heading, the first letter is as
+   high as two lines everywhere, and an address is as long as its line */
+@media (max-width: 19em) {
+  .page-content { --high: 2; }
+  .prose--lead { --address: 7.6vw; font-size: min(1.35rem, 9.2vw); }
+  .medal > :first-child { padding-left: 0; }
+  .medal > :first-child::before { content: none; }
+  .page-content a:is([href^='mailto:'], [href^='tel:'], [href*='wa.me'], [href*='whatsapp']) { display: inline-block; font-size: min(1em, var(--address, 5.3vw)); }
 }
 @media (min-width: 450px) and (max-width: 959px) {
   .prose--lead { font-size: clamp(1.35rem, 0.9rem + 1.6vw, 1.7rem); }

@@ -93,9 +93,16 @@
 @media (max-width: 639px) {
   :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-sheet { flex-direction: row; }
   :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-words { flex: 1; justify-content: center; min-height: 6.5rem; padding: 1rem 1.1rem; }
-  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-picture { --unit: 0.54rem; flex: 0 0 5rem; min-height: 0; }
+  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-picture { --unit: 0.54rem; flex: 0 1 5rem; min-height: 0; }
   :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) :is(.story-opening, .story-themes) { display: none; }
   :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-title { font-size: 1.25rem; }
+}
+/* for a reader with the largest letters: a long word of the title needs nearly all of it */
+@media (max-width: 19em) {
+  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-words { min-width: 0; padding-inline: 0.9rem; }
+  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-picture { flex-basis: 13cqi; }
+  :is(.story-list, .more-stories .story-grid) > .story-card--vine:not(.story-card--lead) .story-picture::after { --near: 210%; }
+  :is(.story-card--vine, .story-list--rows > .story-card):not(.story-card--lead) .story-title { font-size: min(1.25rem, 8.6cqi); }
 }
 
 /* Under a story and on the homepage: a few of them in one row */
@@ -237,7 +244,7 @@
   .page-content .story-tag:not(:last-child)::after { content: '\00b7'; content: '\00b7' / ''; margin-inline: 0.4em; font-style: normal; }   /* seen, but not read out */
 }
 
-.page-content--story .prose h2 { margin: 2rem 0 0.5rem; font-size: 1.55rem; line-height: 1.2; break-after: avoid; }
+.page-content--story .prose h2 { margin: 2rem 0 0.5rem; font-size: min(1.55rem, 8.4vw); line-height: 1.2; break-after: avoid; }
 .page-content--story .prose > :is(h2, .kept):first-child, .page-content--story .prose > .kept:first-child > h2 { margin-top: 0; }
 .page-content--story .prose > .uncut { break-inside: avoid; }
 .page-content--story .film-caption { margin-top: 0.9rem; font: italic 500 1.12rem / 1.35 var(--font-display); text-align: center; color: var(--color-muted); }
@@ -251,6 +258,7 @@
   .page-content .titled > p { margin-top: 0; }
 }
 .page-content--story :is(.prose--lead, .lead) { --initial: 2; --initial-size: 3.28em; font: 500 clamp(1.5rem, 1.1rem + 0.9vw, 1.85rem) / 1.42 var(--font-display); }
+@media (max-width: 19em) { .page-content--story :is(.prose--lead, .lead) { font-size: min(1.5rem, 10.6vw); } } /* a long word still fits beside the first letter */
 
 /* The end: a drawing of what the story is about (lib/ornament.ts: endingFor) comes in from the edge of the
    window and hangs over into what follows, by --below, but not as far as the cards there. It asks for no room: its
@@ -384,6 +392,7 @@
 
 @media (prefers-contrast: more), (forced-colors: active) {
   .themes { --tree: 0; }
-  .themes::after, .story-card--vine .story-picture::after { display: none; }
+  .themes::after { display: none; }
   .ending > .part:last-child:not(.art, .on-dark) { --size: 0px !important; }   /* whichever drawing it is */
 }
+@media (forced-colors: active) { .story-card--vine .story-picture::after { display: none; } }

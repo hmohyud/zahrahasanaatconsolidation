@@ -67,6 +67,9 @@
   background-blend-mode: screen, multiply, luminosity;
   filter: saturate(0.7) brightness(1.06);
 }
+/* The net that lies over the homepage's first screen, as faint as there: on the green beside a photo, and where a photo runs out into it.
+   It lies under the photo, which covers it */
+.page-hero--image::before { content: ''; position: absolute; inset: 0; z-index: -3; background: var(--lattice); opacity: 0.07; }
 .page-hero--image .page-hero-inner { position: relative; display: flex; flex-direction: column; align-items: center; }
 .page-hero--image :is(h1, p) { order: 1; }
 .page-hero--image .eyebrow { color: var(--color-accent-bright); }
@@ -101,7 +104,7 @@
 .page-hero--whole { --frame: var(--shape, 1.5); }
 @media (min-width: 600px) { .page-hero--whole { --frame: max(var(--shape, 1.5), 1.5); } }
 /* (a whole one with a focal point of its own for phones is cut there like the others) */
-@media (max-width: 700px) { .page-hero--image:is(:not(.page-hero--whole), [style*='--hero-pos-phone']) { --window: min(64vw, 56vh); --clear: 44%; --words-in: 3.4rem; --glass: 0.1; } }
+@media (max-width: 699.98px) { .page-hero--image:is(:not(.page-hero--whole), [style*='--hero-pos-phone']) { --window: min(64vw, 56vh); --clear: 44%; --words-in: 3.4rem; --glass: 0.1; } }
 
 @media (min-width: 960px) {
   /* Clear and darkened: behind the words the photo is seen through glass in the colour of the page, which reaches as high as they do */
@@ -111,6 +114,8 @@
     -webkit-mask-image: linear-gradient(rgba(0, 0, 0, 0.1) 51rem, rgba(0, 0, 0, 0.2) 53.4rem, rgba(0, 0, 0, 0.52) 56.4rem, rgba(0, 0, 0, 0.83) 60rem, rgba(0, 0, 0, 0.9) 67rem, #000);
     mask-image: linear-gradient(rgba(0, 0, 0, 0.1) 51rem, rgba(0, 0, 0, 0.2) 53.4rem, rgba(0, 0, 0, 0.52) 56.4rem, rgba(0, 0, 0, 0.83) 60rem, rgba(0, 0, 0, 0.9) 67rem, #000);
   }
+  /* the net lies over these and their glass, under the words, as over the film of the homepage; the faces above stay clear of it */
+  :is(.page-hero--clear, .page-hero--dark)::before { z-index: 0; -webkit-mask-image: linear-gradient(transparent 28%, #000 68%); mask-image: linear-gradient(transparent 28%, #000 68%); }
   /* what is black in the photo turns green there, not blacker */
   :is(.page-hero--clear, .page-hero--dark) .page-hero-inner::after {
     content: '';
@@ -207,7 +212,7 @@
   background: var(--art-header-keel) center bottom / max(60rem, 100vw) auto no-repeat;
 }
 /* a long title reaches further: the tips of the petals keep clear of its first and last letters */
-@media (min-width: 700.02px) { .page-hero--keel.page-hero--long::before { --clear: radial-gradient(clamp(23rem, 44vw, 40rem) 82% at 50% 50%, rgba(0, 0, 0, 0.09) 74%, #000); } }
+@media (min-width: 700px) { .page-hero--keel.page-hero--long::before { --clear: radial-gradient(clamp(23rem, 44vw, 40rem) 82% at 50% 50%, rgba(0, 0, 0, 0.09) 74%, #000); } }
 /* Vine: out of the lower corner and along the foot, in smaller and smaller coils. In most stories it grows out of something that says
    what the story is about (lib/ornament.ts: GROWN; scripts/ornaments/story-heads.mjs), at the same place and as large */
 .page-hero--vine { --grown: var(--art-header-vine); --from: clamp(-3rem, 4vw - 5rem, 1rem); --high: min(104%, 27rem, 30vw); }
@@ -219,13 +224,13 @@
 .page-hero--story-entwined { --grown: var(--art-story-entwined); --from: clamp(-1.5rem, 4vw - 5rem, 1rem); }
 .page-hero--story-bearing { --grown: var(--art-story-bearing); }
 .page-hero--story-bearing::before { background-position: 0 0; }   /* it hangs in from above */
-@media (min-width: 700.02px) and (max-width: 959px) { .page-hero--vine[class*='--story-'] { --high: 27vw; } }
+@media (min-width: 700px) and (max-width: 959px) { .page-hero--vine[class*='--story-'] { --high: 27vw; } }
 /* nearer to the words than other drawings: its last coils are small and lie under them */
-@media (min-width: 700.02px) { .page-hero--vine { --clear: radial-gradient(calc(1.16 * var(--words)) 74% at 50% 48%, transparent 82%, #000); } }
+@media (min-width: 700px) { .page-hero--vine { --clear: radial-gradient(calc(1.16 * var(--words)) 74% at 50% 48%, transparent 82%, #000); } }
 /* what says the subject reaches further in than the plain vine: a long title needs more, as long as it stands on one line */
-@media (min-width: 700.02px) and (max-width: 1365px) { .page-hero--vine[class*='--story-']:is(.page-hero--mid, .page-hero--long) { --clear: radial-gradient(calc(1.25 * var(--words)) 74% at 50% 48%, transparent 82%, #000); } }
+@media (min-width: 700px) and (max-width: 1365px) { .page-hero--vine[class*='--story-']:is(.page-hero--mid, .page-hero--long) { --clear: radial-gradient(calc(1.25 * var(--words)) 74% at 50% 48%, transparent 82%, #000); } }
 /* and of the vine in the jar nothing is left under the words but loose leaves: it ends before them */
-@media (min-width: 700.02px) {
+@media (min-width: 700px) {
   .page-hero--story-planted::before {
     --before: linear-gradient(to right, #000 calc(50% - 1.12 * var(--words)), transparent calc(50% - 0.93 * var(--words)));
     -webkit-mask-image: var(--clear), var(--before);
@@ -272,7 +277,7 @@
   background: var(--art-header-tent) left top / auto 100% no-repeat;
 }
 /* (from a small laptop on it stands whole beside the title, moved out over the edge as far as the title needs. On a tablet it is smaller, and its ropes dissolve over it) */
-@media (min-width: 700.02px) and (max-width: 959.98px) {
+@media (min-width: 700px) and (max-width: 959.98px) {
   .page-hero--tent::before { --clear: linear-gradient(#000 4.4rem, transparent 6.8rem); background-size: auto 10.5rem; }
 }
 @media (min-width: 960px) { .page-hero--tent::before { background-position: left min(0px, 41.6vw - var(--words) - 10.75rem) top; -webkit-mask-image: none; mask-image: none; } }
@@ -281,20 +286,20 @@
 
 /* These two are as large as the room beside the words: each ends before them, whole, and is not rubbed out by the opening
    round them */
-@media (min-width: 700.02px) {
+@media (min-width: 700px) {
   .page-hero--crystal::before { background-size: auto min(125%, 36vw - 8rem); -webkit-mask-image: none; mask-image: none; }
   .page-hero--stair::before { background-size: auto min(112%, 30.3vw - 6.5rem); -webkit-mask-image: none; mask-image: none; }
 }
 /* up to 1279 the words keep to three short lines, and the crystal is as large as the room beside them */
-@media (min-width: 700.02px) and (max-width: 1279.98px) {
+@media (min-width: 700px) and (max-width: 1279.98px) {
   .page-hero--crystal p { max-width: 24rem; }
   .page-hero--crystal::before { background-size: auto min(125%, 36vw - 6.25rem); }
 }
 /* a long title reaches over its last leaves */
-@media (min-width: 700.02px) {
+@media (min-width: 700px) {
   .page-hero--crystal.page-hero--long::before { --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 5rem), rgba(0, 0, 0, 0.2) calc(50% - var(--words))); -webkit-mask-image: var(--clear); mask-image: var(--clear); }
 }
-@media (min-width: 700.02px) and (max-width: 1439.98px) {
+@media (min-width: 700px) and (max-width: 1439.98px) {
   /* a little nearer: its great column stands beside the title, and the next ones only shine through behind it */
   .page-hero--colonnade::before {
     --reach: calc(0.76 * var(--words));
@@ -303,25 +308,25 @@
     background-size: auto 100%;
   }
 }
-@media (min-width: 700.02px) and (max-width: 1199.98px) {
+@media (min-width: 700px) and (max-width: 1199.98px) {
   .page-hero--arcade::before {
     --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 5rem), rgba(0, 0, 0, 0.26) calc(50% - var(--words) + 2rem), rgba(0, 0, 0, 0.08) calc(50% - var(--words) + 8rem), transparent 50%);
     background-size: auto max(18rem, 94%);
   }
 }
 /* (on a tablet it is gone sooner, because the words begin sooner) */
-@media (min-width: 700.02px) and (max-width: 959.98px) {
+@media (min-width: 700px) and (max-width: 959.98px) {
   .page-hero--arcade::before { --clear: linear-gradient(to right, #000 calc(50% - var(--words) - 5.5rem), rgba(0, 0, 0, 0.14) calc(50% - var(--words) + 2rem), transparent calc(50% - var(--words) + 7rem)); }
 }
 
 /* ---------- on phones ----------
    The words take the whole width, so each drawing has a composition of its own: it rises from the foot or hangs from the top,
    and goes on behind the words, faint as in the sections below (styles/looks/grounds.css). No header is higher for it. */
-@media (max-width: 700px) {
-  /* for a reader with the largest letters: a long word would be cut in two */
-  .page-hero h1 { font-size: min(clamp(2.6rem, 1.8rem + 3.6vw, 4.75rem), 16vw); }
-  .page-hero--mid h1 { font-size: min(clamp(2.3rem, 1.75rem + 2.2vw, 3.75rem), 14.5vw); }
-  .page-hero--long h1 { font-size: min(clamp(2rem, 1.65rem + 1.5vw, 3.05rem), 13vw); }
+@media (max-width: 699.98px) {
+  /* for a reader with the largest letters: a long word, or a name with its letters of honour, would be cut in two */
+  .page-hero h1 { --fits: calc((100vw - 2 * var(--gutter)) / (0.52 * var(--longest, 1))); font-size: min(clamp(2.6rem, 1.8rem + 3.6vw, 4.75rem), 16vw, var(--fits)); }
+  .page-hero--mid h1 { font-size: min(clamp(2.3rem, 1.75rem + 2.2vw, 3.75rem), 14.5vw, var(--fits)); }
+  .page-hero--long h1 { font-size: min(clamp(2rem, 1.65rem + 1.5vw, 3.05rem), 13vw, var(--fits)); }
   .page-hero--image { --hero-photo: var(--hero-img-phone, var(--hero-img)); }
   .page-hero--orn {
     --rising: linear-gradient(to top, #000 1.5rem, rgba(0, 0, 0, 0.4) 3.1rem, rgba(0, 0, 0, 0.26) 5rem);
@@ -409,6 +414,6 @@
 
 /* ---------- where gold would be in the way ---------- */
 @media (prefers-contrast: more), (forced-colors: active) {
-  .page-hero--orn::before { display: none; }
+  :is(.page-hero--orn, .page-hero--image)::before { display: none; }
   .page-hero--orn .hero-divider:last-child { visibility: visible; }
 }

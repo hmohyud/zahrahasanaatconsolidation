@@ -204,6 +204,17 @@ export const KINDS = {
         ]),
       }),
       f('object', 'button', 'Button beside the menu', { whole: true, fields: [f('string', 'label', 'Label', { max: 30 }), f('link', 'href', 'Link (e.g. education.html)')] }),
+      f('object', 'view', 'Accessibility settings', {
+        fields: [
+          f('string', 'title', 'Title (no cog in the bar if empty)', { max: 30 }),
+          f('string', 'letters', 'Larger letters (not offered if empty, like all below)', { max: 40 }),
+          f('string', 'contrast', 'More contrast', { max: 40 }),
+          f('string', 'colours', 'Colours that every eye can tell apart', { max: 40 }),
+          f('string', 'plain', 'A plain typeface', { max: 40 }),
+          f('string', 'still', 'Nothing moves', { max: 40 }),
+          f('string', 'reset', 'Back to how it was', { max: 40 }),
+        ],
+      }),
       f('object', 'footer', 'Footer', {
         required: true,
         fields: [

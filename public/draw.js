@@ -151,5 +151,6 @@ if (window.CSS && CSS.supports('clip-path', 'path("M0 0")') && window.KeyframeEf
   const wide = window.innerWidth;
   const finish = () => { open.forEach(whole); open.clear(); };
   window.addEventListener('beforeprint', finish);
+  document.addEventListener('view', finish); // larger letters, or no motion any more (public/view.js)
   window.addEventListener('resize', () => { if (window.innerWidth !== wide) finish(); }); // the height changes with a phone's address bar
 }

@@ -50,6 +50,13 @@ ul.list > li::before { content: '\25C6'; font-size: 0.45rem; }
 .action a:first-child::after { content: '\2192'; content: '\2192' / ''; position: absolute; inset: 0; display: grid; place-content: center end; padding-right: 0.9rem; }
 /* the mark of a link to another site, or to a PDF (styles/looks/pieces.css), stands there too */
 .page-content .list .action a:first-child::after { --away-at: right 1rem top 50%; height: auto; color: inherit; }
+/* for a reader with the largest letters */
+@media (max-width: 19em) {
+  .list { --ring: 1.9rem; }
+  .page-content .list > li { padding-left: calc(var(--ring) + 0.6rem); }
+  .action { padding: 0.6rem 1.9rem 0.6rem 0.8rem; }
+  .action a:first-child::after { padding-right: 0.6rem; }
+}
 
 @media (min-width: 960px) {
   .part > .list { --ring: 3.1rem; }

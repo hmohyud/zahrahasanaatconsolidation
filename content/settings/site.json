@@ -228,6 +228,15 @@
     "subtitle": "Every page and story on this site.",
     "storiesHeading": "All Stories"
   },
+  "view": {
+    "title": "Accessibility",
+    "letters": "Text size",
+    "contrast": "More contrast",
+    "colours": "Colour-blind mode",
+    "plain": "Plain font",
+    "still": "No animations",
+    "reset": "Reset"
+  },
   "labels": {
     "backToStories": "All Stories",
     "shareStory": "Share this story",

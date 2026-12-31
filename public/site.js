@@ -6,13 +6,48 @@
   var root = new URL('.', own).href; // where the site is
   var html = document.documentElement;
   html.classList.add('js');
-  var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  /* What the visitor chose under the cog in the bar (public/view.js). The site editor's preview has none of it */
+  var view = window.zhView || { ask: String, has: function () { return false; }, any: function () { return false; }, apply: function () {} };
+  var lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var calm = { get matches() { return lessMotion.matches || view.has('still'); } };
+  view.apply(); // to what has come since the page began
+
+  /* Two words that end a paragraph together (lib/words.tsx) may be too long for one line of larger letters */
+  function untie() {
+    if (view.has('larger') || view.has('largest')) document.querySelectorAll('#main p').forEach(function (p) {
+      var end = p.lastChild;
+      if (end && end.nodeType === 3) end.data = end.data.replace(/(\S+)\u00a0(\S+)$/, function (both, one, two) { return both.length > 18 ? one + ' ' + two : both; });
+    });
+  }
+  untie();
+  document.addEventListener('view', untie);
+
+  /* A file that only some visitors need. Firefox remembers one that it could not get, so the next try asks for it under another address */
+  function onDemand(name) {
+    var file;
+    var tries = 0;
+    return function () {
+      file = file || import(root + name + own.search + (tries ? '#' + tries : '')).catch(function () { file = null; tries++; });
+      return file;
+    };
+  }
 
   /* The page brought the styles it needs; the whole sheet takes over once it is there (scripts/page-styles.mjs) */
-  document.querySelectorAll('link[rel="stylesheet"][media="print"]').forEach(function (link) {
-    function use() { link.media = 'all'; }
-    if (link.sheet) use(); else link.addEventListener('load', use);
-  });
+  var dressed = Promise.all([].map.call(document.querySelectorAll('link[rel="stylesheet"][media="print"]'), function (link) {
+    return new Promise(function (done) {
+      function use() {
+        view.apply();
+        // Safari reads it anew when the link changes, and until then would show it as it was written: to whoever chose something under the cog it is the sheet that changes
+        if (link.sheet && view.any()) link.sheet.media.mediaText = 'all';
+        else if (link.media !== 'all') link.media = 'all';
+        done();
+      }
+      link.addEventListener('load', use);
+      link.addEventListener('error', done);
+      if (link.sheet) use();
+    });
+  }));
 
   /* What changes the page as it was drawn. On the website that is at once. In `npm run dev` and in the site editor's preview
      React draws the page, which it wants to find as it was: there it is every time that it has done so ("drawn" comes from
@@ -38,7 +73,7 @@
      On a wide screen a row of names, some with a panel that hangs down from them. On a narrow one it covers the
      page, and lists open in place. It listens on the document, so that it also works in the site editor,
      which draws the bar after this has run. */
-  var narrow = window.matchMedia('not all and (min-width: 60em)');
+  var narrow;
 
   /* The names that open a list: on a phone all that have one, on a wide screen only those in the bar */
   function opens() { return narrow.matches ? '#mainNav .has-submenu > a' : '#mainNav .menu > .has-submenu > a'; }
@@ -89,8 +124,17 @@
     });
   }
   function closeAll() { showMenu(false); closeLists(); }
-  setRoles();
-  narrow.addEventListener('change', function () { closeAll(); setRoles(); });
+  function refold() { closeAll(); setRoles(); }
+  /* asked anew when someone has chosen larger letters, for which there is less room */
+  function askWidth() {
+    var was = narrow && narrow.matches;
+    if (narrow) narrow.removeEventListener('change', refold);
+    narrow = window.matchMedia(view.ask('not all and (min-width: 60em)'));
+    narrow.addEventListener('change', refold);
+    if (narrow.matches !== was) refold();
+  }
+  askWidth();
+  document.addEventListener('view', askWidth);
   window.addEventListener('hashchange', closeAll); // a link to a place on this very page
   window.addEventListener('pageshow', function (e) { if (e.persisted) closeAll(); }); // back from another page
   if (location.hash === '#mainNav') showMenu(true); // it was tapped before this had loaded
@@ -161,12 +205,7 @@
      search page. (The site editor draws the bar after this has run: there the lens is a plain link.) */
   var lens = document.querySelector('.header-search');
   var sheet = document.querySelector('.search-sheet');
-  var search;
-  var tries = 0;
-  function fetchSearch() {
-    // Firefox remembers a file that it could not get, so the next try asks for it under another address
-    search = search || import(root + 'search.js' + own.search + (tries ? '#' + tries : '')).catch(function () { search = null; tries++; });
-  }
+  var fetchSearch = onDemand('search.js');
   document.querySelectorAll('.search').forEach(function (form) { form.addEventListener('input', fetchSearch); });
   whenDrawn(function () { if (document.querySelector('main .search, [data-closest]')) fetchSearch(); });
 
@@ -189,6 +228,22 @@
       if (e.target === sheet || e.target.closest('.search-close') || (link && link.host === location.host && link.pathname === location.pathname)) sheet.close();
     });
     sheet.addEventListener('close', function () { cover(false); });
+  }
+
+  /* ---------- the cog ----------
+     It opens a small panel: larger letters, more contrast and the like. public/settings.js has it; that too is only fetched when
+     someone comes to the cog. (In the site editor a press on it leads to its words) */
+  var cog = document.querySelector('.header-view');
+  var fetchSettings = onDemand('settings.js');
+  if (cog && window.zhView) {
+    ['pointerover', 'focus'].forEach(function (type) { cog.addEventListener(type, fetchSettings); });
+    var waits;
+    cog.addEventListener('click', function () {
+      showMenu(false);
+      if (waits) return; // on a slow line a second press would close it at once
+      waits = true;
+      Promise.all([fetchSettings(), dressed]).then(function (got) { waits = false; if (got[0]) got[0].default(cog); });
+    });
   }
 
   /* ---------- links to the contribution page ----------
@@ -348,6 +403,7 @@
     if (document.readyState === 'complete') then(); else window.addEventListener('load', then);
   }
   function fetchFilms() {
+    if (view.has('still')) return;
     document.querySelectorAll('[data-src]').forEach(function (source) {
       if (source.getAttribute('src') === source.dataset.src) return;
       source.src = source.dataset.src;
@@ -355,6 +411,14 @@
     });
   }
   whenDrawn(function () { afterLoad(fetchFilms); });
+  /* it stands still as long as the visitor wants that */
+  var stands = view.has('still');
+  document.addEventListener('view', function () {
+    if (view.has('still') === stands) return;
+    stands = !stands;
+    fetchFilms();
+    document.querySelectorAll('video[autoplay]').forEach(function (film) { if (stands) film.pause(); else start(film); });
+  });
 
   /* ---------- scroll reveal ---------- */
   var reveals = document.querySelectorAll('.reveal');
@@ -421,13 +485,15 @@
       entries.forEach(function (entry) {
         if (entry.isIntersecting && !counted) {
           counted = true;
+          co.unobserve(entry.target);
+          if (calm.matches) return; // chosen since the page began: the numbers stand there
           counters.forEach(function (el) {
             var target = parseInt(el.getAttribute('data-count'), 10) || 0;
             var suffix = el.getAttribute('data-suffix') || '';
             var startTime = null;
             function step(ts) {
               if (!startTime) startTime = ts;
-              var p = Math.min((ts - startTime) / 1800, 1);
+              var p = calm.matches ? 1 : Math.min((ts - startTime) / 1800, 1);
               var eased = 1 - Math.pow(1 - p, 3);
               el.textContent = Math.floor(eased * target) + suffix;
               if (p < 1) requestAnimationFrame(step);
@@ -435,7 +501,6 @@
             }
             requestAnimationFrame(step);
           });
-          co.unobserve(entry.target);
         }
       });
     }, { threshold: 0.3 });
@@ -601,10 +666,10 @@
 
   /* ---------- subtle hero parallax ---------- */
   var heroBg = document.querySelector('.hero--photo .hero-bg');
-  if (heroBg && !calm.matches) {
+  if (heroBg) {
     var ticking = false;
     window.addEventListener('scroll', function () {
-      if (!ticking) {
+      if (!ticking && !calm.matches) {
         requestAnimationFrame(function () {
           var y = Math.min(window.scrollY, 700) * 0.28;
           heroBg.style.transform = 'scale(1.06) translateY(' + y.toFixed(1) + 'px)';

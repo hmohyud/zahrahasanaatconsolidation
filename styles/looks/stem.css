@@ -103,7 +103,7 @@
 
 /* ---------- without drawings: a plain list of large figures. Under another name the box is no "card" to the rules above ---------- */
 .gold--none .highlight-card--stem { container-name: plain; }
-@media (prefers-contrast: more), (forced-colors: active) { .highlight-card--stem { container-name: plain; } }
+@media (max-width: 19em), (prefers-contrast: more), (forced-colors: active) { .highlight-card--stem { container-name: plain; } }
 @container plain (min-width: 0) {
   .stem { --u: 1px; }
   .stem > :is(ul, ol) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1.75rem 3rem; }
