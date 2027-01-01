@@ -81,7 +81,8 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-/* Numbers of a list. Safari draws a figure that stands alone in the display font's old style, whatever it is told, but not with an invisible sign beside it */
+/* Numbers of a list. Safari draws a figure that stands alone in the display font's old style, whatever it is told, but not with an invisible sign beside it.
+   (--numbers: those of the language that the page is translated into, public/languages.js) */
 @counter-style lined { system: extends decimal; pad: 2 '\2060'; }
 
 html { scroll-behavior: smooth; overflow-x: clip; scroll-padding-top: calc(var(--header-height) + 1.5rem); }

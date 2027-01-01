@@ -237,6 +237,2444 @@
     "still": "No animations",
     "reset": "Reset"
   },
+  "languages": {
+    "title": "Language",
+    "offered": [
+      {
+        "language": "hi"
+      },
+      {
+        "language": "mr"
+      },
+      {
+        "language": "gu"
+      },
+      {
+        "language": "ur"
+      }
+    ],
+    "note": "Translated by Google. If in doubt, please read the English text.",
+    "missing": "Google Translate isn’t answering right now, so the page stays in English.",
+    "english": "This page stays in English, because machine translation makes mistakes with religious words.",
+    "names": [
+      {
+        "name": "Zahra Hasanaat",
+        "hi": "ज़हरा हसनात",
+        "mr": "झहरा हसनात",
+        "gu": "ઝહરા હસનાત",
+        "ur": "زہرا حسنات",
+        "ar": "زهراء حسنات"
+      },
+      {
+        "name": "Humrahe Khair",
+        "hi": "हमराहे ख़ैर",
+        "mr": "हमराहे खैर",
+        "gu": "હમરાહે ખૈર",
+        "ur": "ہمراہِ خیر",
+        "ar": "همراه خير"
+      },
+      {
+        "name": "Taqreeb",
+        "hi": "तकरीब",
+        "ur": "تقریب",
+        "ar": "تقريب"
+      },
+      {
+        "name": "Mazoon al-Mutlaq",
+        "hi": "माज़ून अल-मुतलक",
+        "ur": "ماذون المطلق",
+        "ar": "المأذون المطلق"
+      },
+      {
+        "name": "Mazoon",
+        "hi": "माज़ून",
+        "mr": "माझून",
+        "gu": "માઝૂન",
+        "ur": "ماذون",
+        "ar": "المأذون"
+      },
+      {
+        "name": "Mansoos",
+        "ur": "منصوص",
+        "ar": "المنصوص"
+      }
+    ],
+    "clearer": [
+      {
+        "from": "Home",
+        "to": "Home page"
+      },
+      {
+        "from": "About",
+        "to": "About us"
+      },
+      {
+        "from": "Connect",
+        "to": "Contact us"
+      },
+      {
+        "from": "Get Involved",
+        "to": "Take part"
+      },
+      {
+        "from": "Medical",
+        "to": "Medical aid"
+      },
+      {
+        "from": "On the ground",
+        "to": "In the field"
+      },
+      {
+        "from": "Scholarships Awarded",
+        "to": "Scholarships given"
+      },
+      {
+        "from": "Volunteer and in-kind giving",
+        "to": "Volunteering and donating goods"
+      },
+      {
+        "from": "Programs that live in the centre",
+        "to": "Programs that take place at the centre"
+      },
+      {
+        "from": "Who participates",
+        "to": "Who takes part?"
+      },
+      {
+        "from": "The Ahimsa event",
+        "to": "The Ahimsa gathering"
+      },
+      {
+        "from": "Organize a local Taqreeb chapter",
+        "to": "Organize a local Taqreeb group"
+      },
+      {
+        "from": "Apply",
+        "to": "Send an application"
+      },
+      {
+        "from": "Accessibility",
+        "to": "Settings for easier reading"
+      },
+      {
+        "from": "Search the site",
+        "to": "Search the site with English words"
+      },
+      {
+        "from": "Search the site…",
+        "to": "Type an English word…"
+      },
+      {
+        "from": "Search pages and stories…",
+        "to": "Type an English word…"
+      },
+      {
+        "from": "Make a Difference Today",
+        "to": "Help Change Lives Today"
+      },
+      {
+        "from": "Real stories of lives changed through compassion and service.",
+        "to": "True stories of people whose lives became better through compassion and service."
+      },
+      {
+        "from": "Vision",
+        "to": "Our vision for the future"
+      },
+      {
+        "from": "Get in touch",
+        "to": "Contact us"
+      },
+      {
+        "from": "Tuition and Scholarship Support",
+        "to": "Tuition classes and scholarship support"
+      },
+      {
+        "from": "Education and youth",
+        "to": "Education and young people"
+      },
+      {
+        "from": "Referrals and follow-up",
+        "to": "Sending patients to specialists, and follow-up"
+      },
+      {
+        "from": "hazrat",
+        "to": "home"
+      },
+      {
+        "from": "khair-khuwahi",
+        "to": "good works for the benefit"
+      },
+      {
+        "from": "ibaadullah",
+        "to": "the servants of Allah"
+      },
+      {
+        "from": "Economics",
+        "to": "Financial situation of the family"
+      },
+      {
+        "from": "Economics:",
+        "to": "Financial situation of the family:"
+      },
+      {
+        "from": "Photos to page through",
+        "to": "Photo album"
+      },
+      {
+        "from": "The Call for Papers",
+        "to": "Invitation to submit research papers"
+      },
+      {
+        "from": "Email documents required",
+        "to": "Send the required documents by email"
+      },
+      {
+        "from": "Syedna Fakhruddin TUS Meets President of India Shri Pranab Mukherjee",
+        "to": "Syedna Fakhruddin TUS met with the President of India, Shri Pranab Mukherjee"
+      },
+      {
+        "from": "Entrepreneurship Through Capitalizing on Financial Loans",
+        "to": "How Loans Helped to Build a Business"
+      },
+      {
+        "from": "Promoting Potential through Financing Education",
+        "to": "Helping Students Succeed by Paying for Their Education"
+      },
+      {
+        "from": "Affordable & Inclusive",
+        "to": "Low price, and everyone is welcome"
+      },
+      {
+        "from": "To get in touch email",
+        "to": "To contact us, write to"
+      },
+      {
+        "from": "Wellness and movement",
+        "to": "Wellness and exercise"
+      },
+      {
+        "from": "2026 event site",
+        "to": "2026 event website"
+      },
+      {
+        "from": "See Humrahe Khair 2025",
+        "to": "Read about Humrahe Khair 2025"
+      },
+      {
+        "from": "Close photo",
+        "to": "Close the photo"
+      },
+      {
+        "from": "Tell us your story",
+        "to": "Please tell us your story"
+      },
+      {
+        "from": "Boston Women's Homeless Shelter",
+        "to": "A shelter in Boston for women who have no home"
+      },
+      {
+        "from": "Endurance through Earth-shattering Loss",
+        "to": "Staying Strong after a Terrible Tragedy"
+      },
+      {
+        "from": "Following Her Dreams",
+        "to": "She Makes Her Dreams Come True"
+      },
+      {
+        "from": "Giving Back with What’s been Learned",
+        "to": "Using What They Learned to Help Others"
+      },
+      {
+        "from": "Gratitude and Resilience in the Fight Against Cancer",
+        "to": "Gratitude and Courage in the Fight Against Cancer"
+      },
+      {
+        "from": "Speakers",
+        "to": "The people who spoke"
+      },
+      {
+        "from": "A shift from abstract dialogue toward discussion of gaps, partnerships and practical action.",
+        "to": "Before, the talk was about ideas. Now it is about what is missing, about partnerships and about practical action."
+      },
+      {
+        "from": "qareeb"
+      },
+      {
+        "from": "qurbat"
+      },
+      {
+        "from": "Participants seated on the floor in a circle with the speaker",
+        "to": "Participants and the person who gives the talk are sitting together in a circle on the floor"
+      },
+      {
+        "from": "A speaker in glasses and a checked shirt opens the Raigad children's medical camp from a podium painted with the host school's name in Marathi, while a colleague holding papers stands behind him",
+        "to": "A man stands at a podium and opens the Raigad children's medical camp. He is wearing glasses. The name of the host school is painted on the podium in Marathi. A colleague with papers in the hand stands behind"
+      },
+      {
+        "from": "Cultivate Mindfulness to increase focus and calm your mind",
+        "to": "Learn to pay calm attention to the present moment, to increase focus and calm your mind"
+      },
+      {
+        "from": "5 active loan cases, spanning business capital, goods support and house purchase",
+        "to": "5 active loans: for business capital, for buying goods and for buying a house"
+      },
+      {
+        "from": "The full convening in session — one round table, many sectors",
+        "to": "All the participants in discussion together, around one table. They come from many fields of work"
+      },
+      {
+        "from": "A roundtable format",
+        "to": "Discussions around a table"
+      },
+      {
+        "from": "Volunteer training and participation",
+        "to": "Training and work of the volunteers"
+      },
+      {
+        "from": "Illustration of gloved hands giving an injection in an arm",
+        "to": "Drawing: hands in gloves give an injection in an arm"
+      },
+      {
+        "from": "About Zahra Hasanaat",
+        "to": "Information about Zahra Hasanaat"
+      },
+      {
+        "from": "About Humrahe Khair",
+        "to": "Information about Humrahe Khair"
+      },
+      {
+        "from": "Nothing found for that search. Try a different word.",
+        "to": "Nothing was found. This search only understands English: please type your word in English."
+      },
+      {
+        "from": "The auditorium facing the stage during the session with religious leaders",
+        "to": "View of the auditorium and the stage during the session with religious leaders"
+      },
+      {
+        "from": "Service. Education.",
+        "to": "Service to people. Education.",
+        "inside": true
+      },
+      {
+        "from": "Intergenerational poverty",
+        "to": "Poverty passed down through generations",
+        "inside": true
+      },
+      {
+        "from": "connected verticals",
+        "to": "connected programs",
+        "inside": true
+      },
+      {
+        "from": "Event | \"World Peace",
+        "to": "Gathering | \"World Peace",
+        "inside": true
+      },
+      {
+        "from": "A Seamstress in the Making",
+        "to": "Learning to become a tailor",
+        "inside": true
+      },
+      {
+        "from": "Seamstressly Studying",
+        "to": "Studying to be a tailor",
+        "inside": true
+      },
+      {
+        "from": "Finding common ground",
+        "to": "Finding what we have in common",
+        "inside": true
+      },
+      {
+        "from": "lectern",
+        "to": "podium",
+        "inside": true
+      },
+      {
+        "from": "the office of Dai al-Mutlaq",
+        "to": "the position of Dai al-Mutlaq",
+        "inside": true
+      },
+      {
+        "from": "years of service",
+        "to": "years of work for the community",
+        "inside": true
+      },
+      {
+        "from": "Department of Arabic and Persian, titled",
+        "to": "Department of Arabic and Persian. Its title was",
+        "inside": true
+      },
+      {
+        "from": "founded Zahra Hasanaat in Ramadaan 1417H (1996) in light of the wise counsel of his predecessor, the 52nd Dai al-Mutlaq His Holiness Syedna Mohammed Burhanuddin Saheb RA, to his followers:",
+        "to": "founded the organisation Zahra Hasanaat in Ramadaan 1417H (1996). It was founded in light of the wise counsel of his predecessor, the 52nd Dai al-Mutlaq, His Holiness Syedna Mohammed Burhanuddin Saheb RA. That counsel was:",
+        "inside": true
+      },
+      {
+        "from": "continued the vision of Zahra Hasanaat",
+        "to": "continued the vision of the organisation Zahra Hasanaat",
+        "inside": true
+      },
+      {
+        "from": "commemorated the completion of Syedna Mohammed Burhanuddin’s RA 50 years as the 52nd Dai-l-Mutlaq and also the 50 years of Syedna Qutbuddin as the trusted",
+        "to": "had two reasons. Syedna Mohammed Burhanuddin RA had completed 50 years as the 52nd Dai al-Mutlaq. Syedna Qutbuddin had also completed 50 years as the trusted",
+        "inside": true
+      },
+      {
+        "from": "inaugurated the new site, a two-storey Zahra Hasanaat Mazaar-e-Qutbi Welfare Center adjacent to Raudat-un-Noor",
+        "to": "inaugurated the new site. It is a two-storey Zahra Hasanaat Mazaar-e-Qutbi Welfare Center. It stands next to Rauzat-un-Noor",
+        "inside": true
+      },
+      {
+        "from": "speech that, on the Mubarak day of the 21st of Ramadan, the day of",
+        "to": "speech that Syedna TUS opened the Mazaar-e-Qutbi welfare center on the Mubarak day of the 21st of Ramadan. This is the day of the",
+        "inside": true
+      },
+      {
+        "from": "Maulana Ali AS, who would feed all the people of Kufa during Shehrullah, Syedna TUS inaugurated the Mazaar-e-Qutbi welfare center where people are invited for",
+        "to": "Maulana Ali AS, who would feed all the people of Kufa during Ramadan. At this center people are invited for",
+        "inside": true
+      },
+      {
+        "from": "Syedna Khuzaima Qutbuddin Saheb, founder of Zahra Hasanaat",
+        "to": "Syedna Khuzaima Qutbuddin Saheb, who founded the organisation Zahra Hasanaat",
+        "inside": true
+      },
+      {
+        "from": "for an intimate, focused experience",
+        "to": "so that the group stays small and there is time for each person",
+        "inside": true
+      },
+      {
+        "from": "and is an advocate for",
+        "to": "and he supports",
+        "inside": true
+      },
+      {
+        "from": "drew upon",
+        "to": "took their inspiration from",
+        "inside": true
+      },
+      {
+        "from": "plurality in religious thought",
+        "to": "the variety of religious ideas",
+        "inside": true
+      },
+      {
+        "from": "without requiring homogenisation",
+        "to": "without asking people to become all the same",
+        "inside": true
+      },
+      {
+        "from": "\"taking things lying down\"",
+        "to": "silently accepting injustice",
+        "inside": true
+      },
+      {
+        "from": "while refusing to let difference prevent relationship",
+        "to": "while making sure that difference does not prevent relationship",
+        "inside": true
+      },
+      {
+        "from": "To bring closer — the tradition of dialogue and understanding that Humrahe Khair grew from.",
+        "to": "Taqreeb means bringing people closer. Humrahe Khair grew out of this tradition of dialogue and understanding.",
+        "inside": true
+      },
+      {
+        "from": "Academics: The Study of",
+        "to": "Academic work: The Study of",
+        "inside": true
+      },
+      {
+        "from": "does not seek theological sameness",
+        "to": "does not ask people to hold the same beliefs",
+        "inside": true
+      },
+      {
+        "from": "A Muslim intrafaith gathering with",
+        "to": "A gathering of different Muslim communities with",
+        "inside": true
+      },
+      {
+        "from": "combining deep Islamic scholarship with an astute understanding of finance and trade",
+        "to": "with deep knowledge of Islam and also a very good understanding of finance and trade",
+        "inside": true
+      },
+      {
+        "from": "improve their life outcomes and quality of life over time",
+        "to": "have better chances and a better life over time",
+        "inside": true
+      },
+      {
+        "from": "including home visits",
+        "to": "including visits by our staff to the family’s home",
+        "inside": true
+      },
+      {
+        "from": "Needs-assessed grants for medical emergencies",
+        "to": "After looking at each family’s need, we give grants for medical emergencies",
+        "inside": true
+      },
+      {
+        "from": "collection works by appointment rather than queue",
+        "to": "families collect their food at a time agreed in advance and do not have to queue",
+        "inside": true
+      },
+      {
+        "from": "collection times are confirmed by message",
+        "to": "the time to come and pick up the food is confirmed by message",
+        "inside": true
+      },
+      {
+        "from": "over 60 specialist consultations completed",
+        "to": "specialist doctors gave consultations more than 60 times",
+        "inside": true
+      },
+      {
+        "from": "identification at camp",
+        "to": "finding patients at the camp",
+        "inside": true
+      },
+      {
+        "from": "from the floor",
+        "to": "from among the audience",
+        "inside": true
+      },
+      {
+        "from": "a question to the room",
+        "to": "a question to everyone present",
+        "inside": true
+      },
+      {
+        "from": "After Syedna Qutbuddin’s RA sad demise in March 2016",
+        "to": "After the sad passing of Syedna Khuzaima Qutbuddin RA in March 2016",
+        "inside": true
+      },
+      {
+        "from": "Scholarships — Qutbi Jubilee Scholarship Program",
+        "to": "Scholarships from the Qutbi Jubilee Scholarship Program",
+        "inside": true
+      },
+      {
+        "from": "opens with an icebreaker",
+        "to": "begins with a short game that helps people get to know each other",
+        "inside": true
+      },
+      {
+        "from": "begin working as a seamstress",
+        "to": "start earning money by sewing clothes",
+        "inside": true
+      },
+      {
+        "from": "Two participants smiling together",
+        "to": "Two people attending the conference, smiling together",
+        "inside": true
+      },
+      {
+        "from": "bethaks",
+        "to": "gatherings",
+        "inside": true
+      },
+      {
+        "from": "took leave to move to another city",
+        "to": "asked for permission to move to another city",
+        "inside": true
+      },
+      {
+        "from": "whenever they would come for blessings to Syedna Qutbuddin to his home he would invite them",
+        "to": "whenever they visited Syedna Qutbuddin at his home to receive his barakat, he would invite them",
+        "inside": true
+      },
+      {
+        "from": "invites all who come to his Roza for Niyaaz",
+        "to": "invites for Niyaaz all who come to the Rauza of Syedna Qutbuddin RA",
+        "inside": true
+      },
+      {
+        "from": "Syedna Khuzaima Qutbuddin Saheb RA, inviting people of all faiths and creeds for Niyaaz with the",
+        "to": "Syedna Khuzaima Qutbuddin Saheb RA. Syedna Taher Fakhruddin TUS invited the people of every religion to the Niyaaz meal, with the",
+        "inside": true
+      },
+      {
+        "from": "two verses attributed to",
+        "to": "two lines of poetry that are said to be by",
+        "inside": true
+      },
+      {
+        "from": "In the function organized for the felicitation of Shz Dr. Abdeali bhaisaheb’s completion of PhD, Syedna Qutbuddin TUS had invited",
+        "to": "A function was held to congratulate Shehzada Dr. Abdeali Bhaisaheb on completing his PhD. For this function Syedna Qutbuddin TUS had invited",
+        "inside": true
+      },
+      {
+        "from": "Shz.",
+        "to": "Shehzada",
+        "inside": true
+      },
+      {
+        "from": "Shz",
+        "to": "Shehzada",
+        "inside": true
+      },
+      {
+        "from": "pray Doa al-Joshan",
+        "to": "recite Doa al-Joshan",
+        "inside": true
+      },
+      {
+        "from": "hasbonallaho wa ne'mal wakeel",
+        "inside": true
+      },
+      {
+        "from": "wa hifzan zaalika taqdirul-Azizil-Aleem",
+        "inside": true
+      },
+      {
+        "from": "recite the Nas and Falaq surats",
+        "to": "recite Surat al-Nas and Surat al-Falaq",
+        "inside": true
+      },
+      {
+        "from": "Khidmat guzaars work",
+        "to": "Volunteers of the community work",
+        "inside": true
+      },
+      {
+        "from": "is heartfelt in diin",
+        "to": "is sincerely devoted to her religion",
+        "inside": true
+      },
+      {
+        "from": "has brought her children to Ashara for years",
+        "to": "has brought her children to the Ashara Mubaraka sermons in the month of Muharram for years",
+        "inside": true
+      },
+      {
+        "from": "He also said that when Raudat-un-Noor was inaugurated, Syedna TUS stated that because of this opening (Iftitah), the doors of",
+        "to": "He also told what Syedna TUS had said at the opening of Rauzat-un-Noor: because of this opening, the doors of",
+        "inside": true
+      },
+      {
+        "from": "Each victory (Fateh) will be followed by a victory (Fateh).",
+        "to": "Each victory will be followed by a victory.",
+        "inside": true
+      },
+      {
+        "from": "encourages Mumineen to be helpful",
+        "to": "advises Mumineen to be helpful",
+        "inside": true
+      },
+      {
+        "from": "His Eminence Archbishop Anil Joseph Thomas Couto, Archbishop of the Delhi diocese of the Catholic Church, Sardar Manjit Singh GK, President of the Delhi Sikh Gurdwara Management Committee",
+        "to": "Anil Joseph Thomas Couto, the Catholic Archbishop of Delhi; the Sikh leader Sardar Manjit Singh GK, head of the committee that looks after the gurdwaras of Delhi",
+        "inside": true
+      },
+      {
+        "from": "He then presented the President with a PhD Thesis on Islamic finance, “The Principles of Finance in Fatemi Tayyibi Law,” by Shz Dr Abdeali Bhaisaheb.",
+        "to": "He then gave the President a book written by Shehzada Dr Abdeali Bhaisaheb. It is his PhD thesis on Islamic finance, “The Principles of Finance in Fatemi Tayyibi Law.”",
+        "inside": true
+      },
+      {
+        "from": "President Pranab Mukherjee holding the book, in conversation with Syedna Taher Fakhruddin TUS",
+        "to": "Syedna Taher Fakhruddin TUS is talking with President Pranab Mukherjee, who is holding the book",
+        "inside": true
+      },
+      {
+        "from": "Watch Syedna Taher Fakhruddin TUS' address to the conference",
+        "to": "Watch the speech of Syedna Taher Fakhruddin TUS at the conference",
+        "inside": true
+      },
+      {
+        "from": "Watch His Holiness the Dalai Lama's address to the conference",
+        "to": "Watch the speech of His Holiness the Dalai Lama at the conference",
+        "inside": true
+      },
+      {
+        "from": "expressed sincere appreciation to Syedna Taher Fakhruddin TUS, as a Muslim leader, for organizing",
+        "to": "expressed his sincere appreciation to Syedna Taher Fakhruddin TUS, because Syedna, as a Muslim leader, had organized",
+        "inside": true
+      },
+      {
+        "from": "greeting a guest in a brown waistcoat",
+        "to": "greeting a guest who is wearing a brown waistcoat",
+        "inside": true
+      },
+      {
+        "from": "Syedna Taher Fakhruddin TUS arriving at the venue, welcomed by the hosts",
+        "to": "Syedna Taher Fakhruddin TUS arrives at the venue. The hosts welcome him",
+        "inside": true
+      },
+      {
+        "from": "the teachers who were given the award",
+        "to": "the teachers who received the award",
+        "inside": true
+      },
+      {
+        "from": "quoting Imam AS who said,",
+        "to": "by quoting Imam AS:",
+        "inside": true
+      },
+      {
+        "from": "12mi raat of Ramadaan",
+        "to": "the 12th night of Ramadan",
+        "inside": true
+      },
+      {
+        "from": "at 9.30PM IST (12:00PM EST – noon)",
+        "to": "at 9.30 at night in India (12 noon in New York)",
+        "inside": true
+      },
+      {
+        "from": "Kin of late Syedna Burhanuddin",
+        "to": "The family of Syedna Burhanuddin RA",
+        "inside": true
+      },
+      {
+        "from": "Kin of Syedna Burhanuddin in city to promote education",
+        "to": "The family of Syedna Burhanuddin RA is in the city to promote education",
+        "inside": true
+      },
+      {
+        "from": "The late Syedna Burhanuddin",
+        "to": "Syedna Burhanuddin RA",
+        "inside": true
+      },
+      {
+        "from": "along with a minor in accounting",
+        "to": "with accounting as her second subject",
+        "inside": true
+      },
+      {
+        "from": "Murtaza is a first-generation student with a bright younger sister, Ruqaiiya, in a single-mother family from a low socioeconomic status.",
+        "to": "Murtaza is the first in his family to study. He has an intelligent younger sister, Ruqaiiya. Their mother raises the two children alone, and the family has little money.",
+        "inside": true
+      },
+      {
+        "from": "the focus of individuals should be on being human, while realizing that religious boundaries are artificial and man-made",
+        "to": "people should see themselves first of all as human beings. They say that the boundaries between religions are artificial and made by people",
+        "inside": true
+      },
+      {
+        "from": "two dichotomous strands of thought",
+        "to": "two opposite ways of thinking",
+        "inside": true
+      },
+      {
+        "from": "from the religious traditions that emanated from within the sub-continent, such as Hinduism, Buddhism, Sikhism and Jainism, to those that made it its home, such as Islam, Christianity, Zoroastrianism and Judaism",
+        "to": "from Hinduism, Buddhism, Sikhism and Jainism, which began in the sub-continent, to Islam, Christianity, Zoroastrianism and Judaism, which made it their home",
+        "inside": true
+      },
+      {
+        "from": "films of the addresses",
+        "to": "videos of the speeches",
+        "inside": true
+      },
+      {
+        "from": "Syedna Burhanuddin’s Mazoon Syedna Khuzaima Qutbuddin",
+        "to": "Syedna Khuzaima Qutbuddin, who was the Mazoon of Syedna Burhanuddin",
+        "inside": true
+      },
+      {
+        "from": "his Mansoos and successor",
+        "to": "his appointed successor",
+        "inside": true
+      },
+      {
+        "from": "in memory of the late founder of Zahra Hasanaat",
+        "to": "in memory of Syedna Khuzaima Qutbuddin RA, the founder of Zahra Hasanaat",
+        "inside": true
+      },
+      {
+        "from": "Financial need and commitment to community service program",
+        "to": "The family’s financial need, and the student’s commitment to the community service program",
+        "inside": true
+      },
+      {
+        "from": "I always emphasize upon two things to my community, education and good character",
+        "to": "I have always explained to my community the importance of two things: education and good character",
+        "inside": true
+      },
+      {
+        "from": "students are introduced to",
+        "to": "students learn about",
+        "inside": true
+      },
+      {
+        "from": "(if she/he is 12 years or older)",
+        "to": "(if the child is 12 years or older)",
+        "inside": true
+      },
+      {
+        "from": "in memory of his late father to recognise",
+        "to": "in memory of his father, Syedna Khuzaima Qutbuddin RA, to recognise",
+        "inside": true
+      },
+      {
+        "from": "Jaman Jami ne jaajo",
+        "inside": true
+      },
+      {
+        "from": "flags off scholarships",
+        "to": "launches scholarships",
+        "inside": true
+      },
+      {
+        "from": "A camp team member in a pale green headscarf, case forms on her lap, talks",
+        "to": "A woman from the camp team, in a pale green headscarf and with patients’ papers on her lap, talks",
+        "inside": true
+      },
+      {
+        "from": "moved or retired",
+        "to": "given a new address, or it may have been deleted",
+        "inside": true
+      },
+      {
+        "from": "realize and achieve their aspirations and fulfill their capabilities",
+        "to": "achieve their hopes and make full use of their abilities",
+        "inside": true
+      },
+      {
+        "from": "Leave with practical",
+        "to": "You will take home practical",
+        "inside": true
+      },
+      {
+        "from": "dialogue and reflection circles",
+        "to": "discussions in small groups where people share their thoughts",
+        "inside": true
+      },
+      {
+        "from": "reflection circles and youth and women's groups",
+        "to": "group discussions, youth groups and women's groups",
+        "inside": true
+      },
+      {
+        "from": "in a sari with her mask lowered talks",
+        "to": "in a sari, with her face mask pulled down to her chin, talks",
+        "inside": true
+      },
+      {
+        "from": "hold up their colouring sheets",
+        "to": "show the pictures they have coloured",
+        "inside": true
+      },
+      {
+        "from": "exists to close the gap between the education children receive and the education they deserve",
+        "to": "exists because children deserve a better education than the one they receive now",
+        "inside": true
+      },
+      {
+        "from": "It creates spaces — physical and relational — where children from underserved families can grow",
+        "to": "It creates places to learn, and caring relationships, in which children from families in need can grow",
+        "inside": true
+      },
+      {
+        "from": "sessions that offer an experiential alternative to rote instruction, drawing on Waldorf education principles",
+        "to": "sessions in which children learn by doing and not by memorising. They are based on the principles of Waldorf education",
+        "inside": true
+      },
+      {
+        "from": "learning is transformative only when it is safe, joyful and deeply human",
+        "to": "learning changes lives only when students are safe, when they enjoy it, and when teachers treat them with love",
+        "inside": true
+      },
+      {
+        "from": "The goal is not dependency but movement:",
+        "to": "The goal is that families do not stay dependent on help but make progress:",
+        "inside": true
+      },
+      {
+        "from": "home visits consistently surface needs that an application form alone cannot show",
+        "to": "during home visits we learn about needs that an application form alone cannot show",
+        "inside": true
+      },
+      {
+        "from": "eases pressure on household budgets between cycles",
+        "to": "makes it easier for families to manage their money until the next ration is given",
+        "inside": true
+      },
+      {
+        "from": "delivery is a normal part of the service rather than an exception",
+        "to": "the food is brought to their home as a normal part of the service",
+        "inside": true
+      },
+      {
+        "from": "delivery routes and intake follow-up",
+        "to": "delivery routes, and keep in contact with newly registered families",
+        "inside": true
+      },
+      {
+        "from": "with child- and women-sensitive items where possible",
+        "to": "with foods that suit the needs of women and children where possible",
+        "inside": true
+      },
+      {
+        "from": "no one has to prove desperation in order to eat",
+        "to": "no one has to prove how poor they are in order to get food",
+        "inside": true
+      },
+      {
+        "from": "packaging is neat and discreet",
+        "to": "the packages are neat and do not show others that they contain aid",
+        "inside": true
+      },
+      {
+        "from": "brings quality, dignified healthcare to underserved families",
+        "to": "brings high-quality healthcare, given with respect, to families in need",
+        "inside": true
+      },
+      {
+        "from": "with counsellors following up on each family's treatment plan",
+        "to": "and counsellors stay in contact with each family during the treatment",
+        "inside": true
+      },
+      {
+        "from": "extends access to consultations between camps",
+        "to": "lets people see a doctor also on days when there is no camp",
+        "inside": true
+      },
+      {
+        "from": "at a fraction of its usual cost",
+        "to": "at a much lower cost than usual",
+        "inside": true
+      },
+      {
+        "from": "paediatric subspecialties brought together",
+        "to": "medical departments for children brought together",
+        "inside": true
+      },
+      {
+        "from": "in glasses and a lanyard, rests",
+        "to": "wearing spectacles and a badge around the neck, rests",
+        "inside": true
+      },
+      {
+        "from": "a camp team member in a pale green headscarf talks with two seated men",
+        "to": "a woman from the camp team, in a pale green headscarf, talks with two seated men",
+        "inside": true
+      },
+      {
+        "from": "Opening panel",
+        "to": "The first panel discussion,",
+        "inside": true
+      },
+      {
+        "from": "Open-floor discussion",
+        "to": "Open discussion",
+        "inside": true
+      },
+      {
+        "from": "develop cooperative responses together",
+        "to": "find solutions together",
+        "inside": true
+      },
+      {
+        "from": "Each table brings together",
+        "to": "Each small group brings together",
+        "inside": true
+      },
+      {
+        "from": "with experience in the same area",
+        "to": "with experience in the same kind of work",
+        "inside": true
+      },
+      {
+        "from": "The table works through a real case, hears how each organisation approaches it, and prepares",
+        "to": "The group discusses a real case, hears how each organisation would deal with it, and prepares",
+        "inside": true
+      },
+      {
+        "from": "present each table's summary to a larger forum for moderated discussion and reflection",
+        "to": "present the summary of each group to all participants, who discuss it together and think about it",
+        "inside": true
+      },
+      {
+        "from": "closes gaps, shares resources",
+        "to": "helps where help is needed, shares resources",
+        "inside": true
+      },
+      {
+        "from": "identifies gaps and highlights opportunities",
+        "to": "shows where help is missing, and points out opportunities",
+        "inside": true
+      },
+      {
+        "from": "believes there is no dichotomy between preserving and respecting distinct identities and traditions, and living in harmony and helping each other",
+        "to": "believes that people can keep and respect their own identities and traditions and, at the same time, live in harmony and help each other",
+        "inside": true
+      },
+      {
+        "from": "another organisation with complementary expertise",
+        "to": "another organisation whose skills complete its own skills",
+        "inside": true
+      },
+      {
+        "from": "may encounter a small community initiative",
+        "to": "may get to know a small community initiative",
+        "inside": true
+      },
+      {
+        "from": "shape cooperative responses",
+        "to": "plan what they can do together",
+        "inside": true
+      },
+      {
+        "from": "rather than a one-off event",
+        "to": "and is not an event that happens only once",
+        "inside": true
+      },
+      {
+        "from": "rather than a one-off transaction",
+        "to": "and not as help that is given only once",
+        "inside": true
+      },
+      {
+        "from": "so that collaboration continues between events",
+        "to": "so that people go on working together after each event",
+        "inside": true
+      },
+      {
+        "from": "Shared tables — whether",
+        "to": "Meals eaten together — whether",
+        "inside": true
+      },
+      {
+        "from": "deeper interfaith and intrafaith understanding",
+        "to": "deeper understanding among people of different religions, and also among people of the same religion",
+        "inside": true
+      },
+      {
+        "from": "We believe in dignity and participation over transactional charity: meeting",
+        "to": "We do not want only to hand out charity. We believe in dignity and participation: meeting",
+        "inside": true
+      },
+      {
+        "from": "scheduled collection instead of queues",
+        "to": "a fixed time to pick up the food instead of queues",
+        "inside": true
+      },
+      {
+        "from": "Needs-assessed grants and interest-free loans for medical costs, school fees and household essentials, backed by dedicated case workers who stay",
+        "to": "After looking at the needs of each family, we give grants and interest-free loans for medical costs, school fees and household essentials. Our case workers stay",
+        "inside": true
+      },
+      {
+        "from": "provides needs-assessed grants and interest-free loans",
+        "to": "looks at the needs of each family and then gives grants and interest-free loans",
+        "inside": true
+      },
+      {
+        "from": "AMAN, our flagship cohort programme, is joined by art circles",
+        "to": "Our main group programme is called AMAN. There are also art circles",
+        "inside": true
+      },
+      {
+        "from": "education, movement, nutrition and reflection",
+        "to": "education, exercise, healthy food and calm thinking",
+        "inside": true
+      },
+      {
+        "from": "who build trust street by street, understand",
+        "to": "who win people’s confidence, street by street, understand",
+        "inside": true
+      },
+      {
+        "from": "does not depend on theological agreement",
+        "to": "does not ask everyone to have the same religious beliefs",
+        "inside": true
+      },
+      {
+        "from": "to realise religion's potential as a force for good",
+        "to": "to use the power of religion to do good",
+        "inside": true
+      },
+      {
+        "from": "Its answer is shared service.",
+        "to": "Its answer is that people serve others together.",
+        "inside": true
+      },
+      {
+        "from": "religious leaders, practitioners, volunteers",
+        "to": "religious leaders, people who work in the field, volunteers",
+        "inside": true
+      },
+      {
+        "from": "we must homogenize diverse groups or ignore differences",
+        "to": "we must make all groups the same or ignore differences",
+        "inside": true
+      },
+      {
+        "from": "is the propagation of inter/intra faith and community understanding",
+        "to": "means spreading understanding between religions, within each religion and between communities",
+        "inside": true
+      },
+      {
+        "from": "will develop into positive reverberations in the communities we live in through grassroots movements and policy decisions",
+        "to": "will have a good effect on the communities we live in, through the work of ordinary people and through policy decisions",
+        "inside": true
+      },
+      {
+        "from": "as well as commonalities and build bridges",
+        "to": "as well as what we have in common, and to come closer to each other",
+        "inside": true
+      },
+      {
+        "from": "Engaging Precedents for Peace in the Present",
+        "to": "Learning Today from Past Examples of Peace",
+        "inside": true
+      },
+      {
+        "from": "Imagined Politics",
+        "to": "Politics and Imagination",
+        "inside": true
+      },
+      {
+        "from": "Race, Caste, & Identity",
+        "to": "Ethnicity, Caste and Identity",
+        "inside": true
+      },
+      {
+        "from": "addressed and discussed action plans",
+        "to": "spoken about action plans",
+        "inside": true
+      },
+      {
+        "from": "The Study of Pluralism and Peace",
+        "to": "The Study of Religious Diversity and Peace",
+        "inside": true
+      },
+      {
+        "from": "the differences between and within religions and cultures",
+        "to": "how religions and cultures differ from each other, and how people inside one religion or culture differ,",
+        "inside": true
+      },
+      {
+        "from": "all faiths, religions, communities, and ideologies",
+        "to": "all religions, communities, and ideologies",
+        "inside": true
+      },
+      {
+        "from": "to whom the Dawoodi Bohras trace their heritage",
+        "to": "whose heritage the Dawoodi Bohras carry on",
+        "inside": true
+      },
+      {
+        "from": "underserved neighbourhoods",
+        "to": "disadvantaged neighbourhoods",
+        "inside": true
+      },
+      {
+        "from": "closes with shared reflection",
+        "to": "ends with everyone sharing their thoughts",
+        "inside": true
+      },
+      {
+        "from": "no family falls through the cracks",
+        "to": "we do not forget any family",
+        "inside": true
+      },
+      {
+        "from": "is also dedicated to networking distinguished professionals and the well-educated especially within the community to mentor students so that they may benefit from their experience",
+        "to": "also connects students with distinguished professionals and well-educated people, especially from the community. These people guide the students, and the students benefit from their experience",
+        "inside": true
+      },
+      {
+        "from": "on the eve of the Golden Jubilee celebrations in 2011",
+        "to": "shortly before the Golden Jubilee celebrations in 2011",
+        "inside": true
+      },
+      {
+        "from": "undergraduate, graduate and postgraduate studies",
+        "to": "undergraduate and postgraduate studies",
+        "inside": true
+      },
+      {
+        "from": "educate students of writings and activism of",
+        "to": "teach students about the writings and the work of",
+        "inside": true
+      },
+      {
+        "from": "stalwarts of Taqreeb",
+        "to": "great supporters of Taqreeb",
+        "inside": true
+      },
+      {
+        "from": "is a dedicated program set up within",
+        "to": "is a special program within",
+        "inside": true
+      },
+      {
+        "from": "Building Bridges and Promoting Peace",
+        "to": "Bringing Communities Closer Together and Promoting Peace",
+        "inside": true
+      },
+      {
+        "from": "building bridges and bringing people together in peace and harmony",
+        "to": "bringing people closer to each other and uniting them in peace and harmony",
+        "inside": true
+      },
+      {
+        "from": "building bridges among",
+        "to": "creating friendship among",
+        "inside": true
+      },
+      {
+        "from": "Grassroots bridge-building starts close to home. We hope to feature local initiatives that reach out and build bridges in the communities we live in",
+        "to": "The work of bringing people together starts close to home. We hope to present local initiatives that reach out and create friendship in the communities we live in",
+        "inside": true
+      },
+      {
+        "from": "was launched in 2017 in memory of the late founder of Zahra Hasanaat, an exemplar of promoting harmony and peace.",
+        "to": "was launched in 2017. It is given in memory of Syedna Khuzaima Qutbuddin RA. He founded Zahra Hasanaat, and he always worked for harmony and peace.",
+        "inside": true
+      },
+      {
+        "from": "bridge-building efforts which",
+        "to": "efforts to bring communities together, which",
+        "inside": true
+      },
+      {
+        "from": "dialogue that finds common ground in our shared humanity",
+        "to": "dialogue that shows what all human beings have in common",
+        "inside": true
+      },
+      {
+        "from": "Practical Sleep Medicine",
+        "to": "Practical Advice for Better Sleep",
+        "inside": true
+      },
+      {
+        "from": "Ahmed is a blind man whose business took a hit during the pandemic.",
+        "to": "Ahmed cannot see. His business suffered during the pandemic.",
+        "inside": true
+      },
+      {
+        "from": "Zahra Hasanaat has offered him",
+        "to": "The organisation Zahra Hasanaat has offered him",
+        "inside": true
+      },
+      {
+        "from": "student majoring in",
+        "to": "student who studied",
+        "inside": true
+      },
+      {
+        "from": "is a straight-A, 13-year-old student who lives with",
+        "to": "is a 13-year-old schoolgirl who gets the highest marks. She lives with",
+        "inside": true
+      },
+      {
+        "from": "this dedicated and hardworking student",
+        "to": "this very hardworking girl",
+        "inside": true
+      },
+      {
+        "from": "While she has sewed before she's never done any formal design work and is eager to learn.",
+        "to": "She has some experience of sewing, but she has never done any formal design work. She is eager to learn.",
+        "inside": true
+      },
+      {
+        "from": "Our exemplars have always stressed",
+        "to": "Our spiritual leaders have always stressed",
+        "inside": true
+      },
+      {
+        "from": "The Fatemi Dawat Mas’ul Coordination Committee with Zahra Hasanaat Health was pleased",
+        "to": "The coordination committee of the Fatemi Dawat representatives, together with Zahra Hasanaat Health, was pleased",
+        "inside": true
+      },
+      {
+        "from": "the fifth in the Community Conversations Series, about two",
+        "to": "the fifth in the Community Conversations Series. Its subject was two",
+        "inside": true
+      },
+      {
+        "from": "There are many different ways that GERD can present. Heartburn is one common typical presentation of GERD.",
+        "to": "GERD can show itself by many different signs. A burning feeling in the chest is a common sign of GERD.",
+        "inside": true
+      },
+      {
+        "from": "to promote Higher Education in the Dawoodi Bohra Community and society in general, particularly education for girls",
+        "to": "to promote Higher Education. It wants to promote it in the Dawoodi Bohra Community and in the whole of society, and above all it wants to promote the education of girls",
+        "inside": true
+      },
+      {
+        "from": "coincidentally we had just observed Muharram a few days before",
+        "to": "by coincidence the mourning days of Muharram had been only a few days before",
+        "inside": true
+      },
+      {
+        "from": "but also benefit from each other",
+        "to": "but also do good to each other",
+        "inside": true
+      },
+      {
+        "from": "and Acharya Dr. Lokesh Muni greeting each other as photographers look on",
+        "to": "and Acharya Dr. Lokesh Muni greet each other with respect. Photographers are watching them",
+        "inside": true
+      },
+      {
+        "from": "a local Church, Masjid, and Synagogue",
+        "to": "a local Christian church, a masjid and a Jewish synagogue",
+        "inside": true
+      },
+      {
+        "from": "Rosie's Place",
+        "inside": true
+      },
+      {
+        "from": "An Introduction to the Seaweed Industry",
+        "to": "an introduction to the business of growing sea plants",
+        "inside": true
+      },
+      {
+        "from": "Those requiring support and assistance during this time of need can contact the dedicated",
+        "to": "People who need help in this difficult time can contact the special",
+        "inside": true
+      },
+      {
+        "from": "as the world view of a prosperous, wealthy and affluent Dubai did not fit with the poverty they saw",
+        "to": "because the world thinks of Dubai as a rich city, but they saw poverty there",
+        "inside": true
+      },
+      {
+        "from": "They had two more children, Hussaina and Hatim.",
+        "to": "Later, two more children were born to them, Hussaina and Hatim.",
+        "inside": true
+      },
+      {
+        "from": "They have since been unable to recover.",
+        "to": "Since then they have not been able to earn back what they lost.",
+        "inside": true
+      },
+      {
+        "from": "Niyaaz Jaman",
+        "to": "Niyaaz meals",
+        "inside": true
+      },
+      {
+        "from": "is managed and run by dedicated volunteers",
+        "to": "is run by dedicated volunteers",
+        "inside": true
+      },
+      {
+        "from": "serving wholesome and nutritious food with good quality ingredients and sanitary cooking and service",
+        "to": "serving healthy food made with good ingredients, and on cleanliness in cooking and serving",
+        "inside": true
+      },
+      {
+        "from": "can enjoy and feel at home",
+        "to": "can enjoy themselves and feel comfortable",
+        "inside": true
+      },
+      {
+        "from": "Cost is approximately Rs. 30 per meal.",
+        "to": "One meal costs approximately 30 rupees.",
+        "inside": true
+      },
+      {
+        "from": "has spoken several times about how women should be allowed",
+        "to": "has said several times that women should be allowed",
+        "inside": true
+      },
+      {
+        "from": "encourages and promotes high standards",
+        "to": "promotes high standards",
+        "inside": true
+      },
+      {
+        "from": "ethical, and non-secular differences",
+        "to": "ethical, and religious differences",
+        "inside": true
+      },
+      {
+        "from": "the academic achievements of his family members",
+        "to": "the academic achievements of the members of Syedna’s family",
+        "inside": true
+      },
+      {
+        "from": "Syedna Fakhruddin Saheb and his predecessors",
+        "to": "Syedna Fakhruddin Saheb and the Syednas before him",
+        "inside": true
+      },
+      {
+        "from": "to watch “Glimpses from the Taqreeb Conference 2017”, a video that sums up the event.)",
+        "to": "to watch the video “Glimpses of the Taqreeb Conference 2017”. It is a summary of the event.",
+        "inside": true
+      },
+      {
+        "from": "QJSP has awarded scholarships and loans for both of his kids, which were soon properly paid back",
+        "to": "QJSP has given scholarships and loans to both children of this man, and the loans were soon fully paid back",
+        "inside": true
+      },
+      {
+        "from": "presenting the plate of",
+        "to": "presenting the plaque of",
+        "inside": true
+      },
+      {
+        "from": "holding the silver plate of",
+        "to": "holding the silver plaque of",
+        "inside": true
+      },
+      {
+        "from": "The Dalai Lama with his hands pressed together, beside",
+        "to": "The Dalai Lama with folded hands, next to",
+        "inside": true
+      },
+      {
+        "from": "A speaker in white and a gold-patterned cap addressing the seminar",
+        "to": "A person speaks at the seminar. The clothes are white, and the cap has a golden pattern"
+      },
+      {
+        "from": "was delivered by Dr. Fehmida Chipty on 12mi raat of Ramadaan",
+        "to": "was given by Dr. Fehmida Chipty. It took place on the 12th night of Ramadan",
+        "inside": true
+      },
+      {
+        "from": "The mission is to educate, engage, and empower the community to improve their health.",
+        "to": "The aim is to teach the community about health, to involve people, and to help them improve their health.",
+        "inside": true
+      },
+      {
+        "from": "Mind-Body Skills Group Facilitator & Mindfulness Practitioner",
+        "to": "leader of groups that learn skills for mind and body, and teacher of inner calm",
+        "inside": true
+      },
+      {
+        "from": "in case you missed it, please",
+        "to": "if you could not watch it, please",
+        "inside": true
+      },
+      {
+        "from": "and talking before the session",
+        "to": "and conversations among the guests before the session",
+        "inside": true
+      },
+      {
+        "from": "filling in the Taqreeb Conference Submission Form below",
+        "to": "filling in the application form for the Taqreeb Conference below",
+        "inside": true
+      },
+      {
+        "from": ", as theorized and practiced, historically and today",
+        "to": ", in theory and in practice, in the past and today",
+        "inside": true
+      },
+      {
+        "from": "the detailed CALL FOR PAPERS below",
+        "to": "the detailed invitation to submit research papers below",
+        "inside": true
+      },
+      {
+        "from": "from the sages of medieval India",
+        "to": "from the saints of medieval India",
+        "inside": true
+      },
+      {
+        "from": "what have been the points of failure historically and today where community relations have broken down and even disintegrated into violence",
+        "to": "where have the relations between communities failed, in the past and today? Where have they even turned into violence",
+        "inside": true
+      },
+      {
+        "from": "arriving on foot, a man in a grey suit and a monk holding his hands, with",
+        "to": "arriving on foot. A man in a grey suit and a Buddhist monk are holding his hands, with",
+        "inside": true
+      },
+      {
+        "from": "holding a gift, beside",
+        "to": "with a gift in his hands, next to",
+        "inside": true
+      },
+      {
+        "from": "making a point as a panellist, a laptop open in front of him",
+        "to": "is speaking as a member of the panel, with an open laptop in front of him",
+        "inside": true
+      },
+      {
+        "from": "handing a book to a panellist wrapped in a shawl",
+        "to": "giving a book to a panellist who is wearing a shawl",
+        "inside": true
+      },
+      {
+        "from": "portraits of the speakers and the time of each",
+        "to": "portraits of the speakers and the time of each speech",
+        "inside": true
+      },
+      {
+        "from": "Ideas of Harmonious Coexistence, Religions and Philosophies of India",
+        "to": "Ideas of Harmonious Coexistence: Religions and Philosophies of India",
+        "inside": true
+      },
+      {
+        "from": "preventive health, movement, nutrition, mindfulness and creative reflection",
+        "to": "preventive health, exercise, nutrition, inner calm and creative thinking",
+        "inside": true
+      },
+      {
+        "from": "nutrition and creative reflection",
+        "to": "nutrition and creative thinking",
+        "inside": true
+      },
+      {
+        "from": "Our Wellness vertical brings together",
+        "to": "Our Wellness program brings together",
+        "inside": true
+      },
+      {
+        "from": "structured coaching, art, movement or community gathering",
+        "to": "structured coaching, art, exercise or community gathering",
+        "inside": true
+      },
+      {
+        "from": "The vertical is designed",
+        "to": "The program is designed",
+        "inside": true
+      },
+      {
+        "from": "not one-off interventions",
+        "to": "not by help that is given only once",
+        "inside": true
+      },
+      {
+        "from": "offering a safe, non-judgemental space for self-awareness, healing and connection",
+        "to": "offering a safe place where nobody is criticised, for self-awareness, healing and connection",
+        "inside": true
+      },
+      {
+        "from": "art-making, sharing and reflection",
+        "to": "art-making, sharing and quiet thinking",
+        "inside": true
+      },
+      {
+        "from": ", and also has a Master’s in Arabic literature from University College London",
+        "to": ". Syedna Fakhruddin also has a Master’s degree in Arabic literature from University College London",
+        "inside": true
+      },
+      {
+        "from": "Design courses that educate students about the writings and activism of",
+        "to": "Create courses that teach students about the writings and the work of",
+        "inside": true
+      },
+      {
+        "from": "with regard to interfaith and intercommunal relations",
+        "to": "about relations between religions and between communities",
+        "inside": true
+      },
+      {
+        "from": "Pandit Jawaharlal Nehru, the multi-religious, multi-lingual, multi-ethnic and multi-cultural society of India represents a rich tapestry of ideas",
+        "to": "Pandit Jawaharlal Nehru. All this shows that the society of India, with its many religions, languages, peoples and cultures, is rich in ideas",
+        "inside": true
+      },
+      {
+        "from": "screenings, referrals, teleconsultation",
+        "to": "screenings, sending patients to specialists, teleconsultation",
+        "inside": true
+      },
+      {
+        "from": "Sessions are experiential and child-centred rather than rote-based, organised",
+        "to": "Sessions are based on experience and centred on the child, and not on memorising; they are organised",
+        "inside": true
+      },
+      {
+        "from": "at the mother and child health camp, each with counsellor follow-up",
+        "to": "at the mother and child health camp. Afterwards a counsellor stayed in contact with every family",
+        "inside": true
+      },
+      {
+        "from": "A smiling member of the camp team, in glasses and a lanyard, rests her hand",
+        "to": "A smiling woman from the camp team rests her hand",
+        "inside": true
+      },
+      {
+        "from": "Sr Adv Yusuf Muchhala",
+        "to": "Senior Advocate Yusuf Muchhala",
+        "inside": true
+      },
+      {
+        "from": "Together for Good — cross-community collaboration",
+        "to": "Together for the good of all — cross-community collaboration",
+        "inside": true
+      },
+      {
+        "from": "Structured gatherings bring together leaders, educators, NGO professionals and community members to identify shared challenges, map local resources and shape cooperative responses",
+        "to": "Leaders, educators, NGO professionals and community members meet at planned gatherings. There they identify shared challenges, map local resources and plan what they can do together",
+        "inside": true
+      },
+      {
+        "from": "interfaith collaboration and lived-experience leadership",
+        "to": "interfaith collaboration, and leadership by people who have faced such difficulties themselves",
+        "inside": true
+      },
+      {
+        "from": "Outreach is the connective tissue of our work:",
+        "to": "Outreach is the link that holds all our work together:",
+        "inside": true
+      },
+      {
+        "from": "who build trust street by street",
+        "to": "who win the trust of the people in every street",
+        "inside": true
+      },
+      {
+        "from": "is the connective tissue of Zahra Hasanaat's work",
+        "to": "is the link that holds all of Zahra Hasanaat's work together",
+        "inside": true
+      },
+      {
+        "from": "have appropriated this word over the years",
+        "to": "have adopted this word over the years",
+        "inside": true
+      },
+      {
+        "from": "focus efforts on identifying the common areas",
+        "to": "focus efforts on finding the beliefs and values that they share",
+        "inside": true
+      },
+      {
+        "from": "These movements frequently drew upon the philosophy and history of the Fatimid Caliph-Imams – to whom the Dawoodi Bohras trace their heritage – to articulate a universal and divine origin to all sects and beliefs.",
+        "to": "These movements were often inspired by the philosophy and history of the Fatimid Caliph-Imams. The religious heritage of the Dawoodi Bohras comes from these Imams. The movements taught that all sects and beliefs have one universal and divine origin.",
+        "inside": true
+      },
+      {
+        "from": "one from respected community member",
+        "to": "one from a respected person of your community",
+        "inside": true
+      },
+      {
+        "from": "will be structured as an interest-free soft student loan",
+        "to": "will be an interest-free loan to the student",
+        "inside": true
+      },
+      {
+        "from": "is Awarded in Recognition of Outstanding Efforts in Building Bridges and Promoting Peace",
+        "to": "is given to people who have done outstanding work to bring communities closer and to promote peace",
+        "inside": true
+      },
+      {
+        "from": "Mental Health Matters!",
+        "to": "Mental Health Is Important!",
+        "inside": true
+      },
+      {
+        "from": "Mustafa is a first-generation student with a bright younger sister, Fatema, in a single-mother family from a low socioeconomic status.",
+        "to": "Mustafa is the first in his family to study. He has an intelligent younger sister, Fatema. Their mother raises the two children alone, and the family has little money.",
+        "inside": true
+      },
+      {
+        "from": "What is high blood pressure or hypertension?",
+        "to": "What is high blood pressure?",
+        "inside": true
+      },
+      {
+        "from": "who struggles to make ends meet for her three children",
+        "to": "who can hardly earn enough to raise her three children",
+        "inside": true
+      },
+      {
+        "from": "at Rosie's Place, a homeless shelter for women in Boston, Massachusetts.",
+        "to": "at Rosie's Place in Boston, Massachusetts. Rosie's Place is a shelter for women who have no home.",
+        "inside": true
+      },
+      {
+        "from": "ensure every application is addressed from start to finish within 24-48 hours",
+        "to": "make sure that every application is examined and answered within 24-48 hours",
+        "inside": true
+      },
+      {
+        "from": "he recited two verses attributed to Imam Ali SA in which he defines",
+        "to": "he recited two lines of poetry that are attributed to Maulana Ali SA, in which he defines",
+        "inside": true
+      },
+      {
+        "from": "who is very bright as evident by the awards he’s won",
+        "to": "who is very intelligent, as we can see from the awards he has won",
+        "inside": true
+      },
+      {
+        "from": "(acid reflux or heartburn)",
+        "to": "(stomach acid that rises and causes a burning feeling in the chest)",
+        "inside": true
+      },
+      {
+        "from": "Mind-Body Skills & Mindfulness:",
+        "to": "Mind-Body Skills and Peace of Mind:",
+        "inside": true
+      },
+      {
+        "from": "Awareness, Mindfulness, Activity and Nutrition",
+        "to": "Awareness, Peace of Mind, Activity and Nutrition",
+        "inside": true
+      },
+      {
+        "from": "have increasingly taken hold",
+        "to": "have become more and more common",
+        "inside": true
+      },
+      {
+        "from": "issues of intra-societal and intra-faith relationships, interreligious and intercommunal co-existence",
+        "to": "issues of relations within one society and among followers of the same religion, of peaceful life together of religions and of communities",
+        "inside": true
+      },
+      {
+        "from": "as well as its aims and goals historically and today",
+        "to": "as well as its purpose historically and today",
+        "inside": true
+      },
+      {
+        "from": "how do notions such as ‘tolerance’ and ‘patience’ versus those such as ‘acceptance,’ ‘appreciation’ and ‘understanding’ shape such definitions",
+        "to": "how do ideas such as ‘tolerance’ and ‘patience’ on the one hand, and ideas such as ‘acceptance,’ ‘appreciation’ and ‘understanding’ on the other hand, shape such definitions",
+        "inside": true
+      },
+      {
+        "from": "political and caste fault lines of society",
+        "to": "political and caste divisions in society",
+        "inside": true
+      },
+      {
+        "from": "The Dalai Lama arriving on foot, a man in a grey suit and a monk holding his hands, with Syedna Taher Fakhruddin TUS walking at the right",
+        "to": "The Dalai Lama is arriving on foot. A man in a grey suit and a monk are walking beside him and holding his hands. Syedna Taher Fakhruddin TUS is walking at the right",
+        "inside": true
+      },
+      {
+        "from": "encouraging slow attention, tactile creation and face-to-face connection",
+        "to": "encouraging slow attention, making things by hand and face-to-face connection",
+        "inside": true
+      },
+      {
+        "from": "Hapkido costs Rs 2,000 per month for eight classes, with fee waivers so no one is excluded for financial reasons",
+        "to": "The Hapkido fee is Rs 2,000 per month for eight classes. Those who cannot pay get a reduced fee or pay nothing, so that no one is excluded for financial reasons",
+        "inside": true
+      },
+      {
+        "from": "He was personally trained in Islamic sciences, Fatimid philosophy and the heritage of his predecessors by his father, His Holiness Syedna Khuzaima Qutbuddin Saheb, founder of Zahra Hasanaat. With hands-on experience in finance and agricultural development, he founded and led",
+        "to": "His father, His Holiness Syedna Khuzaima Qutbuddin Saheb, himself gave him training in Islamic sciences, Fatimid philosophy and the heritage of the earlier Syednas. Syedna Khuzaima Qutbuddin Saheb founded Zahra Hasanaat. His Holiness Syedna Taher Fakhruddin Saheb has practical experience in finance and agricultural development. He established and led",
+        "inside": true
+      },
+      {
+        "from": "Some of their family suffer from addiction, resulting in an inability to contribute to the income.",
+        "to": "Because of addiction, some of their relatives cannot contribute to the income.",
+        "inside": true
+      },
+      {
+        "from": "Rasulullah SA has said “fast and you shall be healthy” (",
+        "to": "It is a saying of Rasulullah SA: “Fast, and you will be healthy” (",
+        "inside": true
+      },
+      {
+        "from": "sumu tasihhu",
+        "inside": true
+      },
+      {
+        "from": "They have two children, Aakarshin 1.5 and Pramod 9.",
+        "to": "They have two children: their daughter Aakarshin is 1.5 years old, and Pramod is 9.",
+        "inside": true
+      },
+      {
+        "from": "At the Humrahe Khair 2025 conference, guests of different faiths",
+        "to": "At the 2025 conference of Humrahe Khair, guests of different faiths",
+        "inside": true
+      },
+      {
+        "from": "The major Humrahe Khair conference brought together",
+        "to": "Humrahe Khair held a major conference. It brought together",
+        "inside": true
+      },
+      {
+        "from": "a Marathi article on the Zahra Hasanaat Center, outlining the various activities including interfaith taqreeb",
+        "to": "a Marathi article about the center of Zahra Hasanaat. It describes the various activities, including interfaith taqreeb",
+        "inside": true
+      },
+      {
+        "from": "begin working full time as a seamstress after the class ends",
+        "to": "start to work full time as a tailor after the class ends",
+        "inside": true
+      },
+      {
+        "from": "which has carried it from dialogue toward shared service",
+        "to": "which leads it from dialogue toward shared service",
+        "inside": true
+      },
+      {
+        "from": "Taqreeb conference entitled",
+        "to": "Taqreeb conference, on the subject of",
+        "inside": true
+      },
+      {
+        "from": "took place at Jawaharlal Nehru University, December 27-28 2017. (",
+        "to": ", took place at Jawaharlal Nehru University on December 27-28 2017.",
+        "inside": true
+      },
+      {
+        "from": "took place at Jawaharlal Nehru University, December 27-28 2017.",
+        "to": ", took place at Jawaharlal Nehru University on December 27-28 2017.",
+        "inside": true
+      },
+      {
+        "from": "It takes long-term, relationship-centred work.",
+        "to": "This needs long-term work that is based on relationships.",
+        "inside": true
+      },
+      {
+        "from": "are not peripheral extras",
+        "to": "are a central part of our work",
+        "inside": true
+      },
+      {
+        "from": "in a pale blue dupatta",
+        "to": "in a light blue dupatta",
+        "inside": true
+      },
+      {
+        "from": "in a pale blue headscarf",
+        "to": "in a light blue headscarf",
+        "inside": true
+      },
+      {
+        "from": "in a pale waistcoat",
+        "to": "in a light-coloured waistcoat",
+        "inside": true
+      },
+      {
+        "from": "The programme received its first institutional education grant, a seed grant from The Circle India (Teach For India)",
+        "to": "The programme received its first institutional education grant from The Circle India (Teach For India). This grant helped the programme to begin",
+        "inside": true
+      },
+      {
+        "from": "with the blessings, guidance and patronage of Syedna Qutbuddin's RA successor, Syedna Taher Fakhruddin TUS.",
+        "to": "with the blessings, guidance and patronage of Syedna Taher Fakhruddin TUS. He is the successor of Syedna Qutbuddin RA.",
+        "inside": true
+      },
+      {
+        "from": "May Allah give Syedna Qutbuddin RA the highest position in Janaat-e-firdosh and long life till Qiyamaat to his successor Syedna Fakhruddin TUS.",
+        "to": "Our prayer for Syedna Qutbuddin RA: May Allah give him the highest position in Janaat-e-firdosh. Our prayer for his successor Syedna Fakhruddin TUS: May Allah give him a long life till Qiyamaat.",
+        "inside": true
+      },
+      {
+        "from": "“Gandhiji gave us the gift of freedom”, said Syedna Taher Fakhruddin TUS at the inaugural function",
+        "to": "“Gandhiji gave us the gift of freedom”: Syedna Taher Fakhruddin TUS gave this speech at the inaugural function",
+        "inside": true
+      },
+      {
+        "from": ",” said Syedna Taher Fakhruddin TUS, at the inaugural function",
+        "to": ".” Syedna Taher Fakhruddin TUS gave this speech at the inaugural function",
+        "inside": true
+      },
+      {
+        "from": "of Qutbuddin Maula RA: to do",
+        "to": "that Qutbuddin Maula RA had: to do",
+        "inside": true
+      },
+      {
+        "from": "in the saya of Roza of Syedna Khuzaima Qutbuddin Saheb RA, inviting people of all faiths and creeds for Niyaaz with the",
+        "to": "in the shade of the Rauza of Syedna Khuzaima Qutbuddin RA. Syedna Taher Fakhruddin TUS invited the people of every religion to the Niyaaz meal, with the",
+        "inside": true
+      },
+      {
+        "from": "conveyed to Dr. Kalam the greetings and prayers of Syedna Qutbuddin TUS and also conveyed to him Syedna’s vision for education in the community and society in general through",
+        "to": "told Dr. Kalam that Syedna Qutbuddin TUS had sent him greetings and prayers. He also explained to him Syedna’s vision for education in the community and in society in general through",
+        "inside": true
+      },
+      {
+        "from": "Rita remains infectiously positive",
+        "to": "Rita stays cheerful and gives hope to those around her",
+        "inside": true
+      },
+      {
+        "from": "They have a ground plus one living and her mother-in-law",
+        "to": "They live in a house with two floors. Her mother-in-law",
+        "inside": true
+      },
+      {
+        "from": "medi-claim",
+        "to": "mediclaim",
+        "inside": true
+      },
+      {
+        "from": "24mi raat of Shawwal",
+        "to": "24th night of Shawwal",
+        "inside": true
+      },
+      {
+        "from": "She practices with the goal of helping patients understand",
+        "to": "Her goal as a doctor is to help patients understand",
+        "inside": true
+      },
+      {
+        "from": "Along with this, QJSP has awarded both his children with grants and loans",
+        "to": "In addition, both his children have received grants and loans from QJSP",
+        "inside": true
+      },
+      {
+        "from": "She is married to her husband of 11 years who is a rickshaw driver.",
+        "to": "She has been married for 11 years, and her husband is a rickshaw driver.",
+        "inside": true
+      },
+      {
+        "from": "attend school again and major in the humanities",
+        "to": "study again and take a degree in arts subjects",
+        "inside": true
+      },
+      {
+        "from": "The organization managed to get one built at the cost of 8k instead, demonstrative of the problem-solving and frugal attitude Zahra Hasanaat adopts for economic matters",
+        "to": "Instead, the organization built a handcart for 8k, which shows how Zahra Hasanaat solves problems and uses money carefully",
+        "inside": true
+      },
+      {
+        "from": "all the other taxing treatments she had already undertaken",
+        "to": "all the other difficult treatments that she had already gone through",
+        "inside": true
+      },
+      {
+        "from": "with a minor in Accounting",
+        "to": "and her second subject was Accounting",
+        "inside": true
+      },
+      {
+        "from": "She is noted to be a remarkably bright and smart student",
+        "to": "She is known as a very intelligent young woman",
+        "inside": true
+      },
+      {
+        "from": "send their reapplication correctly every time without prompting",
+        "to": "send their reapplication correctly every time on their own",
+        "inside": true
+      },
+      {
+        "from": "Poverty is not a fixed condition",
+        "to": "Poverty is not a permanent state",
+        "inside": true
+      },
+      {
+        "from": "meaning Together for Good",
+        "to": "which means together for the good of all",
+        "inside": true
+      },
+      {
+        "from": "Together for Good — a cross-sector gathering",
+        "to": "Together for the good of all — a cross-sector gathering",
+        "inside": true
+      },
+      {
+        "from": "contact the Qutbi Jubilee Scholarship Program directly at",
+        "to": "please write directly to the Qutbi Jubilee Scholarship Program:",
+        "inside": true
+      },
+      {
+        "from": "Syedna Taher Fakhruddin TUS met with the Honourable President of India, His Excellency Shri Pranab Mukherjee, at Rashtrapati Bhavan in New Delhi",
+        "to": "the meeting of Syedna Taher Fakhruddin TUS with the Honourable President of India, His Excellency Shri Pranab Mukherjee, took place at Rashtrapati Bhavan in New Delhi",
+        "inside": true
+      },
+      {
+        "from": "Dai-l-Mutlaq",
+        "to": "Da'i al-Mutlaq",
+        "inside": true
+      },
+      {
+        "from": "Dai",
+        "to": "Da'i",
+        "inside": true
+      },
+      {
+        "from": "Duat Mutlaqeen",
+        "to": "Da'is",
+        "inside": true
+      },
+      {
+        "from": "Mazoon-l-Mutlaq",
+        "to": "Mazoon al-Mutlaq",
+        "inside": true
+      },
+      {
+        "from": "wafaat",
+        "to": "passing away",
+        "inside": true
+      },
+      {
+        "from": "Iftitah",
+        "to": "inauguration",
+        "inside": true
+      },
+      {
+        "from": "Raudat",
+        "to": "Rauzat",
+        "inside": true
+      },
+      {
+        "from": "Roza",
+        "to": "Rauza",
+        "inside": true
+      },
+      {
+        "from": "Urus",
+        "to": "Urs",
+        "inside": true
+      },
+      {
+        "from": "saya",
+        "to": "shade",
+        "inside": true
+      },
+      {
+        "from": "niyat",
+        "to": "intention",
+        "inside": true
+      },
+      {
+        "from": "fitnat",
+        "to": "fitna",
+        "inside": true
+      },
+      {
+        "from": "God loves him who helps his children",
+        "to": "Allah loves the person who helps them",
+        "inside": true
+      }
+    ],
+    "corrections": [
+      {
+        "language": "hi",
+        "from": "ताहिर",
+        "to": "ताहेर"
+      },
+      {
+        "language": "hi",
+        "from": "फ़ख़रुद्दीन",
+        "to": "फखरुद्दीन"
+      },
+      {
+        "language": "hi",
+        "from": "फखरूद्दीन",
+        "to": "फखरुद्दीन"
+      },
+      {
+        "language": "hi",
+        "from": "सैफ़ुद्दीन",
+        "to": "सैफुद्दीन"
+      },
+      {
+        "language": "hi",
+        "from": "ख़ुज़ैमा",
+        "to": "खुज़ैमा"
+      },
+      {
+        "language": "hi",
+        "from": "खुजैमा",
+        "to": "खुज़ैमा"
+      },
+      {
+        "language": "hi",
+        "from": "कुतबी",
+        "to": "कुतुबी"
+      },
+      {
+        "language": "hi",
+        "from": "तक़रीब",
+        "to": "तकरीब"
+      },
+      {
+        "language": "hi",
+        "from": "जयंती छात्रवृत्ति",
+        "to": "जुबली छात्रवृत्ति"
+      },
+      {
+        "language": "hi",
+        "from": "जुबली छात्रवृत्ति कार्यक्रम",
+        "to": "जुबली स्कॉलरशिप प्रोग्राम"
+      },
+      {
+        "language": "hi",
+        "from": "हारमनी",
+        "to": "हार्मनी"
+      },
+      {
+        "language": "hi",
+        "from": "हार्मोनी",
+        "to": "हार्मनी"
+      },
+      {
+        "language": "hi",
+        "from": "हार्मनी पुरस्कार",
+        "to": "हार्मनी प्राइज़"
+      },
+      {
+        "language": "hi",
+        "from": "सद्भाव पुरस्कार",
+        "to": "हार्मनी प्राइज़"
+      },
+      {
+        "language": "hi",
+        "from": "Covid",
+        "to": "कोविड"
+      },
+      {
+        "language": "mr",
+        "from": "सैयदना",
+        "to": "सय्यदना",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "सैय्यदना",
+        "to": "सय्यदना",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "सय्यदना ताहिर",
+        "to": "सय्यदना ताहेर",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "कुत्बुद्दीन",
+        "to": "कुतुबुद्दीन",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "कुतबुद्दीन",
+        "to": "कुतुबुद्दीन",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "खुझैमा",
+        "to": "खुजैमा",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "मजून",
+        "to": "माझून",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "मझून",
+        "to": "माझून",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "माजून",
+        "to": "माझून",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "मुत्लाक",
+        "to": "मुतलक",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "फातिमा",
+        "to": "फातेमा",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "नियाझ",
+        "to": "नियाज",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "रौझ",
+        "to": "रौज",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "क्यूजेएसपी",
+        "to": "QJSP",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "जयंती शिष्यवृत्ती",
+        "to": "ज्युबिली शिष्यवृत्ती",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "जुबली",
+        "to": "ज्युबिली",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "हार्मनी पुरस्कार",
+        "to": "सलोखा पुरस्कार",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "हार्मनी प्राइज",
+        "to": "सलोखा पुरस्कार",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "प्रणव मुखर्जी",
+        "to": "प्रणब मुखर्जी",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "AMAN च्या",
+        "to": "अमनच्या",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "AMAN",
+        "to": "अमन",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "शिंपणकाम",
+        "to": "शिवणकाम",
+        "endings": true
+      },
+      {
+        "language": "mr",
+        "from": "हॅपकिडो",
+        "to": "हापकिडो",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "ઝહરા હસનાટ",
+        "to": "ઝહરા હસનાત",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "કુત્બુદ્દીન",
+        "to": "કુતુબુદ્દીન",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "કુતબુદ્દીન",
+        "to": "કુતુબુદ્દીન",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "મઝૂન",
+        "to": "માઝૂન",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "મજૂન",
+        "to": "માઝૂન",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "માજૂન",
+        "to": "માઝૂન",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "ન્યાઝ",
+        "to": "નિયાઝ",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "મજાર-એ-",
+        "to": "મઝાર-એ-",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "મજાર સીવણ",
+        "to": "મઝાર સીવણ",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "બોહરા",
+        "to": "વ્હોરા",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "સલ્લલ્લાહુ અલયહિ વ સલ્લમ",
+        "to": "SA",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "ક્યૂજેએસપી",
+        "to": "QJSP",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "ક્યુજેએસપી",
+        "to": "QJSP",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "હાર્મની પ્રાઇઝ",
+        "to": "હાર્મની પુરસ્કાર",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "સંવાદિતા પુરસ્કાર",
+        "to": "હાર્મની પુરસ્કાર",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "આપણે શું કરીએ છીએ",
+        "to": "અમે શું કરીએ છીએ",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "આપણો અભિગમ",
+        "to": "અમારો અભિગમ",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "આપણા મૂળ",
+        "to": "અમારા મૂળ",
+        "endings": true
+      },
+      {
+        "language": "gu",
+        "from": "આપણું વિઝન",
+        "to": "અમારું વિઝન",
+        "endings": true
+      },
+      {
+        "language": "ur",
+        "from": "صلی اللہ علیہ وسلم",
+        "to": "SA"
+      },
+      {
+        "language": "ur",
+        "from": "صلی اللہ علیہ وآلہ وسلم",
+        "to": "SA"
+      },
+      {
+        "language": "ur",
+        "from": "علی رضی اللہ عنہ",
+        "to": "علی علیہ السلام"
+      },
+      {
+        "language": "ur",
+        "from": "فخرالدین",
+        "to": "فخر الدین"
+      },
+      {
+        "language": "ur",
+        "from": "ابدالی",
+        "to": "عبد علی"
+      },
+      {
+        "language": "ur",
+        "from": "بنصاحبہ",
+        "to": "بین صاحبہ"
+      },
+      {
+        "language": "ur",
+        "from": "کیو جے ایس پی",
+        "to": "QJSP"
+      },
+      {
+        "language": "ur",
+        "from": "ہارمنی",
+        "to": "ہارمونی"
+      },
+      {
+        "language": "ur",
+        "from": "سلح کل",
+        "to": "صلح کل"
+      },
+      {
+        "language": "ur",
+        "from": "پرناب",
+        "to": "پرنب"
+      },
+      {
+        "language": "ur",
+        "from": "لوکیش منی",
+        "to": "لوکیش مونی"
+      },
+      {
+        "language": "ur",
+        "from": "تھانے میں",
+        "to": "تھانے شہر میں"
+      },
+      {
+        "language": "ur",
+        "from": "تھانے کی",
+        "to": "تھانے شہر کی"
+      },
+      {
+        "language": "ur",
+        "from": "تھانے کے",
+        "to": "تھانے شہر کے"
+      },
+      {
+        "language": "ur",
+        "from": "تھانے کو",
+        "to": "تھانے شہر کو"
+      },
+      {
+        "language": "ur",
+        "from": "تھانے سے",
+        "to": "تھانے شہر سے"
+      },
+      {
+        "language": "ur",
+        "from": "تھانے منتقل",
+        "to": "تھانے شہر منتقل"
+      },
+      {
+        "language": "ur",
+        "from": "ویبنار",
+        "to": "ویبینار"
+      },
+      {
+        "language": "ur",
+        "from": "ویبنرز",
+        "to": "ویبینارز"
+      },
+      {
+        "language": "ur",
+        "from": "ویبینرز",
+        "to": "ویبینارز"
+      },
+      {
+        "language": "ur",
+        "from": "Hapkido",
+        "to": "ہاپکیڈو"
+      },
+      {
+        "language": "ur",
+        "from": "Covid",
+        "to": "کووڈ"
+      },
+      {
+        "language": "ur",
+        "from": "کوویڈ",
+        "to": "کووڈ"
+      }
+    ]
+  },
   "labels": {
     "backToStories": "All Stories",
     "shareStory": "Share this story",

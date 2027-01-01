@@ -7,7 +7,9 @@ import React, { createContext, useContext } from 'react';
 import { useRouter } from 'next/compat/router';
 import QuickSearch from './QuickSearch';
 import SiteLink, { Email } from './SiteLink';
-import ViewSettings from './ViewSettings';
+import Languages, { LanguageNames } from './Languages';
+import ViewSettings, { wordsOf } from './ViewSettings';
+import { offeredBy } from '../lib/languages.mjs';
 import { Instagram, Outward } from './icons';
 import { link } from '../lib/url';
 
@@ -20,6 +22,8 @@ export type SiteSettings = {
   button?: { label?: string; href?: string };
   /** the words of the panel under the cog */
   view?: { title?: string; letters?: string; contrast?: string; colours?: string; plain?: string; still?: string; reset?: string };
+  /** the languages that Google translates the site into (lib/languages.mjs), and what it gets wrong by itself */
+  languages?: { title?: string; offered?: { language?: string }[]; note?: string; missing?: string; english?: string };
   footer: {
     brandText: string;
     contactEmail: string;
@@ -119,10 +123,12 @@ export function Header({ site }: { site: SiteSettings }) {
   const router = useRouter(); // none in the site editor's tests
   const shown = useContext(Here);
   const here = shown || (router ? String(router.query.slug || router.pathname.slice(1) || 'index') : undefined);
+  // the lens, and the globe and the cog if the site has them: so many signs stand at the end of the bar (styles/shell.css)
+  const signs = [true, offeredBy(site).length, wordsOf(site).title].filter(Boolean).length;
   return (
-    <header className="site-header">
+    <header className={`site-header signs--${signs}`}>
       <div className="container">
-        <div className="site-title">
+        <div className="site-title" translate="no">
           <a href={link('index.html')}>{site.siteTitle}</a>
         </div>
         {/* site.js makes this a button. Until then, or without it, its address shows the menu (see shell.css) */}
@@ -133,6 +139,7 @@ export function Header({ site }: { site: SiteSettings }) {
         </a>
         <nav className="site-nav" id="mainNav" aria-label="Main navigation">
           <NavList items={site.nav} here={here} />
+          <LanguageNames site={site} />
           <BarButton site={site} here={here} />
           <noscript>
             <a href="#main">Close the menu</a>
@@ -140,6 +147,7 @@ export function Header({ site }: { site: SiteSettings }) {
         </nav>
         <BarButton site={site} here={here} />
         <QuickSearch site={site} />
+        <Languages site={site} />
         <ViewSettings site={site} />
       </div>
       <div className="reading-line" aria-hidden="true"></div>
@@ -154,7 +162,7 @@ export function Footer({ site }: { site: SiteSettings }) {
       <div className="container">
         <div className="footer-grid">
           <div className="footer-brand">
-            <h2>{site.siteTitle}</h2>
+            <h2 translate="no">{site.siteTitle}</h2>
             <p>{brandText}</p>
           </div>
           {columns?.map((col, i) => (
@@ -199,9 +207,12 @@ export function Footer({ site }: { site: SiteSettings }) {
 
 export default function Layout({
   site,
+  english,
   children,
 }: {
   site: SiteSettings;
+  /** Its words stay in English, whatever language someone has chosen: no machine translates them (public/languages.js) */
+  english?: boolean | null;
   children: React.ReactNode;
 }) {
   return (
@@ -210,7 +221,7 @@ export default function Layout({
         Skip to content
       </a>
       <Header site={site} />
-      <main id="main" tabIndex={-1}>
+      <main id="main" tabIndex={-1} {...(english && { translate: 'no', 'data-english': site.languages?.english })}>
         {children}
         {/* comes into view after the first screenful and stays above the footer, by the styles alone */}
         <div className="to-top">

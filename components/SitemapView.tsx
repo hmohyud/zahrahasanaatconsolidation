@@ -83,7 +83,7 @@ export default function SitemapView({ site, columns, others = [], stories }: { s
               <div>
                 {byLetter(stories).map(([letter, list]) => (
                   <section key={letter}>
-                    <h3>{letter}</h3>
+                    <h3 translate="no">{letter}</h3>
                     <ul>
                       {list.map((s, i) => (
                         <li key={i}>

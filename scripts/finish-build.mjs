@@ -13,6 +13,8 @@
  *     the part of the stylesheet that the page needs (scripts/page-styles.mjs),
  *     and the address of the site's script as it is now; and where the page begins,
  *     what puts a visitor's own settings on it (public/view.js);
+ *   - what the settings know about the site in other languages: names, clearer English for words that Google Translate
+ *     misunderstands, and what is to be put right in its answers (languages.json, for public/languages.js);
  *   - robots.txt, and sitemap.xml with the pages the site's own search lists.
  *
  * It only ever writes inside out/.
@@ -23,6 +25,7 @@ import path from 'path';
 import { Script } from 'vm';
 import matter from 'gray-matter';
 import sharp from 'sharp';
+import { LANGUAGES, lettersOf } from '../lib/languages.mjs';
 import pageStyles from './page-styles.mjs';
 import sharpened, { SECOND, safari, safariHere } from './sharp-drawings.mjs';
 import sharePictures, { drawnWith, takeTurns, HIGH, WIDE } from './share-pictures.mjs';
@@ -75,7 +78,8 @@ ${LISTED ? '' : '<meta name="robots" content="noindex, nofollow">\n'}${HOME && p
 
 /* ---- pictures for shared links ---- */
 
-const { look } = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'settings', 'site.json'), 'utf8'));
+const settings = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'settings', 'site.json'), 'utf8'));
+const { look } = settings;
 const drawn = sharePictures(look);
 const share = path.join(OUT, 'assets', 'share');
 fs.mkdirSync(share, { recursive: true });
@@ -174,6 +178,11 @@ function missing(faces, address) {
   });
 }
 
+const ask = async (address) => {
+  const answer = await fetch(address, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36' }, signal: AbortSignal.timeout(15000) });
+  return answer.ok ? (await answer.text()).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '') : '';
+};
+
 /** A connection that breaks while the site is built leaves half a list, and the site would go out in the
     wrong letters. Then the list is fetched again; without a whole one there is no new site. */
 const lists = new Map();
@@ -184,13 +193,17 @@ async function wholeList(css, address) {
     if (go > 5) throw new Error(`Google's list of fonts lacks ${missing(faces, address).join(', ')}. Build the site again.`);
     if (go > 1) await new Promise((done) => setTimeout(done, go * 1000));
     try {
-      const answer = await fetch(address, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36' }, signal: AbortSignal.timeout(15000) });
-      if (answer.ok) faces = facesIn((await answer.text()).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, ''));
+      faces = facesIn(await ask(address));
     } catch { /* again */ }
   }
   lists.set(address, faces);
   return faces;
 }
+
+// Each of the other languages stands in their list by its own name and in its own letters (lib/languages.mjs). Those are a few
+// kilobytes, which a browser only fetches when it shows the list; if Google has none for us, it takes the letters of the device
+let inTheList;
+const forTheList = async () => (inTheList ??= (await ask(lettersOf(settings)).catch(() => '')).match(/@font-face\s*\{[^}<]*format\('woff2'\)[^}<]*\}/g)?.join('') || '');
 
 let hurried = 0;
 for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
@@ -198,14 +211,16 @@ for (const f of fs.readdirSync(OUT).filter((f) => f.endsWith('.html'))) {
   const list = /<style data-href="(https:\/\/fonts\.googleapis\.com[^"]*)"[^>]*>([\s\S]*?)<\/style>/.exec(html);
   if (!list) continue;
   const faces = await wholeList(list[2], list[1].replace(/&amp;/g, '&'));
+  const names = html.includes(' data-language=') ? await forTheList() : '';
   const fonts = new Set();
   for (const face of faces) {
     const url = EARLY.test(face) && !SLANTED.test(face) && /unicode-range:\s*U\+0000-00FF/i.test(face) && /url\((https:\/\/fonts\.gstatic\.com\/[A-Za-z0-9/._-]+\.woff2)\)/.exec(face);
     if (url) fonts.add(url[1]);
   }
   const early = [...fonts].map((url) => `<link rel="preload" as="font" type="font/woff2" href="${url}" crossorigin="anonymous">`).join('');
-  // a function, so that nothing in the list is read as a replacement pattern
-  fs.writeFileSync(path.join(OUT, f), html.replace(list[0], () => `${early}<style data-href="${list[1]}">${faces.join('')}</style>`));
+  // (the few letters of the names before the page's own typefaces: of two with one name the last counts, and verses need all of Amiri.)
+  // A function, so that nothing in the list is read as a replacement pattern
+  fs.writeFileSync(path.join(OUT, f), html.replace(list[0], () => `${early}<style data-href="${list[1]}">${names}${faces.join('')}</style>`));
   hurried++;
 }
 
@@ -232,8 +247,18 @@ for (const dir of [['_next', 'static', 'media'], ['assets', 'emblems']].map((nam
 
 // For ten minutes a browser uses a file again without asking. So that a new page never meets the script from before,
 // the script has another address when it has changed: site.js?1a2b3c4d (and site.js asks for the others in the same way).
-const [script, view, ...others] = ['site.js', 'view.js', 'settings.js', 'search.js', 'draw.js'].map((name) => fs.readFileSync(path.join(OUT, name), 'utf8'));
-const stamp = createHash('sha256').update([script, view, ...others].join('')).digest('hex').slice(0, 8);
+const [script, view, ...others] = ['site.js', 'view.js', 'settings.js', 'languages.js', 'languages.css', 'search.js', 'draw.js'].map((name) => fs.readFileSync(path.join(OUT, name), 'utf8'));
+const plain = (words) => String(words || '').replace(/\s+/g, ' ').trim(); // copied from a page they may have spaces in them that don't break
+const [clearer, names, corrections] = ['clearer', 'names', 'corrections'].map((list) => settings.languages?.[list] || []);
+/** In other letters: written as Google writes them, and without the marks for the direction, which are copied from a page as well */
+const foreign = (words) => plain(words).normalize('NFC').replace(/[\u200e\u200f\u2066-\u2069]/g, '');
+const known = JSON.stringify({
+  clearer: clearer.map((one) => [plain(one?.from), plain(one?.to), ...(one?.inside ? [1] : [])]).filter(([from]) => from),
+  names: names.map((one) => [plain(one?.name), Object.fromEntries(Object.keys(LANGUAGES).flatMap((code) => (foreign(one?.[code]) ? [[code, foreign(one[code])]] : [])))]),
+  corrections: corrections.map((one) => [one?.language, foreign(one?.from), foreign(one?.to), ...(one?.endings ? [1] : [])]).filter(([, from, to]) => from && to),
+});
+write('languages.json', known);
+const stamp = createHash('sha256').update([script, view, ...others, known].join('')).digest('hex').slice(0, 8);
 
 // What a visitor chose has to be on the page before it is seen, so it doesn't wait for a file: without its comments
 const first = view.replace(/\/\*[^]*?\*\/|(^|\s)\/\/ .*$/gm, '').replace(/\s*\n\s*/g, '\n').trim();

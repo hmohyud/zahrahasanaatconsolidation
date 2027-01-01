@@ -29,7 +29,7 @@ cite { display: block; margin-top: 1mm; font: 8.5pt Inter, Arial, sans-serif; co
 /* ---------- what only works on a screen ---------- */
 body > :not(#__next), #__next > :not(.site-header, main, .site-footer), .site-header .container > :not(.site-title), svg,
 main :is(nav, form, button, dialog, iframe, video, [hidden], [role='navigation'], [aria-hidden='true']),
-.to-top, .story-bar, .related, .more-stories, .themes, .carousel-bar, .portal-wait { display: none; }
+.to-top, .sr-only, .story-bar, .related, .more-stories, .themes, .carousel-bar, .portal-wait { display: none; }
 
 /* ---------- the top of the page ----------
    A letterhead: the name, and beside it the contacts of the footer. At the end of the page they would now and

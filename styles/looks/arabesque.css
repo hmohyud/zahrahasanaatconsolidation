@@ -131,7 +131,7 @@
     min-height: calc(1.84 * var(--unit));
     margin: calc(0.875 * var(--unit) - 2rem) 0 calc(0.95 * var(--unit));
     padding: 0;
-    text-align: left;
+    text-align: start;
   }
   .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child { width: min-content; min-height: 0; font-size: calc(var(--unit) * min(1, 7.6 / var(--longest))); line-height: 0.92; overflow-wrap: normal; }
   .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child:not(:has(+ .topics--list)) { line-height: 1.04; }   /* a y or a g in the first line keeps clear of the second */
@@ -147,7 +147,7 @@
     :is(.art--sprig.part--headed, .art--sprig > .part--headed) > * { grid-column: 1 / -1; }
     .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child { grid-column: 1; margin-bottom: calc(0.708 * var(--unit) - 2.5rem); }
     .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child + * { margin-top: 3.5rem; }
-    .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child + .prose { grid-column: 2; max-width: none; margin: 0; columns: auto; text-align: left; }
+    .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child + .prose { grid-column: 2; max-width: none; margin: 0; columns: auto; text-align: start; }
     .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > .prose + .btn-row { grid-column: 2; align-self: start; justify-content: flex-start; }
     :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child:has(+ .prose + .btn-row) { grid-row: span 2; }
     :is(.art--sprig.part--headed, .art--sprig > .part--headed) > .prose:has(+ .btn-row) { align-self: end; }

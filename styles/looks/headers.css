@@ -155,7 +155,7 @@
     --beside: calc(100vw - var(--photo) - max(var(--gutter), (100vw - var(--page-width)) / 2) - clamp(2rem, 4vw, 4rem));
     min-height: calc(var(--photo) / var(--frame));
     padding-block: 2rem;
-    text-align: left;
+    text-align: start;
   }
   .page-hero--whole .page-hero-bg { inset: 0 0 0 auto; width: var(--photo); height: auto; background-position: var(--hero-pos, 50% 22%); -webkit-mask-image: none; mask-image: none; }
   .page-hero--whole > .container { width: 100%; }

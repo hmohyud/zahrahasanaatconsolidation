@@ -1,0 +1,355 @@
+/* ========================================================================
+   A PAGE IN ANOTHER LANGUAGE. Only whoever chose one gets this sheet (public/languages.js, which sets the classes):
+
+     .in-other-letters     on the root, for all of them
+     .in-devanagari        Hindi, Marathi
+     .in-gujarati
+     .in-arabic            Urdu, Arabic: written from the right
+
+   What stays in English in such a page says so (lang="en"), and keeps the look it has there. Where that is the whole page, the
+   classes are .frame-other-letters, .frame-arabic and so on: then only what surrounds its words is in another language.
+   Whatever Google's script adds is not shown: the list of languages stands under the globe in the bar, and says that Google
+   translates. (!important: its own styles stand on the elements themselves, and those of the site have many forms)
+   ======================================================================== */
+body > .skiptranslate, body > [class*='VIpgJd'], #goog-gt-tt { display: none !important; }
+html:is(.in-other-letters, .frame-other-letters) { height: auto !important; }
+html:is(.in-other-letters, .frame-other-letters) > body { position: static !important; top: 0 !important; min-height: 0 !important; }
+/* words with signs in them are only for Google to read: nobody sees them before its answer is there */
+@media screen { .words-sealed { -webkit-text-fill-color: transparent; } }
+.words-gone { display: none !important; }   /* a link whose words stand elsewhere in the sentence now */
+/* what only a screen reader says: Google waits until it is in view, and for Chrome what is cut away to nothing never is */
+:is(.in-other-letters, .frame-other-letters) .sr-only { clip: auto; opacity: 0; }
+/* a page that stays in English says why */
+.words-english { padding: 0.9rem var(--gutter); border-bottom: 1px solid var(--color-border); color: var(--color-muted); font-size: 0.95rem; line-height: 1.5; text-align: center; text-wrap: balance; }
+/* it marks the words that a finger or the mouse rests on */
+font { background: none !important; box-shadow: none !important; }
+
+/* ---------- the letters ----------
+   They hang from one line, or are joined: no gaps between them, nothing slanted or made bold that was not drawn so */
+:is(.in-other-letters, .frame-other-letters) { font-synthesis: none; }
+:is(.in-other-letters, .frame-other-letters) [lang='en'] { font-synthesis: weight style; }
+:is(.in-other-letters, .frame-other-letters) :not([lang='en'], [lang='en'] *) { letter-spacing: 0 !important; }
+:is(.in-other-letters, .frame-other-letters) :is(h1, h2, h3, h4, blockquote, summary, .menu > li > a, .related-label, .fact-words, .theme, .contents a):not([lang], [lang='en'] *) { line-height: 1.32 !important; }
+/* signs above and below the first letter belong to it, or it is joined to the next: no large one, and no first line in small capitals */
+.in-other-letters .page-content p::first-letter { float: none !important; -webkit-initial-letter: normal !important; initial-letter: normal !important; margin: 0 !important; padding: 0 !important; font: inherit !important; color: inherit !important; }
+.in-other-letters .page-content p::first-line { font: inherit !important; font-variant-caps: normal !important; text-transform: none !important; letter-spacing: 0 !important; }
+.in-other-letters .initial .prose--first:not(.prose--timeline) > p:first-child::after { content: none !important; }   /* its ground of gold: looks/initials.css */
+/* and the smallest of the site are too small for them: these, and its small capitals (most of them languages.js makes larger) */
+@media (min-width: 60em) { :is(.in-other-letters, .frame-other-letters) .menu > li > a { font-size: 0.94rem; } }
+.in-other-letters :is(.story-themes, .theme-count) { font-size: 0.82rem; }
+:is(.in-other-letters, .frame-other-letters) :is(.footer-bottom, .languages p, .search-over) { font-size: 0.88rem; }
+/* a fact is one sentence, and what is large in it may be longer than in English. In a register (looks/register.css) it has no column
+   of its own */
+.in-other-letters .fact-figure { white-space: normal; }
+@media (min-width: 960px) {
+  .in-other-letters .in-type .facts .fact--row > .fact-words { display: block; }
+  .in-other-letters .in-type .facts .fact--row > .fact-words > font { display: inline; margin: 0; }
+  .in-other-letters .in-type .facts .fact--row .fact-figure { --large: 1.8em; }
+}
+/* a short heading in the sprig (looks/arabesque.css) stands on two lines of letters as large as the English words allow. Others are longer,
+   and would have a line for each word */
+@media screen and (prefers-contrast: no-preference) and (forced-colors: none) {
+  .in-other-letters .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child { font-size: calc(0.68 * var(--unit)); text-wrap: balance; }
+  @media (max-width: 539.98px), (min-width: 960px) {
+    .in-other-letters .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child { width: calc(2.3 * var(--unit)); min-height: calc(1.84 * var(--unit)); font-size: calc(0.6 * var(--unit)); }
+  }
+}
+/* The title over pictures that rise (looks/give.css) has room over the first two of five. Others have words as long in a single line */
+@media (min-width: 60em) { .in-other-letters .related--rising .related-title:has(+ .related-links--5) { max-width: min(9em, 40% - 0.6rem); } }
+/* their figures are broader than the site's own, and as high as capitals: the large number on the homepage (home.css) keeps clear of its tree */
+.in-other-letters .figure--first { --digits: 0.86; }
+.in-other-letters .figure--first h3 { translate: 0 0.1em; }
+
+/* Google leaves out the space between these words and their arrow */
+.in-other-letters .programme-link .arrow { margin-inline-start: 0.35em; }
+/* the opening of a story, on its card: as many lines as there is room for (in English it is cut into pieces: stories.css) */
+@media screen {
+  .in-other-letters .story-opening > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  @container (min-width: 34rem) { .in-other-letters .story-card--vine .story-opening > span { -webkit-line-clamp: 8; } }
+}
+
+/* ---------- written from the right ----------
+   The page keeps its shape, and its drawings their places. What turns are the words in their own columns, with the links, the
+   buttons and the marks that belong to them */
+:is(.in-arabic, .frame-arabic) :is(
+  .skip-link, .site-nav .menu, .bar-button, .languages p, .site-footer .container, .words-english, .search-sheet, .view-panel
+) { direction: rtl; }
+.in-arabic :is(
+  .hero-inner, .page-hero-inner, .btn-group, .btn-row, .eyebrow,
+  .home-words, .home-head, .home-points > *, .home-film-frame p, .programme-words, .figure p,
+  .part-words, .part--headed, .prose, .titled, blockquote, .topic-grid, .topics--fold, .media-row-before, .media-row-body, .portal, figcaption, table, dl, .contact-card,
+  .list, .list--large, .highlight-head, .highlight-words, .highlight-source, .highlight-rest, .highlight-grid li > *, .fact-words, .timeline li > *, .contents,
+  .story-words, .story-bar, .story-pass button, .stories-empty, .themes, .related-title, .related-links a, .section-header,
+  .index-page, .search-page, .lost-page
+) { direction: rtl; }
+.in-arabic :is(.media-row, .facts, .gallery, .carousel, .frame, .video) { direction: ltr; }
+:is(.in-arabic, .frame-arabic) [lang='en'][lang] { direction: ltr; }   /* (stronger than the list above, where both are one element) */
+.in-arabic .in-type .facts:not(.stem) { direction: rtl; }
+/* beside a drawing they have the same edge of the window as in English (facts.css) */
+@media (min-width: 960px) {
+  .in-arabic .page-content .part-words > .fact-box { margin-inline: calc(var(--to-window) * -1) calc(var(--out) * 0.5 - var(--left)); }
+  .in-arabic .page-content .part--left > .part-words > .fact-box { margin-inline: calc(var(--out) * 0.5 - var(--left)) calc(var(--to-window) * -1); }
+}
+/* and a photo beside topics, which stands at the left here, the other one (care.css) */
+@media (min-width: 1200px) { .in-arabic .page-content .part--headed > .topics.topics--beside + .media-row > .media-row-media { margin: 0 0 1.6rem calc(-1 * var(--far, 0px)); } }
+/* counted in gold beads: the title begins where the largest number does */
+.in-arabic .beads--corner .lead > .fact-words { margin-right: var(--beside); }
+@container card (min-width: 56rem) {
+  .in-arabic .beads--corner .lead > .fact-words { margin-right: 0; max-width: var(--text); }
+  .in-arabic .beads--side > .highlight-head { width: max(43%, var(--begin) + var(--text)); }
+}
+:is(.in-arabic, .frame-arabic) font { direction: rtl !important; }   /* Google's own would find out by itself, but the outer one of two finds nothing in it */
+/* a telephone number is read from the left here, too, and its arrow stands at the right */
+:is(.in-arabic, .frame-arabic) a:is([href^='tel:'], [href*='//wa.me/']) { direction: ltr; unicode-bidi: isolate; }
+:is(.in-arabic, .frame-arabic) a:is([href^='tel:'], [href*='//wa.me/']) font { direction: ltr !important; }
+/* the slope of Nastaliq needs room above and below */
+:is(.in-arabic, .frame-arabic) :is(h1, h2, h3, h4, blockquote, summary, .menu > li > a, .related-label, .fact-words, .theme, .contents a):not([lang], [lang='en'] *) { line-height: 1.75 !important; }
+.in-arabic .page-content :is(p, li, dd, td):not([lang], [lang='en'] *, .fact, .eyebrow) { line-height: 1.9 !important; }
+
+/* ---------- and the look with them ---------- */
+@media screen {   /* on paper there is none (styles/print.css), only a page written from the right */
+  /* and so does whatever cuts off what goes beyond it */
+  @media (min-width: 720px) {
+    .in-arabic .contents a > span { overflow: clip visible; }   /* (with the other way Chrome miscounts the two columns, and sets the last names outside the window) */
+    @supports not (overflow: clip) { .in-arabic .contents a > span { padding-block: 0.9em 0.4em; margin-block: -0.9em -0.4em; } }
+  }
+  .in-arabic .carousel-track { padding-bottom: 0.3rem; }
+  @media (min-width: 960px) {
+    .in-arabic .page-hero--joined + .page-main .part:first-child:has(+ .part .portal) { padding-bottom: 1.25rem; }
+    .in-arabic .page-content .part.art:has(> .part-words > .portal) { padding-top: 1.25rem; }
+  }
+
+  /* arrows point the way that one reads */
+  .in-arabic .arrow, .in-arabic .related-links a::after, .in-arabic .btn-row--panels a::after { scale: -1 1; }
+  .in-arabic .carousel .arrow { scale: none; }   /* its photos still follow each other from the left */
+  .in-arabic .related-links a::after, .in-arabic .btn-row--panels a::after { margin-inline: auto 0 !important; }
+  @media not all and (min-width: 45em) { .in-arabic .related-links .tile { margin: -0.75rem -1.1rem -0.75rem 0; } }
+  @media (min-width: 45em) { .in-arabic .related--tiles a::after { margin-inline: auto 1.1rem !important; } }
+  @media (min-width: 75em) {
+    .in-arabic .related--tiles a::after { margin-inline: auto 1.3rem !important; }
+    .in-arabic .related--tiles .related-label { padding-inline: 1.3rem 3rem; }
+  }
+  .in-arabic .page-content { --away-at: left 0 top 42%; }
+  .in-arabic .page-content a[href*='//wa.me/'] { --away-at: right 0 top 42%; }
+  @supports not (hanging-punctuation: first) {   /* (without the second mark Chrome sets the arrow at the other end of the number) */
+    .in-arabic .page-content a[target='_blank'][href*='//wa.me/']:not(.btn, :has(img))::after { content: '\2060\200e'; content: '\2060\200e' / ' (opens in a new tab)'; }
+  }
+  @supports (hanging-punctuation: first) {
+    .in-arabic .page-content :where(:not(.btn-row > *, .action)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img)) { padding-inline: 0 0.82em; }
+    .in-arabic .page-content :where(:not(.btn-row > *)) > a[target='_blank']:not(.btn, .video-cover, .portal-link, :has(img), [href*='//wa.me/'])::after { --away-at: left 0 top 47%; }
+  }
+
+  /* the ornament at a heading that stands on one side */
+  .in-arabic .hero-divider, .in-arabic .part-words.ruled > :first-child::after { scale: -1 1; }
+  .in-arabic .part-words.ruled > :first-child::after { margin-inline: 0 auto; }
+  @media (min-width: 19.01em) and (max-width: 959px) {
+    .in-arabic .medal > :first-child { padding-inline: 2.55rem 0; }
+    .in-arabic .medal > :first-child::before { left: auto; right: 0; }
+  }
+  @media (prefers-contrast: more), (forced-colors: active) { .in-arabic .medal > :first-child { padding-inline: 0; } }   /* it isn't there then */
+  @media (min-width: 960px) {
+    .in-arabic :is(.part-words, .opening-words) > :first-child::before { margin-inline: 0 auto; }
+    /* a title that belongs to the words below it, on one side of a drawing: over them, not over the drawing */
+    .in-arabic .page-hero--joined:has(+ .page-main .part.part--left:first-child) .page-hero-inner { --apart: clamp(3.5rem, 7vw, 6.5rem); padding-inline-start: calc((100% - var(--apart)) * 5 / 12 + var(--apart)); }
+  }
+
+  /* marks and numbers stand at the right of what they belong to */
+  .in-arabic .page-content :is(ul, ol):not(.list, .list *, .facts *, .timeline, .contents *, .highlight-grid > *) { margin-inline: 1.5rem 0; }
+  .in-arabic .page-content :is(.media-row--split .media-row-body, .topics--panels .topic-words) > ul { margin-inline: 0; }
+  @media (min-width: 640px) { .in-arabic .page-content .highlight-card--quote ol { margin-inline: 2.25rem 0; } }   /* the numbers hang over the drawing in English */
+  .in-arabic .page-content .list > li { padding-inline: calc(var(--ring) + 0.9rem) 0; }
+  .in-arabic .list > li::before { left: auto; right: 0; }
+  .in-arabic .list > li::after { left: auto; right: calc(var(--ring) / 2); }
+  @media (min-width: 960px) {
+    .in-arabic .page-content .list--large > li { padding-inline: 0.5rem 0; }
+    /* steps side by side: the thread leads to the left, and out at that edge of the window */
+    .in-arabic .page-content .part > :is(.list--steps, .list--points):not(.by-1) > li { padding-inline: 0 clamp(1.25rem, 2.6vw, 2.5rem); }
+    .in-arabic .part > .list--steps:not(.by-1) > li::after {
+      left: calc(0px - var(--out));
+      right: calc(0px - var(--in));
+      background: linear-gradient(to left, var(--hair) calc(var(--in) - 0.4rem), transparent 0 calc(var(--in) + var(--ring) + 0.4rem), var(--hair) 0 var(--stop), transparent);
+    }
+  }
+  .in-arabic .topics--fold .topic-words { padding-inline: 0 2.6rem; }
+  /* (on a wide screen the rope stays at the right, and the numbers stand beside it: looks/give.css) */
+  .in-arabic .page-content .art--rope > .part-words > .prose > ol { margin-inline: 0; }
+  @media (min-width: 60em) {
+    .in-arabic .art--rope > .part-words > .prose, .in-arabic .art--rope > .part-words > .prose > ol { direction: ltr; }
+    .in-arabic .art--rope > .part-words > .prose > :not(ol), .in-arabic .art--rope > .part-words > .prose > ol > li { direction: rtl; }
+  }
+  @media (max-width: 59.99em) {
+    .in-arabic .art--rope > .part-words:has(> .prose > ol) { padding-inline: 0 1.25rem; }
+    .in-arabic .art--rope > .part-words > .prose > ol { clip-path: polygon(100% -99rem, 0 -99rem, 0 199rem, 1.9rem 199rem, 1.9rem var(--foot), 100% var(--foot)); }
+    .in-arabic .art--rope > .part-words > .prose > ol::after { scale: -1 1; }
+    .in-arabic .page-content .art--rope > .part-words > .prose > ol > li { padding-inline: 0 calc(var(--to-window) + 1.25rem); }
+    .in-arabic .art--rope > .part-words > .prose > ol > li::after { inset: auto 0 0 var(--long); scale: -1 1; }
+  }
+  @media (min-width: 45em) and (max-width: 59.99em) { .in-arabic .page-content .art--rope > .part-words > .prose > ol > li { padding-inline: 0 calc(var(--long) + 0.75rem); } }
+  .in-arabic .action { padding-inline: 1.1rem 2.6rem; }
+  .in-arabic .action a:first-child:not([target='_blank'])::after { content: '\2190'; content: '\2190' / ''; padding-inline: 0 0.9rem; }
+  .in-arabic .page-content .list .action a:first-child::after { --away-at: left 1rem top 50%; }
+  /* where a thread leads from one to the next the whole list is mirrored, and the words and numbers in it are turned back */
+  .in-arabic .highlight-grid > :is(ul, ol), .in-arabic .highlight-grid li > *, .in-arabic .highlight-grid li::before,
+  .in-arabic .topics--steps .topic, .in-arabic .topics--steps .topic > *, .in-arabic .topics--timeline .topic-grid, .in-arabic .topics--timeline .topic > *,
+  .in-arabic .timeline, .in-arabic .timeline li > *,
+  .in-arabic .topic::before { scale: -1 1; }   /* (with other topics that is the hairline over them, which goes out towards the left) */
+  .in-arabic .topics--timeline .topic::before { scale: none; }   /* and these have turned with the list */
+  .in-arabic :is(.highlight-grid > :is(ul, ol), .topics--steps .topic, .topics--timeline .topic-grid, .timeline) { direction: ltr; }   /* with that its columns have turned */
+  .in-arabic :is(.topics--steps, .topics--timeline) .topic > * { direction: rtl; }
+  @container topics (min-width: 48rem) {
+    .in-arabic .topics--timeline .topic:nth-child(odd) > :is(h3, h4):first-child { padding: 0 0 0 2.5rem; }
+    .in-arabic .topics--timeline .topic:nth-child(odd) > :is(h3, h4):first-child::after { margin: 0 1.25rem 0.28em calc(-100% - 1.25rem); background: linear-gradient(270deg, transparent, var(--hair) 40%); }
+  }
+  @media (max-width: 639px) { .in-arabic .page-content .topics--timeline ~ .media-row > .media-row-body > :is(h2, h3, h4) { background-image: linear-gradient(270deg, var(--hair), transparent); } }
+  /* a heading and its words over a wide photo stand side by side like such a topic */
+  .in-arabic .media-row--wide:has(> .media-row-before) { direction: rtl; }
+  @media (min-width: 53.33em) { .in-arabic .media-row--wide:has(> .media-row-before) { background-image: linear-gradient(270deg, rgba(var(--gold-deep), 0.55), transparent); } }
+  /* and with a timeline the thread that leads from it to a drawn road (looks/gather.css), and the road, which now runs to the left of the words */
+  @media screen and (min-width: 960px) {
+    .in-arabic .part:has(> .timeline + .highlight-card--open:last-child):has(+ .art--road.part--left)::after { left: auto; right: calc(var(--thread) - 4 * var(--u)); scale: -1 1; }
+    .in-arabic .part:has(+ .art--road.part--left) > .timeline + .highlight-card--open:last-child::after { left: auto; right: calc((100% - var(--between)) * 5 / 12 + var(--between) / 2); }
+    .in-arabic .part:has(> .timeline + .highlight-card--open:last-child) + .art--road.part--left,
+    .in-arabic .part:has(> .timeline + .highlight-card--open:last-child) + .art--road.part--left > * { scale: -1 1; }
+  }
+  .in-arabic .timeline-date::after { background: linear-gradient(270deg, transparent, var(--hair)); }
+  @media not all and (min-width: 960px) {
+    .in-arabic .prose--timeline::before { left: auto; right: calc(var(--gutter) / -2); }
+    .in-arabic .prose--timeline > :is(p, ul, ol)::after { left: auto; right: calc(var(--gutter) / -2 - 3px); }
+  }
+  @media (min-width: 960px) {   /* the first of them stands at the right */
+    .in-arabic .page-content .prose--timeline > :is(p, ul, ol) { margin-inline: 0; padding-inline: 0 5rem; background-position: left var(--bead); }
+    .in-arabic .page-content .prose--timeline > :is(p, ul, ol):nth-child(even) { padding-inline: 5rem 0; background-position: right var(--bead); }
+    .in-arabic .prose--timeline > :is(p, ul, ol)::after { left: -4px; right: auto; }
+    .in-arabic .prose--timeline > :is(p, ul, ol):nth-child(even)::after { left: auto; right: -5px; }
+  }
+  @container (min-width: 44rem) {
+    .in-arabic .contact-rows { margin: 0 calc(-1 * var(--apart)) 0 0; clip-path: inset(0 2px 0 0); }
+    .in-arabic .contact-rows > .contact-row { border-width: 0 1px 0 0; border-right: 1px solid var(--hair); }
+    .in-arabic .page-content .contact-note { padding-inline: 0 max(0rem, 100% - 44em); }
+  }
+  /* a table: its outer columns, and the bar for a share of the whole */
+  .in-arabic .page-content :is(th, td):first-child { padding-inline: 0 min(0.75rem, 3.1vw); }
+  .in-arabic .page-content :is(th, td):last-child { padding-inline: min(0.75rem, 3.1vw) 0; }
+  .in-arabic .page-content tr.share > :first-child::after { left: auto; right: 0; margin-top: calc(1.96em + var(--under, 0.75rem) - 1px); }   /* (its lines are higher) */
+  .in-arabic .page-content tr.share:last-child > :first-child::after { margin-top: calc(1.96em + var(--under, 0.75rem) - 3px); }
+  /* one drawing for several pictures in a list of closing links lies where these are (looks/pieces.css) */
+  @media not all and (min-width: 45em) { .in-arabic .tile--shared::before { left: auto; right: 0; } }
+  @media (min-width: 45em) { .in-arabic .related--list .tile--shared::before { left: auto; right: 0; } }
+  @media (min-width: 67.5em) {
+    .in-arabic .related--list a .tile--shared::before { left: calc(50% - 10.75rem); right: auto; }
+    .in-arabic .related--list a:nth-child(even) .tile--shared::before { left: calc(100% - 19rem); }
+    .in-arabic .related--list a:last-child:nth-child(odd) .tile--shared::before { left: calc(100% - 9.5rem); }
+  }
+
+  /* "On this page": the dots lead from the name to its number */
+  .in-arabic .contents a > span { padding-inline: 0 1.5rem; }
+  .in-arabic .contents a > span::after { margin-inline: 0 -120%; padding-inline: 0.6rem 0; }
+  @media (max-width: 719.98px) {
+    .in-arabic .contents ol { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - min(3rem, 12vw)), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - min(3rem, 12vw)), transparent); }
+    .in-arabic .contents li { padding-inline: 0 1.75rem; }
+    .in-arabic .contents a > span { padding: 0; }
+  }
+
+  /* the site index */
+  .in-arabic .index-menu ul ul { padding-inline: 1rem 0; border-width: 0 1px 0 0; border-right: 1px solid var(--color-accent); }
+
+  /* the themes of the stories (stories.css): where they stand over the first story the tree that their lines run on to is at the other
+     side; beside it, it stays at the edge of the window, and they keep clear of its leaves */
+  @media not all and (min-width: 960px) {
+    .in-arabic .themes::after { right: auto; left: calc(-1 * var(--gutter)); scale: -1 1; }
+    .in-arabic .theme[aria-pressed='true'] { background-image: linear-gradient(to left, var(--color-accent-deep) 40%, rgba(var(--gold-deep), 0.6)); }
+  }
+  @media (max-width: 639px) { .in-arabic .theme:nth-child(even) { margin-inline: 0 calc((6rem - var(--gutter)) * var(--tree, 1)); } }
+  @media (min-width: 640px) and (max-width: 959px) {
+    .in-arabic .themes { padding-inline: 0 calc((11.9rem + var(--trunk)) * var(--tree, 1)); }
+    .in-arabic .themes::after { right: calc(100% - 18.75rem - var(--trunk)); left: auto; }
+  }
+  @media (min-width: 60em) {   /* the title over pictures that rise ends with the second of them */
+    .in-arabic .related--rising .related-title:has(+ .related-links--3) { max-width: calc(66.66% - 0.34rem); }
+    .in-arabic .related--rising .related-title:has(+ .related-links--4) { max-width: calc(50% - 0.5rem); }
+  }
+  @media (min-width: 960px) { .in-arabic .theme { padding-inline-start: 1.25rem; } }
+  .in-arabic .themes .theme:not([lang]) { padding-top: 0.5rem; line-height: 1.6 !important; }   /* no line is higher than from one branch to the next */
+
+  /* the footer. (The name and the address in it stay as they are, and stand at the right with the rest) */
+  :is(.in-arabic, .frame-arabic) .site-footer [lang='en'] { justify-content: flex-end; text-align: right; }
+  :is(.in-arabic, .frame-arabic) .footer-contact svg { margin-inline: 0 0.5rem; }
+
+  /* the search that the lens opens: its cross stands at the end of the field */
+  :is(.in-arabic, .frame-arabic) .search-sheet .search-field { padding-inline: 0 var(--hit); }
+  :is(.in-arabic, .frame-arabic) .search-close { margin: var(--top) calc((var(--icon) + var(--hit)) / -2) 0 calc((var(--icon) - var(--hit)) / 2); }
+
+  /* the menu */
+  :is(.in-arabic, .frame-arabic) .site-nav .has-submenu > a::after { margin-inline: 0.5rem 0; }
+  @media not all and (min-width: 60em) {
+    :is(.in-arabic, .frame-arabic) .site-nav li > a[aria-current]::before { left: auto; right: calc(-0.5 * var(--gutter) - 0.2rem); }
+    :is(.in-arabic, .frame-arabic) .subsubmenu { padding: 0 1rem 0 0; border-width: 0 1px 0 0; border-right: 1px solid var(--color-accent); }
+    :is(.in-arabic, .frame-arabic) .subsubmenu [aria-current]::before { left: auto; right: calc(-1.2rem - 0.5px); }
+  }
+  @media (min-width: 37.5em) and (not (min-width: 60em)) { :is(.in-arabic, .frame-arabic) .submenu > .expanded > .subsubmenu { margin-inline: 0 -1rem; } }
+  @media (min-width: 60em) {
+    :is(.in-arabic, .frame-arabic) .submenu [aria-current]::before { left: auto; right: 0.8rem; }
+    :is(.in-arabic, .frame-arabic) .subsubmenu { border-width: 0 1px 0 0; border-right: 1px solid var(--color-border); }
+    :is(.in-arabic, .frame-arabic) .subsubmenu a { padding-inline: 1rem 0; }
+    :is(.in-arabic, .frame-arabic) .subsubmenu [aria-current]::before { left: auto; right: -0.2rem; }
+    /* its lists now leave the lower left corner free, and there stands the fountain */
+    :is(.in-arabic, .frame-arabic) .has-wide > .submenu::after { right: auto; left: 0; scale: -1 1; }
+  }
+
+  /* Some drawings stand where a title ends, or the words of a single column. Now that is the other side */
+  .in-arabic .search-page .page-hero-bg::after, .in-arabic :is(.btn-row--panels a, .related--tiles .tile)::before { scale: -1 1; }
+  .in-arabic .index-page::before { right: auto; left: 0; scale: -1 1; }
+  @media (min-width: 960px) {
+    .in-arabic .page-hero--stair::before { background-size: auto min(112%, 30.3vw - 8rem); }   /* the words beside it are wider */
+    .in-arabic .page-hero--joined + .page-main .part.art--ears:first-child::before { height: min(clamp(34rem, 7rem + 41.5vw, 47rem), 100%); }   /* and here */
+  }
+  @media (min-width: 60em) { .in-arabic .lost-page::after { inset: 0 0 0 var(--side); scale: -1 1; } }
+  @media (min-width: 960px) { .in-arabic .part--left.art--astrolabe, .in-arabic .part--left.art--astrolabe > * { scale: -1 1; } }   /* its star hangs where the lines end */
+  /* with a title of two lines the opening is higher than the sheet of light: the farthest window dies out before its edge */
+  @media (min-width: 960px) {
+    .in-arabic .page-hero--joined + .page-main .part.art--sunlight:first-child::before {
+      -webkit-mask: linear-gradient(transparent 1%, #000 24%), var(--piece) right bottom / contain no-repeat;
+      -webkit-mask-composite: source-in;
+      mask: linear-gradient(transparent 1%, #000 24%), var(--piece) right bottom / contain no-repeat;
+      mask-composite: intersect;
+    }
+  }
+  .in-arabic .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child::after { right: 100%; left: auto; translate: 74.5%; scale: -1 1; }
+  @media (min-width: 540px) and (max-width: 959.98px) { .in-arabic .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed).part--brief > :first-child::after { translate: 62%; } }
+  @media (min-width: 960px) { .in-arabic .page-content :is(.art--sprig.part--headed, .art--sprig > .part--headed) > :first-child::after { translate: 55.4%; } }
+  @media (max-width: 959.98px) {
+    .in-arabic .part:is(.art--meadow, .art--steelyard, .art--sunlight, .art--bridge, .art--kites, .art--ears, .art--papyrus, .art--astrolabe, .art--beads, .art--pond, .art--leaves)::before { scale: -1 1; }
+    .in-arabic .part:is(.art--kites, .art--ears, .art--beads)::before { right: auto; left: 0; }
+    .in-arabic .part.art--astrolabe::before { right: auto; left: -7.5rem; }
+    .in-arabic .part.art--sunlight::before, .in-arabic .page-hero--joined + .page-main .part.art--sunlight:first-child::before { right: auto; left: 0; }
+    .in-arabic .part.art--steelyard::before { right: auto; left: 1.25rem; }
+  }
+  @media (min-width: 40em) and (max-width: 959.98px) { .in-arabic .part.art--astrolabe::before { left: -10rem; } }
+  @media (max-width: 719.98px) {
+    .in-arabic .part:is(.art--painting, .art--library, .art--road, .art--circles, .art--herbs, .art--knots)::before { scale: -1 1; }
+    .in-arabic .part:is(.art--painting, .art--library)::before { right: auto; left: 0; }
+  }
+  @media (max-width: 679.98px) { .in-arabic .part.art--binding::before { scale: -1 1; } }
+  @media (max-width: 719.98px) { .in-arabic .home-feature.home--drawn::before { scale: none; } }   /* the plait leaves room for the short line over the heading */
+
+  /* the homepage: a number and what it counts stay together, and words keep clear of what grows beside them */
+  .in-arabic .figure p { text-align: left; }
+  @media (max-width: 719.98px) { .in-arabic .figure p { text-align: center; } }
+  @media (min-width: 720px) { .in-arabic .programmes-opening .home-head { max-width: calc(4.6 * var(--col)); } }   /* beside its photo, not over it */
+  @media (min-width: 960px) {
+    .in-arabic .home-feature .home-words { padding-right: 2.5rem; }
+  }
+}
+.in-arabic .index-stories h3 { text-align: right; }   /* a Latin letter, at its end of the line */
+@media print {
+  .in-other-letters .home-answer::before { content: ' '; }   /* Google leaves out the space before this sentence, which has no line of its own here */
+  .in-arabic :is(.facts, .highlight-grid, ul, ol) { direction: rtl; }
+  .in-arabic :is(ul, ol):not(.timeline) { padding: 0 5mm 0 0; }
+  :is(.in-arabic, .frame-arabic) .site-footer ul { padding: 0; }
+  .in-arabic .home-figures :is(h2, h3) { text-align: right; }
+  .in-arabic :is(.btn-row a, .btn) { margin: 0 0 0 8mm; }
+  .in-arabic .home-stories > .container > .btn { display: block; margin: 0; text-align: right; }
+  .in-arabic :is(th, td) { padding: 1.2mm 0 1.2mm 6mm; text-align: start; }
+  .in-arabic .cell-figure { text-align: end; }
+  :is(.in-arabic, .frame-arabic) a[href^='http']:not(.video-cover)::after { content: ' \2066(' attr(href) ')\2069'; }   /* an address is read from the left */
+}

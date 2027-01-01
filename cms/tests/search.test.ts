@@ -99,6 +99,10 @@ async function main() {
   const field = renderToStaticMarkup(React.createElement(SearchBox, { site }));
   const sheet = renderToStaticMarkup(React.createElement(QuickSearch, { site }));
 
+  // what is found comes later than Google's translator, and its older one never looks again into what has a label that it has translated
+  for (const [html, where] of [[field, 'the search page'], [sheet, 'the sheet']]) check(!/<(?:dialog|form|div)[^>]* aria-label=/.test(html), `what is found on ${where} stands in nothing with a label of its own`);
+  check(/<dialog[^>]* aria-labelledby="searchName"/.test(sheet) && /<a[^>]* id="searchName"[^>]* aria-label="/.test(sheet), 'and the sheet has the name of what opens it');
+
   // without any script the field leads to the search page
   check(/<form[^>]* action="\/search\.html"/.test(sheet) && /<input[^>]* name="q"/.test(sheet) && !/method=/.test(sheet), 'the field leads to the search page by itself');
 
@@ -117,6 +121,20 @@ async function main() {
   check(page.said() === 'No page mentions “zakat”. The closest:' && page.rows()[0] === 'Contribute → contribute.html', `a word that is on no page: ${page.said()} ${page.rows()}`);
   await page.type('qqq');
   check(page.said() === 'Nothing found.' && !page.rows().length && !page.$('div.search-results').hidden, 'nothing found: it says so, with the rows to begin from');
+  await page.type('volunteers');
+  const found = page.rows().join();
+  check(page.$('ol mark')?.textContent === 'Volunteers', `what was looked for is marked (${page.$('ol').innerHTML})`);
+  // on a page that Google translates it would be sent what is said here: not what somebody types (public/languages.js)
+  for (const place of ['in', 'frame']) {
+    g.document.documentElement.className = `words ${place}-other-letters in-arabic`;
+    await page.type('zakat');
+    check(page.said() === 'No page mentions that. The closest:', `a translated page keeps a word that is on no page to itself: ${page.said()}`);
+    await page.type('voluntear');
+    check(page.said() === 'No page mentions that. 2 results for similar words:', `and a misspelt one: ${page.said()}`);
+    await page.type('volunteers');
+    check(page.rows().join() === found && !page.$('ol mark') && page.$('ol p:last-child').childNodes.length === 1, `it finds the same, with nothing marked: each mark would be sent by itself (${page.$('ol').innerHTML})`);
+  }
+  g.document.documentElement.className = '';
   await page.type('');
   check(page.said() === '' && g.location.search === '', 'an empty field asks nothing');
 

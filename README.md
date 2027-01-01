@@ -95,7 +95,7 @@ Useful scripts:
 - `node scripts/check-colours.mjs` — the contrast of every pair of words and ground in
   every colour scheme, and colours that are written out where a token belongs.
 - `npm run cms:test` — all tests: the looks, the styles, a visitor's own settings, the
-  content, the publishing step and the editor.
+  languages, the content, the publishing step and the editor.
 - `node scripts/parity.mjs` / `parity-assets.mjs` — verify the exported site
   still contains every word/image/link of the original static site (kept
   locally in `preview/`, not tracked in the repo).
@@ -112,6 +112,21 @@ Useful scripts:
   puts them on by answering the media queries of the styles in the visitor's place. So a new
   style works with them by itself, if its widths are in `px` or `em`, if what moves asks for
   `prefers-reduced-motion`, and if what lies under words goes with `prefers-contrast: more`.
+- The globe beside the cog translates a page with Google's translator for websites, from whatever
+  stands on it: no translation is kept here, and a text that changes needs no work. Google is
+  only asked once a visitor chooses a language, and then the browser needs
+  `translate.google.com`, `translate.googleapis.com`, `translate-pa.googleapis.com` and
+  `www.gstatic.com`, and for the letters of that language `fonts.googleapis.com` and
+  `fonts.gstatic.com`. `public/languages.js` keeps verses and letters of honour out of
+  Google's hands; its first lines say how. Numbers have the figures of the language, all but telephone numbers and what is
+  joined to Latin letters (80G). Whatever has to stay as it is on a page needs
+  `translate="no"`, and a whole page `english: true` at its top, as the pages of the mausoleum
+  and of the Syednas have. What belongs to single words stands in the settings of the site
+  ("languages"), and so in the site editor: how each language writes the names, clearer English
+  for what Google gets wrong, and corrections in the translation. Clearer English for a whole
+  sentence counts as long as that stands there word for word (`npm run cms:test` names what
+  stands nowhere any more). Google offers this translator to
+  non-commercial sites only, and it may end one day: then pages stay English and a line says so.
 - The optional two-password gate (`public/gate.html`) remains disabled.
 - Original WordPress placeholder text (e.g. the Taqreeb FAQ/portfolio demo
   copy) is preserved verbatim by explicit decision — edit it via the CMS

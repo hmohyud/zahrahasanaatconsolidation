@@ -13,6 +13,9 @@
   var calm = { get matches() { return lessMotion.matches || view.has('still'); } };
   view.apply(); // to what has come since the page began
 
+  /* Numbers that are written in here have the figures of the language that the page is in (public/languages.js) */
+  function numbered(words) { return window.zhNumbered ? window.zhNumbered(words) : words; }
+
   /* Two words that end a paragraph together (lib/words.tsx) may be too long for one line of larger letters */
   function untie() {
     if (view.has('larger') || view.has('largest')) document.querySelectorAll('#main p').forEach(function (p) {
@@ -230,6 +233,68 @@
     sheet.addEventListener('close', function () { cover(false); });
   }
 
+  /* A panel that hangs from a sign in the bar. It closes when one goes on elsewhere, with a finger, the mouse or the keyboard */
+  function hang(sign, panel) {
+    function leave(e) {
+      if (e.type === 'keydown') {
+        if (e.key !== 'Escape') return;
+        open(false);
+        sign.focus();
+      } else if (!panel.contains(e.target) && !sign.contains(e.target)) open(false);
+    }
+    function open(on) {
+      panel.hidden = !on;
+      sign.setAttribute('aria-expanded', on);
+      ['pointerdown', 'focusin', 'keydown'].forEach(function (type) { document[on ? 'addEventListener' : 'removeEventListener'](type, leave, true); });
+    }
+    return open;
+  }
+
+  /* ---------- the languages ----------
+     Where the menu is a row, a globe beside it opens the list of them; a folded menu ends with it. Google translates the page:
+     public/languages.js has it do that, and is only fetched for whoever chooses a language. (In the site editor a press on
+     the globe leads to its words) */
+  if (/\.translate\.goog$/.test(location.hostname)) { // Google's own copy of the page has Google's own list
+    [].forEach.call(document.querySelectorAll('.header-globe, .languages'), function (el) {
+      var bar = el.matches('.header-globe') && el.closest('.site-header');
+      if (bar) bar.className = bar.className.replace(/signs--\d/, function (sign) { return 'signs--' + (sign.slice(-1) - 1); }); // the others move up
+      el.remove();
+    });
+  }
+  var globe = document.querySelector('.header-globe');
+  if (!globe && view.language && view.language()) { // it was chosen while there was a globe
+    try { localStorage.removeItem('zahra-hasanaat:language'); } catch (e) { /* then nothing was kept either */ }
+    html.classList.remove('words-turn');
+  }
+  if (globe && window.zhView) {
+    var fetchLanguages = onDemand('languages.js');
+    var names = document.getElementById('languages');
+    var openNames = hang(globe, names);
+    var spoken = view.language();
+    var speak = function (now) {
+      fetchLanguages().then(function (got) {
+        if (got) return got.default(spoken, now);
+        html.classList.remove('words-turn');
+        return '';
+      }).then(function (code) { spoken = code; }); // it may have come to nothing
+    };
+    globe.addEventListener('click', function () { openNames(names.hidden); });
+    document.addEventListener('click', function (e) {
+      var name = e.target.closest('[data-language]');
+      if (!name) return;
+      // the list is gone with this, and the keyboard goes on from what opened it
+      if (name === document.activeElement) (names.contains(name) ? globe : document.getElementById('navToggle')).focus();
+      openNames(false);
+      showMenu(false);
+      if (name.dataset.language === spoken && spoken === view.language()) return; // (one that failed on this page is tried again on the next)
+      spoken = name.dataset.language;
+      speak(true);
+    });
+    if (spoken) speak();
+    // back to a page that was left in another language
+    window.addEventListener('pageshow', function (e) { if (e.persisted && view.language() !== spoken) location.reload(); });
+  }
+
   /* ---------- the cog ----------
      It opens a small panel: larger letters, more contrast and the like. public/settings.js has it; that too is only fetched when
      someone comes to the cog. (In the site editor a press on it leads to its words) */
@@ -242,7 +307,7 @@
       showMenu(false);
       if (waits) return; // on a slow line a second press would close it at once
       waits = true;
-      Promise.all([fetchSettings(), dressed]).then(function (got) { waits = false; if (got[0]) got[0].default(cog); });
+      Promise.all([fetchSettings(), dressed]).then(function (got) { waits = false; if (got[0]) got[0].default(cog, hang); });
     });
   }
 
@@ -329,10 +394,10 @@
         if (now === said) return;
         said = now;
         bar.hidden = room <= 2;
-        numbers.data = inView + ' ';
+        numbers.data = numbered(inView + ' ');
         slider.max = end;
         slider.value = Math.min(first, end);
-        slider.setAttribute('aria-valuetext', inView + ' / ' + slides.length);
+        slider.setAttribute('aria-valuetext', numbered(inView + ' / ' + slides.length));
         back.setAttribute('aria-disabled', first === 0);
         on.setAttribute('aria-disabled', last === slides.length - 1);
       }
@@ -495,9 +560,9 @@
               if (!startTime) startTime = ts;
               var p = calm.matches ? 1 : Math.min((ts - startTime) / 1800, 1);
               var eased = 1 - Math.pow(1 - p, 3);
-              el.textContent = Math.floor(eased * target) + suffix;
+              el.textContent = numbered(Math.floor(eased * target) + suffix);
               if (p < 1) requestAnimationFrame(step);
-              else el.textContent = target + suffix;
+              else el.textContent = numbered(target + suffix);
             }
             requestAnimationFrame(step);
           });
@@ -542,13 +607,17 @@
   var shownNote = document.createElement('p');
   shownNote.className = 'sr-only';
   shownNote.setAttribute('role', 'status');
-  if (themeButtons().length) document.body.appendChild(shownNote);
+  if (themeButtons().length) document.getElementById('storyList').insertAdjacentElement('beforebegin', shownNote); // (Google only translates what is near the window)
   document.addEventListener('click', function (e) {
     var button = e.target.closest('#storyThemes .theme');
     if (!button) return;
     var theme = button.getAttribute('data-theme');
     var count = showTheme(button);
-    shownNote.textContent = button.firstElementChild.textContent + ': ' + count + (count === 1 ? ' story' : ' stories');
+    // (the name of the theme is a piece of its own: in another language it is translated already, and the number is not: languages.js)
+    shownNote.textContent = count + (count === 1 ? ' story' : ' stories');
+    var name = shownNote.appendChild(document.createElement('span'));
+    name.setAttribute('translate', 'no');
+    name.textContent = ': ' + button.firstElementChild.textContent;
     history.replaceState(history.state, '', theme === 'all' ? location.pathname : '#theme=' + encodeURIComponent(theme));
   });
   themeFromAddress();
@@ -603,7 +672,7 @@
       viewer.querySelector('img').replaceWith(copy);
       caption.textContent = text;
       caption.hidden = !text;
-      if (count) count.textContent = now + 1 + ' / ' + photos.length;
+      if (count) count.textContent = numbered(now + 1 + ' / ' + photos.length);
       if (photos.length > 1) large(photos[(now + 1) % photos.length]);  // so that the next one is there at once
     };
     var openPhoto = function (i) {

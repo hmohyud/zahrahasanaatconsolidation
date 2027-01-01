@@ -11,14 +11,15 @@
  *   link     where a link goes           image     a picture
  *   video    a video file                iframe    another site shown in a frame
  *   select   one of `options`            boolean   on / off
- *            (`look`: the editor shows a picture of each)
+ *            (`look`: the editor shows a picture of each; `plain`: it has none)
  *   number   a number (min..max)         tags      a list of short words
  *   slugs    a list of page file names   focus     a focal point such as "50% 30%"
  *   object   a group of `fields`         list      a repeatable group of `fields`
- *            (`whole`: filled in or left empty, but not by half)
+ *            (`whole`: filled in or left empty, but not by half; `max`: a list of more than LIMITS.listItems)
  *   richtext formatted text with blocks
  */
 import { BLOCKS, LEAF_BLOCKS, f, look, zoom } from '../../lib/blocks.mjs';
+import { LANGUAGE_CHOICES } from '../../lib/languages.mjs';
 import { DRAWINGS, ENDINGS, GROUNDS, HEADERS, HEADER_PHOTOS, HEADINGS, HOME_ART, HOME_FIGURES, HOME_PLATES, HOME_ROWS, INITIALS, RELATED, SITE_LOOKS, STORY_LISTS } from '../../lib/looks.mjs';
 
 export { BLOCKS, LEAF_BLOCKS };
@@ -29,6 +30,9 @@ const pageHead = [
   f('string', 'title', 'Title'),
   f('text', 'subtitle', 'Line below the title'),
 ];
+
+/** For words that a machine would get wrong (public/languages.js) */
+const inEnglish = f('boolean', 'english', 'Stays in English when the site is translated');
 
 /** How a page or story looks as a whole; each section, block and photo has choices of its own (lib/looks.mjs) */
 const pageLook = (...more) =>
@@ -67,6 +71,7 @@ export const KINDS = {
       f('focus', 'heroFocus', 'What must be seen in the photo'),
       f('focus', 'heroFocusPhone', 'What must be seen in the photo on a phone'),
       pageLook(look('initial', 'Behind the first letter, on a phone', INITIALS)),
+      inEnglish,
       f('richtext', 'body', 'Page content', { blocks: 'all' }),
       f('list', 'related', 'Related links (shown at the bottom)', {
         itemLabel: 'title',
@@ -86,6 +91,7 @@ export const KINDS = {
       f('focus', 'heroFocus', 'What must be seen in the photo'),
       f('focus', 'heroFocusPhone', 'What must be seen in the photo on a phone'),
       pageLook(look('ending', 'At the end', ENDINGS)),
+      inEnglish,
       f('richtext', 'body', 'Story', { blocks: 'all' }),
     ],
   },
@@ -213,6 +219,41 @@ export const KINDS = {
           f('string', 'plain', 'A plain typeface', { max: 40 }),
           f('string', 'still', 'Nothing moves', { max: 40 }),
           f('string', 'reset', 'Back to how it was', { max: 40 }),
+        ],
+      }),
+      f('object', 'languages', 'Languages (Google Translate)', {
+        fields: [
+          f('string', 'title', 'Title (no globe in the bar if empty)', { max: 30 }),
+          f('list', 'offered', 'Languages besides English', { itemLabel: 'language', fields: [f('select', 'language', 'Language', { options: LANGUAGE_CHOICES, plain: true, required: true })] }),
+          f('text', 'note', 'Line under the list', { max: 120 }),
+          f('text', 'missing', 'What is said if Google doesn’t answer', { max: 120 }),
+          f('text', 'english', 'What a page says that stays in English', { max: 160 }),
+          f('list', 'names', 'Names (how each language writes them)', {
+            itemLabel: 'name',
+            late: true,
+            fields: [f('string', 'name', 'In English', { max: 100, required: true }), ...LANGUAGE_CHOICES.map(({ value, label }) => f('string', value, label, { max: 100 }))],
+          }),
+          f('list', 'clearer', 'Words that Google gets wrong (with clearer English for it)', {
+            itemLabel: 'from',
+            late: true,
+            max: 1000,
+            fields: [
+              f('text', 'from', 'As it stands on the page', { max: 500, required: true }),
+              f('text', 'to', 'Clearer English for Google to translate (readers of the English page never see it; without any, the words stay as they are)', { max: 500 }),
+              f('boolean', 'inside', 'Also inside sentences'),
+            ],
+          }),
+          f('list', 'corrections', 'Corrections in the translation (for what is still wrong in it)', {
+            itemLabel: 'from',
+            late: true,
+            max: 1000,
+            fields: [
+              f('select', 'language', 'Language', { options: LANGUAGE_CHOICES, plain: true, required: true }),
+              f('string', 'from', 'What Google writes (copied from the translated page; it counts on every page)', { max: 300, required: true }),
+              f('string', 'to', 'What should stand there', { max: 300, required: true }),
+              f('boolean', 'endings', 'Also with an ending (as Marathi and Gujarati hang them on a name)'),
+            ],
+          }),
         ],
       }),
       f('object', 'footer', 'Footer', {

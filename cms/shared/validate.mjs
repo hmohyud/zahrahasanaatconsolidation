@@ -168,7 +168,7 @@ function checkField(field, v, path, r, depth) {
       return;
     case 'list':
       if (!Array.isArray(v)) return r.add(path, 'must be a list');
-      if (v.length > LIMITS.listItems) r.add(path, 'has too many items');
+      if (v.length > (field.max || LIMITS.listItems)) r.add(path, 'has too many items');
       each(v, r, (item, i) => {
         checkFields(field.fields, item, `${path} › ${i + 1}`, r, depth + 1);
         if (isObj(item) && isUnfilled(field.fields, item)) r.add(`${path} › ${i + 1}`, 'is not filled in yet');

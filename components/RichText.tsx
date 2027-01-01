@@ -71,14 +71,15 @@ function Table({ rows, align = [], head = rows.length > 1 && !rows[0].some(isFig
 }
 
 /** A quotation. Where it comes from stands under it: its last line, if that begins with a dash or a bracket, or the brackets at its end */
-function Quotation({ content }: { content: RichNode[] }) {
+function Quotation({ content, verse }: { content: RichNode[]; verse?: boolean }) {
   const from = content.findIndex((n, i) => {
     const line = content[i - 1]?.type === 'break';
     return (line || (i > 0 && i === content.length - 1)) && (line ? /^\s*[—–(]/ : /^\s*\(.+\)\s*$/).test(n.text || '');
   });
-  if (from < 0) return <blockquote><RichText content={content} /></blockquote>;
+  const own = verse && ({ translate: 'no' } as const);
+  if (from < 0) return <blockquote {...own}><RichText content={content} /></blockquote>;
   return (
-    <blockquote>
+    <blockquote {...own}>
       <RichText content={content.slice(0, content[from - 1].type === 'break' ? from - 1 : from)} />
       <cite>
         <RichText content={content.slice(from)} />
@@ -106,7 +107,7 @@ function Drawn({ node, blocks }: { node: RichNode; blocks: Blocks }) {
     case 'lic':
       return <div>{inside}</div>;
     case 'blockquote':
-      return <Quotation content={children || []} />;
+      return <Quotation content={children || []} verse={node.verse} />;
     case 'hr':
       return <hr />;
     case 'break':

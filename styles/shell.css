@@ -28,13 +28,13 @@ body { scrollbar-color: var(--stone) transparent; }
 .site-title a, .contact-row dd a { position: relative; }
 .site-title a::before, .contact-row dd a::before { content: ''; position: absolute; inset: 50% 0 auto; height: 2.75rem; transform: translateY(-50%); }
 
-.nav-toggle, .header-search, .header-view, .search-close { display: grid; place-items: center; width: var(--hit); height: var(--hit); }
+.nav-toggle, .header-search, .header-globe, .header-view, .search-close { display: grid; place-items: center; width: var(--hit); height: var(--hit); }
 /* their lines are borders, not grounds: those would vanish where Windows sets the colours (forced-colors) */
-.nav-toggle, .header-search, .header-view { color: inherit; }
-.nav-toggle:hover, .header-search:hover, .header-view:is(:hover, [aria-expanded='true']) { color: var(--color-primary-dark); }
-:is(.header-search, .header-view) svg { width: var(--icon); }
-.header-view { border: 0; background: none; cursor: pointer; }
-@media (scripting: none) { .header-view { display: none; } }
+.nav-toggle, .header-search, .header-globe, .header-view { color: inherit; }
+.nav-toggle:hover, .header-search:hover, :is(.header-globe, .header-view):is(:hover, [aria-expanded='true']) { color: var(--color-primary-dark); }
+:is(.header-search, .header-globe, .header-view) svg { width: var(--icon); }
+.header-globe, .header-view { border: 0; background: none; cursor: pointer; }
+@media (scripting: none) { .header-globe, .header-view, .languages { display: none; } }
 .nav-toggle { order: 1; margin-right: calc((var(--icon) - var(--hit)) / 2); }
 .nav-toggle span { grid-area: 1 / 1; width: var(--icon); border-top: 1.5px solid; transition: transform var(--transition); }
 .nav-toggle span:first-child { transform: translateY(calc(-0.32 * var(--icon))); }
@@ -42,6 +42,38 @@ body { scrollbar-color: var(--stone) transparent; }
 .nav-open .nav-toggle span:first-child { transform: rotate(45deg); }
 .nav-open .nav-toggle span:nth-child(2) { transform: scaleX(0); }
 .nav-open .nav-toggle span:last-child { transform: rotate(-45deg); }
+
+/* ========== THE LANGUAGES ==========
+   Every one by its own name and in its own letters (lib/languages.mjs): in a panel under the globe, and where the menu is
+   folded in a row at its end. How a page looks in them stands in public/languages.css, which only comes with the first one */
+.languages ul { list-style: none; }
+.languages button { position: relative; min-height: 2.75rem; border: 0; background: none; color: inherit; cursor: pointer; }
+.languages button:hover { color: var(--color-primary-dark); }
+.languages [lang='ur'] { padding-bottom: 0.35em; } /* Nastaliq hangs lower than the others */
+.languages [lang='en'] { font-family: var(--font-display); font-weight: 600; }
+/* the one that the page is in, with the mark that the menu gives to the page one is on */
+.languages [aria-current]::before { content: ''; position: absolute; border: 0.2rem solid var(--color-accent); transform: rotate(45deg); }
+.languages p { color: var(--color-muted); font-size: 0.8rem; line-height: 1.4; }
+.language-panel, .words-missing {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: var(--gutter);
+  border: 1px solid var(--color-border);
+  border-top-color: var(--color-accent);
+  background: var(--color-background);
+}
+.language-panel { width: 13.5rem; max-height: calc(100dvh - var(--header-height) - 0.5rem); overflow-y: auto; overscroll-behavior: contain; }
+.language-panel[hidden] { display: none; }
+.language-panel ul { padding: 0.5rem 0; }
+.language-panel button { width: 100%; padding: 0 1.75rem; font-size: 1.3rem; line-height: 1.5; text-align: start; }
+.language-panel [aria-current]::before { top: calc(50% - 0.2rem); left: 0.8rem; }
+.language-panel p { margin: 0 1.75rem; padding: 0.7rem 0 0.9rem; border-top: 1px solid var(--color-border); }
+/* A chosen language: until its words are there, those of the page are not seen (public/view.js); or they fade, if it is chosen here */
+.words-turn { -webkit-text-fill-color: transparent; }
+.words-wait :is(#main, .site-footer) { opacity: 0.35; transition: opacity 0.3s; }
+/* but Google may not answer */
+.words-missing { max-width: min(22rem, 100% - 2 * var(--gutter)); padding: 1rem 1.5rem; line-height: 1.5; }
 
 /* How far the page has been read, along the bar's lower edge */
 .reading-line { display: none; }
@@ -82,7 +114,7 @@ html.covered, html:has(.search-sheet[open]) { overflow: hidden; padding-right: v
 /* the page being looked at, and what it belongs to */
 .site-nav [aria-current] { position: relative; }
 .site-nav [aria-current]::before { content: ''; position: absolute; border: 0.2rem solid var(--color-accent); transform: rotate(45deg); }
-.outward { flex: none; width: 0.85em; margin-left: 0.3em; }
+.outward { flex: none; width: 0.85em; margin-inline-start: 0.3em; }
 
 /* The one button that every page has: in the bar beside the menu, and in a folded menu below its names. In gold, if the site has any */
 .bar-button {
@@ -140,6 +172,13 @@ html .bar-button:hover { --light: 40%; }
     mask: var(--fountain);
   }
 
+  .header-globe, .language-panel { display: none; }
+  .languages { padding: 0.9rem var(--gutter) 0; border-top: 0; }
+  .languages p { margin-top: 0.45rem; }
+  .languages ul { display: flex; flex-wrap: wrap; justify-content: space-between; border-top: 1px solid var(--color-border); padding-top: 0.6rem; }
+  .languages button { padding: 0; font-size: 1.3rem; line-height: 1.6; }
+  .site-nav .languages [aria-current]::before { bottom: 0.1rem; left: calc(50% - 0.2rem); }
+
   .site-nav .has-submenu > a { justify-content: space-between; }
   .site-nav [aria-current]::before { left: calc(-0.5 * var(--gutter) - 0.2rem); }
   .subsubmenu [aria-current]::before { left: calc(-1.2rem - 0.5px); } /* on its line, like a bead on a thread */
@@ -186,11 +225,14 @@ html .bar-button:hover { --light: 40%; }
   .site-header > .container { position: relative; display: grid; grid-template-columns: minmax(auto, 1fr) auto minmax(auto, 1fr); }
   .site-title { font-size: 1.75rem; }
   .nav-toggle, .site-nav > :is(noscript, .bar-button) { display: none; }
-  /* at the right end the cog, before it the lens, and then the button. A site may be without the cog */
-  .header-search, .header-view, .site-nav ~ .bar-button { grid-area: 1 / 3; justify-self: end; }
+  /* at the right end the cog, before it the globe, the lens, and then the button. A site may be without the cog or the globe */
+  .header-search, .header-globe, .header-view, .site-nav ~ .bar-button { grid-area: 1 / 3; justify-self: end; }
   .site-header { --signs: 1; }
-  .site-header:has(.header-view) { --signs: 2; }
-  .header-view { margin-right: calc((var(--icon) - var(--hit)) / 2); }
+  .signs--2 { --signs: 2; }
+  .signs--3 { --signs: 3; }
+  .site-nav .languages { display: none; }
+  .header-view, .header-globe { margin-right: calc((var(--icon) - var(--hit)) / 2); }
+  .signs--3 .header-globe { margin-right: calc((var(--icon) - var(--hit)) / 2 + var(--hit)); }
   .header-search { margin-right: calc((var(--icon) - var(--hit)) / 2 + (var(--signs) - 1) * var(--hit)); }
   .bar-button { margin-right: calc(var(--icon) + 1.05rem + (var(--signs) - 1) * var(--hit)); white-space: nowrap; }
   .bar-button a { min-height: 2.5rem; padding: 0.4rem 1.25rem; }
@@ -346,7 +388,7 @@ html .bar-button:hover { --light: 40%; }
 /* The search page: a net is thrown from the upper right corner, beside the words, and its hem ends over the field.
    Where there is no room for the whole net, the window's edge cuts it */
 .search-page { min-height: 80vh; padding-bottom: clamp(3rem, 6vw, 6rem); }
-.search-page .page-hero { padding-bottom: 7.5rem; text-align: left; }
+.search-page .page-hero { padding-bottom: 7.5rem; text-align: start; }
 .search-page .page-hero .container { width: 100%; }
 .search-page .page-hero :is(.page-hero-inner, p) { margin-inline: 0; }
 .search-page .hero-divider { display: none; }
@@ -451,7 +493,7 @@ html .bar-button:hover { --light: 40%; }
 
 @media (min-width: 60em) {
   /* in the middle, but not centred: the title must not move when the closest pages join the list */
-  .lost-page { --side: max(var(--gutter), (100vw - var(--page-width)) / 2); padding: max(3.5rem, 50vh - 18rem) 0 3.5rem; text-align: left; }
+  .lost-page { --side: max(var(--gutter), (100vw - var(--page-width)) / 2); padding: max(3.5rem, 50vh - 18rem) 0 3.5rem; text-align: start; }
   .lost-page :is(p, ul) { max-width: 25rem; }
   .lost-page a { min-height: 2.5rem; padding-block: 0.3rem; }
   /* whole in every window, and beside the longest name; the way in comes out of the ground where the words end */

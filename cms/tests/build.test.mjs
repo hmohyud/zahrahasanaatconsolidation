@@ -104,6 +104,13 @@ publish('gifs', {}, img(still), img(moving));
 
 // ---- the rest of the site: no story is left, and most pages that old addresses lead to are gone
 fs.cpSync(path.join(repo, 'content', 'settings'), path.join(lab, 'content', 'settings'), { recursive: true });
+{
+  // words as somebody copies them from a page, with marks that nobody sees, or types them on another keyboard; and an entry that is not filled in
+  const site = JSON.parse(read('content/settings/site.json'));
+  site.languages.names.push({ name: ' Two  words ', hi: ' \u095b ', ur: '', note: 'x' }, {});
+  site.languages.corrections.push({ language: 'ur', from: ' \u2066QJSP\u2069\u200f  \u06a9', to: '\u200e+91', endings: false }, { language: 'hi', to: 'x' }, { language: 'mr', from: 'x' });
+  put('content/settings/site.json', JSON.stringify(site));
+}
 fs.cpSync(path.join(repo, 'scripts', 'old-addresses.json'), path.join(lab, 'scripts', 'old-addresses.json'));
 publish('connect', { title: 'Connect' }, p(t('Write to us.')));
 const names = fs.readdirSync(path.join(lab, 'content', 'pages')).map((f) => f.replace(/[.]mdx$/, ''));
@@ -113,7 +120,7 @@ const names = fs.readdirSync(path.join(lab, 'content', 'pages')).map((f) => f.re
 const sheet = '/base/_next/static/css/site.css';
 const asksForStyles = `<link rel="preload" href="${sheet}" as="style"/><link rel="stylesheet" href="${sheet}" data-n-g=""/><script defer="" src="/base/site.js"></script><script src="/base/view.js"></script>`;
 put(`out/${sheet.slice('/base/'.length)}`, fs.readdirSync(path.join(repo, 'styles'), { recursive: true }).filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(path.join(repo, 'styles', f), 'utf8')).join('\n'));
-for (const name of ['site.js', 'view.js', 'settings.js', 'search.js', 'draw.js']) fs.copyFileSync(path.join(repo, 'public', name), path.join(lab, 'out', name));
+for (const name of ['site.js', 'view.js', 'settings.js', 'languages.js', 'languages.css', 'search.js', 'draw.js']) fs.copyFileSync(path.join(repo, 'public', name), path.join(lab, 'out', name));
 
 // the drawings are there as Next and the site's own folder have them
 const DRAWINGS = [['styles/art', 'out/_next/static/media'], ['public/assets/emblems', 'out/assets/emblems']];
@@ -185,6 +192,13 @@ check(finish.said.includes(` ${names.length} with their own styles`) && names.ev
 const scripts = new Set(names.map((name) => /<script defer="" src="([^"]*)"/.exec(read(`out/${name}.html`))[1]));
 check(scripts.size === 1 && /^[/]base[/]site[.]js[?][0-9a-f]{8}$/.test([...scripts][0]), `and asks for the site's script as it is now (${[...scripts].join(', ')})`);
 const inPage = new Set(names.map((name) => /<script>([^]*?)<[/]script>/.exec(read(`out/${name}.html`))?.[1]));
+const oneLine = (words = '') => words.replace(/\s+/g, ' ').trim();
+const [{ clearer, names: known, corrections }, { clearer: wanted, ...settled }] = [JSON.parse(read('out/languages.json')), JSON.parse(read('content/settings/site.json')).languages];
+const oneOf = ({ name, hi, mr, gu, ur, ar }) => JSON.stringify([name, { hi, mr, gu, ur, ar }]);
+check(JSON.stringify(known.slice(0, -2)) === `[${settled.names.slice(0, -2).map(oneOf)}]` && JSON.stringify(known.slice(-2)) === '[["Two words",{"hi":"\u091c\u093c"}],["",{}]]', `with it goes how each language writes the names (${JSON.stringify(known.slice(-3))})`);
+check(JSON.stringify(corrections.slice(0, -1)) === JSON.stringify(settled.corrections.slice(0, -3).map(({ language, from, to, endings }) => [language, from, to, ...(endings ? [1] : [])])) && JSON.stringify(corrections.slice(-1)) === '[["ur","QJSP \u06a9","+91"]]', `and what is put right in the answers of Google (${JSON.stringify(corrections.slice(-3))})`);
+check(corrections.some((one) => one[3] === 1), 'some of it also with an ending');
+check(clearer.length === wanted.length && clearer.every(([from, to, isInside], i) => from === oneLine(wanted[i].from) && to === oneLine(wanted[i].to) && !!isInside === !!wanted[i].inside), 'the clearer English for Google is in a file of its own');
 check(inPage.size === 1 && [...inPage][0]?.includes('window.zhView = ') && !/[/][*]|[/][/] /.test([...inPage][0]) && !names.some((name) => read(`out/${name}.html`).includes('view.js')), 'what a visitor chose waits for no file: that script stands in the page');
 check(names.every((name) => ['.letters--plain', '.titles--inter', '.colours--indigo'].every((look) => /^<style>[^]*?<[/]style>/.exec(read(`out/${name}.html`))[0].includes(look))), 'and so do the looks that they can choose');
 // Safari on a fine screen has a second file of each drawing with lines in its masks; all others have the drawing as it was made
@@ -231,7 +245,9 @@ if (finish.status === 0) {
 }
 const media = () => DRAWINGS.flatMap(([, to]) => fs.readdirSync(path.join(lab, to)).sort().map((f) => read(`${to}/${f}`)));
 const made = media();
+put('content/settings/site.json', JSON.stringify({ ...JSON.parse(read('content/settings/site.json')), languages: { title: 'Language', names: null, clearer: null, corrections: null } }));
 check((await run('finish-build.mjs')).status === 0 && media().join() === made.join() && styles() === stylesNow, 'and finishing a build twice leaves the drawings and the stylesheet alone');
+check(read('out/languages.json') === '{"clearer":[],"names":[],"corrections":[]}', `lists that are empty or gone stop nothing (${read('out/languages.json').slice(0, 80)})`);
 // ...while an address that is not ours still stops it: nobody types those in the editor
 put('scripts/old-addresses.json', JSON.stringify({ '/about-us/': 'https://zahrahasanaat.org.evil.example/' }));
 const astray = await run('finish-build.mjs');

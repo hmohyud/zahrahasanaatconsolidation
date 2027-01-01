@@ -245,7 +245,7 @@
   .part--with-card > .part-words + .highlight-card:not(.fact-box) { margin: 0; padding: clamp(2rem, 3vw, 3rem); }
   .part--with-card.part--right > .part-words + .highlight-card { grid-column: 1; }
   /* a last line after the card stands under the words */
-  .part--with-card > .highlight-card + .prose--centre { grid-area: 2 / 1; margin: 2.25rem 0 0; font-size: 1em; text-align: left; text-wrap: pretty; }
+  .part--with-card > .highlight-card + .prose--centre { grid-area: 2 / 1; margin: 2.25rem 0 0; font-size: 1em; text-align: start; text-wrap: pretty; }
   .part--with-card.part--right > .highlight-card + .prose--centre { grid-column: 2; }
   .part--with-card .highlight-card:not(.fact-box) :is(.highlight-body, .highlight-grid, ol, ul) { display: flex; flex-direction: column; }
   .part--with-card .highlight-card:not(.fact-box) :is(.highlight-grid, ol, ul, li:not(:last-child)) { flex: 1; }

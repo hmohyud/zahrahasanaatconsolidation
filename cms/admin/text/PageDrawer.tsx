@@ -308,6 +308,7 @@ function pageFace(info: PageInfo, onPage: Change, { stand, dirty, onStand }: Pic
       ...choices.filter(({ name }) => name === 'photo' || name === 'header').map((group) => ({ ...group, label: has ? '' : group.label })),
       form('words', (f) => ['string', 'text', 'tags'].includes(f.type)),
       ...choices.filter(({ name }) => name !== 'photo' && name !== 'header'),
+      form('english', ({ type }) => type === 'boolean'),
       ...(info.kind === 'page' ? linksOf(info, onPage) : []),
     ],
     actions: [],

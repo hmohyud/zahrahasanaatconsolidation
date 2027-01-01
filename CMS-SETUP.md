@@ -327,7 +327,8 @@ photo, or on the gold of a section, opens the same panel without the cog.
 - **Beside the page's title:** the photo or the pattern behind it, the drawing
   beside the first words, what is behind the first large letter on a phone, the
   mark over the headings, and the links that close the page. (Those links also
-  have a cog of their own, where they stand.) The cog in the bar, "This page",
+  have a cog of their own, where they stand.) A tick there keeps the page in English
+  for visitors who have chosen another language. The cog in the bar, "This page",
   opens the same.
 - **At a section,** which is a heading and what is under it up to the next one:
   its background, a photo behind it, gold, the mark over its heading, and how
@@ -338,6 +339,18 @@ photo, or on the gold of a section, opens the same panel without the cog.
   colours, gold, headings and spacing of the whole website.
 - **On the button beside the menu:** what it says and where it leads. To
   take the button away, empty both.
+- **On the globe beside the menu:** the languages that the website offers, and the
+  words around them. Google translates whatever stands on a page, so a page that is new
+  or has changed needs nothing here. The three lists at the end are only there for what
+  Google gets wrong. "Names" says how each language writes a name, and goes before the
+  others; a person with letters of honour (RA, TUS, AS) who is new to the website needs
+  an entry there, or the letters may get lost. "Words that Google gets wrong" gives it
+  clearer English to translate, which readers of the English page never see; without any,
+  the words stay as they are. When such a sentence changes on its page, change it here as
+  well (amounts and years may). "Corrections in the translation" puts right what it writes:
+  copy the wrong words from the translated page. They count as whole words, and with a
+  tick also with an ending. Of two entries for the same words the later one counts.
+  Without a title there is no globe.
 - **On the Share button under a story:** its words, the same for all stories.
   Without words there is no button.
 

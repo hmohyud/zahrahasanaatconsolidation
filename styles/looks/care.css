@@ -87,7 +87,7 @@
   .page-content .part--headed > :first-child:has(+ .prose--beside) { grid-column: 1; font-size: clamp(2.6rem, 1.5rem + 2vw, 3.4rem); line-height: 1.08; }
   .page-content .part--headed > :first-child + .prose--beside { grid-column: 2; max-width: none; margin: 0; }
   /* there, and over the topics below, the heading begins on the left like them */
-  .page-content .part--headed > :first-child:has(+ :is(.prose--beside, .topics--beside)) { margin-inline: 0; text-align: left; }
+  .page-content .part--headed > :first-child:has(+ :is(.prose--beside, .topics--beside)) { margin-inline: 0; text-align: start; }
   .part--headed > :first-child:has(+ :is(.prose--beside, .topics--beside))::before, .part--headed > :first-child:has(+ :is(.prose--beside, .topics--beside))::after { margin-left: 0; }
 }
 

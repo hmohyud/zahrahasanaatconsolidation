@@ -266,7 +266,7 @@
 
   /* the plait comes in from the right, where the short line over the heading leaves room, and its leaves run on behind the words */
   .home-feature { padding-top: 0; }
-  .home-feature .home-words { padding-top: 3rem; text-align: left; }
+  .home-feature .home-words { padding-top: 3rem; text-align: start; }
   .home-feature h2 { font-size: min(var(--title), 38 * var(--p)); }
   .home-feature .feature-media { height: calc(260 * var(--p)); margin-inline: calc(-1 * var(--side)); }
   .home-feature.home--drawn { --strip: 2.4rem; --faint: 0.17; --sunk: calc(26 * var(--p)); }

@@ -318,7 +318,7 @@ export default function HomeView({
               return (
                 <div className={`figure${i ? '' : ' figure--first'} reveal`} style={{ ['--letters' as any]: i ? undefined : letters(s.number) }} key={i}>
                   {i > 0 && <Counted value={s.number} />}
-                  <h3 data-count={n} data-suffix={suffix}>
+                  <h3 data-count={n} data-suffix={suffix} translate="no">
                     {s.number}
                   </h3>
                   <p>{s.label}</p>

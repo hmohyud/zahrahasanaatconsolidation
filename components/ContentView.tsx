@@ -134,7 +134,7 @@ export default function ContentView({
         file={file && `${file}.html`}
         article={kind === 'story'}
       />
-      <Layout site={site}>
+      <Layout site={site} english={doc.english}>
         <Header kind={kind} doc={doc} site={site} />
         <div className="page-main">
           {body ?? <Article kind={kind} doc={doc} site={site} />}

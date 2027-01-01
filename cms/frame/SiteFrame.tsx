@@ -105,6 +105,12 @@ const SEEN_AT: [setting: RegExp, holder: string][] = [
   [/^(hero|look)/, '.page-hero'],
   [/^related/, '.related'],
 ];
+/** And some of the site's: they are behind a sign in the bar, or only for Google to read */
+const BEHIND: typeof SEEN_AT = [
+  [/^languages[.]/, '.header-globe'],
+  [/^view[.]/, '.header-view'],
+];
+const holderFor = (at: string, holders: typeof SEEN_AT) => holders.find(([setting]) => setting.test(at))?.[1];
 
 /** Says something for a few seconds, such as that something was taken out, and offers it back */
 function Note({ words, onUndo, onEnd }: { words: string; onUndo?: () => void; onEnd: () => void }) {
@@ -252,7 +258,8 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     const setting = path.filter((key) => typeof key === 'string').slice(-1);
     el?.scrollIntoView({ block: 'center', behavior: 'instant' });
     const isFolded = !!el?.closest('.site-nav') && !!document.querySelector<HTMLElement>('.nav-toggle')?.offsetWidth; // it is unfolded only while a drawer of it is open
-    if (!isFolded && type(el, at, 'end')) setOpen(null);
+    // (the list of languages is behind the globe: words are typed where they are seen)
+    if (!isFolded && !el?.closest('.languages') && type(el, at, 'end')) setOpen(null);
     else if (doc.kind !== 'page' && doc.kind !== 'story') show(at in BANDS || at === 'button' ? at : around(at), '', setting);
     else if (path[0] === 'body') ask({ way: path.slice(2) });
     else if (path[0] === 'related') ask({ first: `links${path[1]}`, setting: path.slice(2) });
@@ -373,12 +380,14 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
       // (the sign on the cover of a film lies over its picture)
       const hit = t.closest('[data-cms-f], [data-cms-img]') || t.closest('.video-cover')?.querySelector('[data-cms-img]') || t.closest('.story-pass')?.querySelector('[data-cms-f]');
       const bar = t.closest('.site-header, .site-footer');
+      /** What is behind a sign in the bar belongs to the settings of the site, too */
+      const sign = t.closest('.header-view') ? 'view' : t.closest('.header-globe, .languages') ? 'languages' : '';
       // A link that is not itself being edited takes the editor to that page, as on the website. So do the menus and
       // the footer; their other words are changed in the settings of the site.
       if (bar ? !d.menus : link && !hit && !link.querySelector('[data-cms-f], [data-cms-img]')) {
         if (e.defaultPrevented) return; // the site's own script has opened a list of the menu with it
         if (t.closest('.header-search')) return e.preventDefault(), post({ type: 'find' });
-        if (t.closest('.header-view')) return openSite('view');
+        if (sign) return openSite(sign);
         if (t.closest('a, button')) e.preventDefault();
         const to = link && destination(link.getAttribute('href'), 'zh');
         const words = !to && bar?.matches('.site-footer') && placeOfWords(siteNow.current, t.closest('a, p, h2')?.textContent || '');
@@ -387,7 +396,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
         return;
       }
       const button = t.closest('button');
-      if (button && !button.contains(hit)) return; // it stops the film, or shows some of the stories
+      if (button && !(hit && button.contains(hit))) return sign && !d.locked ? show(sign, 'offered') : undefined; // (any other one stops the film, or shows some of the stories)
       if (t.closest('a, button, summary, label, form, video, audio')) e.preventDefault();
       if (d.locked) return;
       const [at] = (hit?.getAttribute('data-cms-f') || hit?.getAttribute('data-cms-img') || '').split(' ');
@@ -528,7 +537,7 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     if (!isMenu || !toggle?.offsetWidth) return;
     const isUnfolded = () => document.documentElement.classList.contains('nav-open');
     if (!isUnfolded()) toggle.click();
-    return () => (isUnfolded() ? toggle.click() : undefined);
+    return () => (isUnfolded() && !document.querySelector('.site-nav .cms-typing') ? toggle.click() : undefined); // (nor while a word of it is typed)
   }, [isMenu]);
   // and the entry stands over the panel that comes from below (it scrolls by itself, not with the page)
   useEffect(() => {
@@ -544,7 +553,8 @@ export default function SiteFrame({ site: builtSite, home: builtHome, stories: b
     if (!changed) return;
     for (const at of changed.map((path) => path.join('.'))) {
       if (isText && at.startsWith('body')) continue; // (PageText.tsx does it)
-      const el = elementOf(places.current, at) || document.querySelector(isText ? SEEN_AT.find(([setting]) => setting.test(at))?.[1] || '.page-hero' : holderOf(around(at)));
+      const sign = !isText && holderFor(at, BEHIND);
+      const el = sign ? document.querySelector(sign) : elementOf(places.current, at) || (isText ? document.querySelector(holderFor(at, SEEN_AT) || '.page-hero') : elementOf(places.current, around(at)));
       // (under a photo or a film nothing would be seen of it)
       (el?.matches('img, video') ? el.parentElement : el)?.setAttribute(CHANGED, '');
     }

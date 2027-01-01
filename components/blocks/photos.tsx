@@ -241,7 +241,8 @@ function CarouselBlock({ slides, variant }: { slides: PhotoNode[]; variant?: str
         ))}
       </div>
       <div className="carousel-bar">
-        <p className="carousel-count" aria-live="polite">
+        {/* (public/site.js writes the number: nothing for Google to put an element of its own round) */}
+        <p className="carousel-count" aria-live="polite" translate="no">
           {'1 '}<span>{`/ ${count}`}</span>
         </p>
         <input type="range" min={0} max={count - 1} defaultValue={0} aria-label="Photo" aria-valuetext={`1 / ${count}`} />

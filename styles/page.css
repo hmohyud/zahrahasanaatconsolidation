@@ -203,7 +203,7 @@
   .prose--centre, .prose--lead { max-width: 58rem; margin-inline: auto; text-align: center; font-size: 1.2rem; text-wrap: balance; }
   .prose--lead { font: 500 clamp(1.5rem, 1.1rem + 0.9vw, 1.85rem) / 1.5 var(--font-display); }
   /* the marks of a list in the middle stay with its lines */
-  .page-content :is(.part > .prose--lead, .prose--centre:not(.part-words > *, .opening-words > *)) > :is(ul, ol) { width: fit-content; margin-inline: auto; text-align: left; }
+  .page-content :is(.part > .prose--lead, .prose--centre:not(.part-words > *, .opening-words > *)) > :is(ul, ol) { width: fit-content; margin-inline: auto; text-align: start; }
   .prose--page { max-width: 44rem; margin-inline: auto; }
   .part:not(.part--opening) > :is(.prose--centre, .prose--lead).prose--first > p:first-child::first-letter { float: none; -webkit-initial-letter: normal; initial-letter: normal; margin: 0; font: inherit; color: inherit; }
   .page-content :is(.part) > .btn-row { justify-content: center; }
@@ -218,10 +218,10 @@
   .part--left::before, .part--left::after { grid-column: 2 / auto; }
   .part--right::before, .part--right::after { grid-column: auto / 2; }
   .part:has(> .part-words + *)::before, .part:has(> .part-words + *)::after { grid-row-end: 2; }
-  .page-content :is(.part-words, .opening-words) > :first-child { margin-inline: 0; text-align: left; }
+  .page-content :is(.part-words, .opening-words) > :first-child { margin-inline: 0; text-align: start; }
   .page-content .part-words > :first-child + :is(*, .prose) { margin-top: 1.4rem; }
   .part-words > .prose { margin-inline: 0; }
-  .part-words > .prose--centre { font-size: 1.25rem; text-align: left; text-wrap: pretty; }
+  .part-words > .prose--centre { font-size: 1.25rem; text-align: start; text-wrap: pretty; }
   :is(.part-words, .opening-words) > :first-child::before { margin-left: 0; }
   .part-words.ruled > :first-child::after { margin-left: 0; background: var(--orn-lozenge) left / 36px 12px no-repeat, linear-gradient(to right, var(--color-accent), transparent) right / 110px 1px no-repeat; }
 
@@ -269,7 +269,7 @@
   .part--opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(3.5rem, 7vw, 6.5rem); align-items: center; }
   .page-content .part--opening > * { margin: 0; }
   .opening-words { font-size: 1.12em; }
-  .opening-words > .prose { columns: auto; max-width: none; text-align: left; text-wrap: pretty; }
+  .opening-words > .prose { columns: auto; max-width: none; text-align: start; text-wrap: pretty; }
   .opening-words > .prose:not(.prose--lead) { font-size: inherit; }
   .page-content .opening-words .btn-row { justify-content: flex-start; }
   .opening-art { display: block; align-self: stretch; background: center / contain no-repeat; }

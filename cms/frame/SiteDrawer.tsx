@@ -21,16 +21,20 @@ const LISTINGS = Object.values(VIEWS);
 const isItem = (at: string) => /\d$/.test(at);
 const isMore = ({ type }: Field) => type === 'list' || type === 'object';
 const isWritten = ({ type }: Field) => type === 'string' || type === 'text';
+const isPictured = ({ type, plain }: Field) => type === 'select' && !plain;
 /** What it shows, which comes first */
 const isShown = ({ type }: Field) => type === 'image' || type === 'focus' || type === 'slugs';
 
-/** What a thing is called: a card by its title, a section by what the schema says */
+/** What a thing is called: a card by its title, a section by what the schema says, a thing that is chosen by what the choice says */
 export function titleOf(kind: PageProps['kind'], doc: any, at: string): string {
   if (!at) return kind === 'home' ? 'Homepage' : 'Menus and footer';
   const path = pathOf(at);
-  const { field } = fieldsAt(kind, path);
+  const { field, fields } = fieldsAt(kind, path);
   const { name } = parted(field.label);
-  return isItem(at) ? valueAt(doc, path)?.[field.itemLabel] || `${name} ${Number(path[path.length - 1]) + 1}` : name;
+  if (!isItem(at)) return name;
+  const title = valueAt(doc, path)?.[field.itemLabel];
+  const options = fields?.find((f: Field) => f.name === field.itemLabel)?.options || [];
+  return options.find((o: { value: string }) => o.value === title)?.label || title || `${name} ${Number(path[path.length - 1]) + 1}`;
 }
 
 /** Everything that a thing is made of: its fields, each with its place in the document */
@@ -106,22 +110,25 @@ export default function SiteDrawer({ page, at, aim, elementOf, onOpen, onChange,
   const way = (place: string): [string, () => void] => [titleOf(kind, doc, place), () => onOpen(place)];
   const add = (list: string, index: number) => () => {
     onList({ list, op: 'add', index });
-    onOpen(`${list}.${index + 1}`, '', [fieldsAt(kind, pathOf(list)).fields.find(isWritten).name]);
+    const { fields } = fieldsAt(kind, pathOf(list));
+    onOpen(`${list}.${index + 1}`, '', [(fields.find(isWritten) || fields[0]).name]);
   };
   const title = titleOf(kind, doc, at);
   const entries = ([field, place]: [Field, string]) => {
     const items: any[] = valueOf(place) || [];
-    return group(field.name, { label: field.label === title ? '' : field.label, ways: items.map((_, i) => way(`${place}.${i}`)), add: add(place, items.length - 1) });
+    const wordsOf = (item: any) => Object.values(item || {}).filter((one) => typeof one === 'string').join('\n');
+    return group(field.name, { label: field.label === title ? '' : field.label, ways: items.map((item, i) => [...way(`${place}.${i}`), wordsOf(item)]), add: add(place, items.length - 1) });
   };
 
   const plain = all.flatMap(([field]) => (isMore(field) ? [] : [field]));
-  const more = all.filter(([field]) => isMore(field));
+  // (a list that is there to put something right comes last: nobody has to fill it in)
+  const [more, late] = [false, true].map((isLate) => all.filter(([field]) => isMore(field) && !!field.late === isLate));
   const said = plain.flatMap((field) => (isWritten(field) && about.value[field.name]) || []);
-  const seen = [...form('photo', plain.filter(isShown)), ...groupsOf(plain.filter((f) => f.type === 'select'), about).map((choice) => ({ ...choice, words: [title, ...said] }))];
-  const words = form('words', plain.filter((f) => f.type !== 'select' && !isShown(f)));
+  const seen = [...form('photo', plain.filter(isShown)), ...groupsOf(plain.filter(isPictured), about).map((choice) => ({ ...choice, words: [title, ...said] }))];
+  const words = form('words', plain.filter((f) => !isPictured(f) && !isShown(f)));
   // a section is what one sees of it, an entry of a menu or a button is what it says
   const isWords = isItem(at) && !seen.length;
-  const groups = () => (isWords ? [...words, ...more.flatMap(entries)] : [...seen, ...more.flatMap(entries), ...words]);
+  const groups = () => (isWords ? [...words, ...more.flatMap(entries)] : [...seen, ...more.flatMap(entries), ...words, ...late.flatMap(entries)]);
   const whole = () => {
     if (kind === 'home') return group('ways', { ways: Object.keys(BANDS).map(way) });
     // the entries of the menu are here at once: they are what most come for

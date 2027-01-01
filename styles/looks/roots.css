@@ -180,7 +180,7 @@
    measured by their row, 1280 of its units wide: before each of four pictures lies one thing, the pool, the path to the gate
    and two of the columns. From there it runs on to the edges of the window */
 @media (min-width: 60em) and (prefers-contrast: no-preference) and (forced-colors: none) {
-  .related.related--court { isolation: isolate; overflow: clip; text-align: left; }
+  .related.related--court { isolation: isolate; overflow: clip; text-align: start; }
   .related--court .related-title { max-width: 9em; margin: 0; font-size: min(5vw, clamp(2.6rem, 1.4rem + 2.6vw, 4.1rem)); line-height: 1.05; }
   .related--court .related-links { position: relative; margin-top: 25.5%; }
   .related--court .related-links::before {

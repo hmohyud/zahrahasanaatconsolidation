@@ -14,8 +14,10 @@ const WORDS = {
   reset: 'Reset',
 };
 
+export const wordsOf = (site: SiteSettings) => ({ ...WORDS, ...site.view });
+
 export default function ViewSettings({ site }: { site: SiteSettings }) {
-  const words = { ...WORDS, ...site.view };
+  const words = wordsOf(site);
   return words.title ? (
     <button type="button" className="header-view" aria-label={words.title} aria-expanded="false" data-words={JSON.stringify(words)}>
       <Cog />

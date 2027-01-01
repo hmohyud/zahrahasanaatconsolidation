@@ -277,7 +277,10 @@ const make = (name, className, ...inside) => {
   return el;
 };
 const linkTo = (href, ...inside) => Object.assign(make('a', '', ...inside), { href: addressOf(href) });
-const marks = (pieces) => pieces.map(({ text, found }) => (found ? make('mark', '', text) : text));
+/** Google translates this page (public/languages.js): what someone types is not for Google */
+const isTranslated = () => /other-letters/.test(document.documentElement.className);
+/** What was found, with the words that were looked for marked in it. (Each mark would be a piece of its own for Google to read) */
+const marks = (pieces) => (isTranslated() ? [pieces.map(({ text }) => text).join('')] : pieces.map(({ text, found }) => (found ? make('mark', '', text) : text)));
 
 /** @param {Result} result */
 function rowOf({ href, over, title, section, excerpt, site }) {
@@ -299,6 +302,10 @@ const quoted = (words) => words.map((w) => `“${w}”`).join(', ');
 /** What a screen reader says, and everyone reads, when the results change. @param {Found} found */
 function summary({ count, closest, missing, instead }) {
   const results = count === 1 ? '1 result' : `${count} results`;
+  if (isTranslated()) {
+    if (missing.length) return 'No page mentions that. The closest:';
+    if (instead.length) return `No page mentions that. ${results} for similar words:`;
+  }
   if (missing.length) return `No page mentions ${quoted(missing)}. The closest:`;
   if (closest) return 'No page has all of these words. The closest:';
   if (instead.length) return `No page mentions ${quoted(instead.map(([asked]) => asked))}. ${results} for ${quoted(instead.map(([, used]) => used))}:`;

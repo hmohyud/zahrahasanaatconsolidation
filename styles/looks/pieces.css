@@ -238,7 +238,7 @@
 @media (min-width: 60em) {
   .related { text-align: center; }
   .related-title { margin-bottom: 2.2rem; font-size: clamp(1.9rem, 1.4rem + 1vw, 2.3rem); }
-  .related-links { text-align: left; }
+  .related-links { text-align: start; }
   .related-links:is(.related-links--4, .related-links--7, .related-links--8) { --across: 4; }
   .related--tall .related-links--5 { --across: 5; }
 }
@@ -320,7 +320,7 @@
 .table-frame { margin: 2rem calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; }
 .table-frame:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .page-content table { min-width: min(100%, 48rem); margin-inline: auto; border-collapse: collapse; overflow-wrap: break-word; }
-.page-content :is(th, td) { padding: 0.8rem min(0.75rem, 3.1vw) 0.75rem; border-bottom: 1px solid var(--hair); text-align: left; vertical-align: baseline; }
+.page-content :is(th, td) { padding: 0.8rem min(0.75rem, 3.1vw) 0.75rem; border-bottom: 1px solid var(--hair); text-align: start; vertical-align: baseline; }
 .page-content :is(th, td):first-child { padding-left: 0; }
 .page-content :is(th, td):last-child { padding-right: 0; }
 .page-content th { padding-block: 0 0.7rem; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-ink); }
@@ -328,7 +328,7 @@
 .page-content td:first-child { font: 500 1.25rem / 1.25 var(--font-display); }
 /* four columns and more keep room for their words, and run on past the edge of a phone */
 .page-content tr:has(> :nth-child(4)) > :not(.cell-figure) { min-width: 9rem; }
-.page-content .cell-figure { text-align: right; white-space: nowrap; }
+.page-content .cell-figure { text-align: end; white-space: nowrap; }
 .page-content td.cell-figure { font: 600 1.4rem / 1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; color: var(--color-secondary); }
 /* a share of the whole as a bar on the line under its row. Safari places nothing against a row, so it starts from where the words end:
    1.25em is the height of their line, --under what the cell leaves below it. (Under the last row the frame cuts off what is lower) */
@@ -409,7 +409,7 @@
 .contents li { margin: 0; counter-increment: entry; }
 .contents a { display: flex; font: 500 1.2rem / 1.15 var(--font-display); text-decoration: none; text-wrap: balance; }
 .contents a:not(:hover) { color: var(--color-foreground); }
-.contents a::after { content: counter(entry, lined); flex: none; font-variant-numeric: lining-nums tabular-nums; color: var(--gold-ink); }
+.contents a::after { content: counter(entry, var(--numbers, lined)); flex: none; font-variant-numeric: lining-nums tabular-nums; color: var(--gold-ink); }
 
 @media (max-width: 719px) {
   .contents ol { display: grid; grid: repeat(2, auto) / auto-flow max-content; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scroll-padding-inline: var(--gutter); scroll-snap-type: x proximity; scrollbar-width: none; }
@@ -428,7 +428,7 @@
      and what is too long is cut off */
   .contents a > span { flex: 1; padding-right: 1.5rem; overflow: hidden; }
   .contents a > span::after { content: ''; display: inline-block; box-sizing: border-box; width: 120%; height: 3px; margin-right: -120%; padding-left: 0.6rem; background: radial-gradient(circle, var(--color-accent) 0.9px, transparent 1.3px) left / 8px 3px repeat-x content-box; }
-  .contents a::after { min-width: 1.6rem; text-align: right; }
+  .contents a::after { min-width: 1.6rem; text-align: end; }
 }
 @media (max-width: 959px) {
   .part--opening:has(> .contents) { display: flex; flex-direction: column; }

@@ -113,6 +113,12 @@ const withPauses = (n: Node): Node => {
   const isLinked = children.some((c: Node, i: number) => c.type === 'a' && upTo(i) <= pause && upTo(i + 1) > pause);
   return { ...n, children: pause && !isLinked ? [{ type: 'phrase', children: cut(children, 0, pause) }, ...cut(children, pause, pause + 1), { type: 'phrase', children: cut(children, pause + 1, Infinity) }] : children };
 };
+/** What a verse or a hadith says in English: the quotation under its line of Arabic, and one whose source is the Qur’an, or somebody
+ *  with the letters of honour of the Prophet or an Imam.
+ *  No machine translates that (public/languages.js) */
+const isVerse = (n: Node, before: Node): boolean =>
+  n?.type === 'blockquote' ? (!!before && isArabic(before)) || /\bQur[’']?an\b|\bSura[ht]\b|[—–][^—–]*\b(?:SA|SAW|AS)\W*$/.test(textOf(n)) : n?.type === 'p' && !!before && isArabic(before) && /^\s*[“"]/.test(textOf(n));
+const withVerses = (nodes: Node[]): Node[] => nodes.map((n, i) => (isVerse(n, nodes[i - 1]) ? { ...n, verse: true } : n));
 const isWords = (n: Node): boolean => isHeading(n) || (/^(ul|ol|code_block)$/.test(n?.type) && !n.look) || (n?.type === 'p' && !isArabic(n));
 const isPlain = (n: Node): boolean => isWords(n) && !isHeading(n) && !holds(n, 'img');
 const isBlock = (n: Node, name: string): boolean => n?.name === name;
@@ -241,7 +247,7 @@ function runsOf(nodes: Node[], long: number): Run[] {
 
 /** `drawings`: whether this site has any (lib/looks.mjs: drawsGold) */
 export function compose(content: Node[], drawings = true): Part[] {
-  const nodes = withCalls(withTopics(withCaptions(withRows(withLevels(content)))));
+  const nodes = withCalls(withTopics(withCaptions(withRows(withLevels(withVerses(content))))));
   const levels = nodes.filter(isHeading).map(level);
   const top = Math.min(...levels);
   const parts: { heading?: Node; look: SectionLook; nodes: Node[] }[] = [{ look: {}, nodes: [] }];

@@ -29,7 +29,7 @@ export const isGivingPage = (href?: string) => /^https:\/\/contribute\.zahrahasa
 export function Email({ to }: { to: string }) {
   const domain = to.indexOf('@') + 1;
   return (
-    <a href={`mailto:${to}`}>
+    <a href={`mailto:${to}`} translate="no">
       <span>
         {to.slice(0, domain)}
         <wbr />

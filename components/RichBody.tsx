@@ -94,7 +94,7 @@ const components: Blocks = {
     const [first] = said;
     const letter = [/^["“‘'(]*J/.test(text) && 'hangs', /^["“‘']/.test(text) && 'quoted', /^“/.test(text) && 'quoted--wide', first?.italic && /^[VWY]/.test(first.text || '') && 'leans'];
     const mark = classes([arabic ? 'arabic-line' : onward ? 'onward' : classes([props?.mark, ...letter]), label]);
-    return <p className={mark || undefined} {...(arabic && { lang: 'ar', dir: 'rtl' })} data-year={props?.year} data-day={props?.day}>{props?.children}</p>;
+    return <p className={mark || undefined} {...(arabic && { lang: 'ar', dir: 'rtl' })} translate={arabic || props?.verse ? 'no' : undefined} data-year={props?.year} data-day={props?.day}>{props?.children}</p>;
   },
   // pieces that lib/compose.ts sees in the text: a line of a heading, what one says in one breath in a line of Arabic, the thing to do in a list
   line: ({ children }: any) => <span className="line">{children}</span>,

@@ -8,10 +8,11 @@ import { link } from '../lib/url';
 export default function QuickSearch({ site }: { site: SiteSettings }) {
   return (
     <>
-      <a className="header-search" href={link('search.html')} aria-label="Search the site">
+      <a className="header-search" id="searchName" href={link('search.html')} aria-label="Search the site">
         <Lens />
       </a>
-      <dialog className="search-sheet" aria-label="Search">
+      {/* (without a label of its own: once Google has translated that, it never looks at what is found in here: public/languages.js) */}
+      <dialog className="search-sheet" aria-labelledby="searchName">
         <div className="container">
           <SearchBox site={site} quick />
           <button type="button" className="search-close" aria-label="Close the search"></button>

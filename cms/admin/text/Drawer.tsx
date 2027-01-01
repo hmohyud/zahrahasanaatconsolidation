@@ -35,8 +35,8 @@ export type Group = About & {
   label: string;
   choice?: Field;
   form: Field[];
-  /** The things that are in it, each with a face of its own */
-  ways?: [title: string, open: () => void][];
+  /** The things that are in it, each with a face of its own. `said`: all its words, to find it by */
+  ways?: [title: string, open: () => void, said?: string][];
   /** Another one of them */
   add?: () => void;
   /** The words that a long choice is about. What suits them is offered, but for what is `out` of place here or used nearby, and the rest is behind "All" */
@@ -97,6 +97,8 @@ export function groupsOf(fields: Field[], about: About): Group[] {
 const FEW = 6;
 /** Is it one? (the drawings for a section are large) */
 const isLong = ({ name, options }: Field) => options.length > (name === 'art' ? FEW : 12);
+/** The same for the things that are in it */
+const isMany = ({ ways = [] }: Group) => ways.length > 12;
 
 /** The box or the button for one setting: a field or a choice by its name, and an entry of a list by its number */
 function controlOf(body: HTMLElement, first: string, setting: Path): HTMLElement | null {
@@ -156,6 +158,39 @@ function Whole({ group, ...tiles }: { group: Group } & Omit<React.ComponentProps
   );
 }
 
+/** The ways to the things that are in it, and another one of them */
+const Entries = ({ ways = [], add }: Pick<Group, 'ways' | 'add'>) => (
+  <div className="cms-list">
+    {ways.map(([title, open], i) => (
+      <div key={i} className="cms-list-item">
+        <button type="button" className="cms-list-toggle" onClick={open}>
+          <ChevronDownIcon /> <span>{title}</span>
+        </button>
+      </div>
+    ))}
+    {add && (
+      <button type="button" className="cms-btn" onClick={add}>
+        <PlusIcon /> Add
+      </button>
+    )}
+  </div>
+);
+
+/** The marks on a keyboard find the ones of a printed text */
+const typed = (words: string) => words.toLowerCase().replace(/[‘’ʼ`]/g, "'").replace(/[“”]/g, '"');
+/** All of many things, with a box to look for one by any of its words. What was typed is there again on the way back (`sought`) */
+function AllEntries({ group: { ways = [], add }, id, sought }: { group: Group; id: string; sought: Map<string, string> }) {
+  const [words, setWords] = useState(sought.get(id) || '');
+  const wanted = typed(words.trim());
+  useEffect(() => void sought.set(id, words), [sought, id, words]);
+  return (
+    <>
+      <input className="cms-input" type="search" placeholder="Search" aria-label="Search" value={words} onChange={(e) => setWords(e.target.value)} />
+      <Entries ways={ways.filter(([title, , said = title]) => typed(said).includes(wanted))} add={add} />
+    </>
+  );
+}
+
 export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; onClose: () => void }) {
   const { first, setting } = aim;
   const tapped = aim.tapped ? aim.tapped.getAttribute('src') || aim.tapped.textContent! : '';
@@ -170,8 +205,10 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
   const { pick } = forms;
   useBeside(box, at);
   const show = (seen: Seen) => reveal(seen, box.current);
-  const [open, setOpen] = useState('');
-  const whole = face.groups.find(({ name }) => `${face.id} ${name}` === open);
+  // the group of which everything is open, and what the drawer had been opened for until then: who is led to a group or a setting after
+  // that finds it, and not the box of the search
+  const [[open, since], setOpen] = useState<[group: string, since?: Aim]>(['']);
+  const whole = (first || setting) && since !== aim ? undefined : face.groups.find(({ name }) => `${face.id} ${name}` === open);
 
   // whoever is not writing goes on in here; and the keyboard on a screen makes room for it
   useLayoutEffect(() => {
@@ -219,6 +256,7 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
   }, [forms.phone]);
 
   const rows = useRef(new Map<string, Option[]>());
+  const sought = useRef(new Map<string, string>());
   // what is gone is not to be mistaken for what comes after it: the page stays where it was, and the drawer closes
   const onDelete = () => {
     const seen = face.onDelete!();
@@ -252,12 +290,12 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
     const takePhoto = () => pick().then(([chosen]) => chosen && show(group.set({ [photo!.name]: chosen })));
     return (
       <section key={group.name} className="cms-part" data-group={group.name}>
-        {name && (
+        {(name || isMany(group)) && (
           <div className="cms-part-head">
-            <h3>{name}</h3>
+            {name && <h3>{name}</h3>}
             {why && <Why>{why}</Why>}
-            {choice && !group.things && isLong(choice) && (
-              <button type="button" className="cms-more" onClick={() => ((start.current = group.name), setOpen(`${face.id} ${group.name}`))}>
+            {((choice && !group.things && isLong(choice)) || isMany(group)) && (
+              <button type="button" className="cms-more" onClick={() => ((start.current = group.name), setOpen([`${face.id} ${group.name}`, aim]))}>
                 All
               </button>
             )}
@@ -286,36 +324,21 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
             }}
           />
         )}
-        {ways && (
-          <div className="cms-list">
-            {ways.map(([title, open], i) => (
-              <div key={i} className="cms-list-item">
-                <button type="button" className="cms-list-toggle" onClick={open}>
-                  <ChevronDownIcon /> <span>{title}</span>
-                </button>
-              </div>
-            ))}
-            {add && (
-              <button type="button" className="cms-btn" onClick={add}>
-                <PlusIcon /> Add
-              </button>
-            )}
-          </div>
-        )}
+        {ways && <Entries ways={isMany(group) ? ways.slice(0, FEW) : ways} add={add} />}
       </section>
     );
   };
-  const back: Face['up'] = whole ? [face.title, () => setOpen('')] : face.up;
+  const back: Face['up'] = whole ? [face.title, () => setOpen([''])] : face.up;
   const { last } = face;
   return (
-    <div ref={box} className="cms-drawer" data-cms-ui="" role="dialog" aria-label={face.title} tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && (whole ? setOpen('') : onClose())}>
+    <div ref={box} className="cms-drawer" data-cms-ui="" role="dialog" aria-label={face.title} tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && (whole ? setOpen(['']) : onClose())}>
       <div className="cms-drawer-head">
         {back && (
           <button type="button" className="cms-tool" {...tip(back[0])} onClick={() => ((isBack.current = !whole), back[1]())}>
             <BackIcon />
           </button>
         )}
-        <h2>{whole ? parted(whole.label).name : face.title}</h2>
+        <h2>{(whole && parted(whole.label).name) || face.title}</h2>
         <div className="cms-drawer-actions">
           {!whole &&
             face.actions.map(([name, icon, on, off]) => (
@@ -334,8 +357,10 @@ export default function Drawer({ face, aim, onClose }: { face: Face; aim: Aim; o
           <CloseIcon />
         </button>
       </div>
-      <div ref={body} className="cms-drawer-body" key={open ? 'all' : `${face.id} ${isMeant && aim.n}`}>
-        <Forms.Provider value={{ ...forms, tapped, setting }}>{whole ? <Whole {...choiceOf(whole)} /> : face.groups.map(part)}</Forms.Provider>
+      <div ref={body} className="cms-drawer-body" key={whole ? 'all' : `${face.id} ${isMeant && aim.n}`}>
+        <Forms.Provider value={{ ...forms, tapped, setting }}>
+          {!whole ? face.groups.map(part) : whole.choice ? <Whole {...choiceOf(whole)} /> : <AllEntries group={whole} id={open} sought={sought.current} />}
+        </Forms.Provider>
         {!whole && last && (
           <button type="button" className="cms-btn cms-btn--quiet" data-tip={last.off} aria-disabled={!!last.off || undefined} onClick={last.off ? undefined : last.on}>
             {last.icon} {last.name}

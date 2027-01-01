@@ -25,7 +25,7 @@ function inPlace(change) {
 }
 
 let panel;
-let cog;
+let open;
 
 /** What is on, as the page has it */
 function show() {
@@ -54,27 +54,13 @@ function build(words) {
   document.addEventListener('view', show); // chosen in another tab
 }
 
-const LEAVES = ['pointerdown', 'focusin', 'keydown'];
-function open(on) {
-  panel.hidden = !on;
-  cog.setAttribute('aria-expanded', on);
-  for (const type of LEAVES) document[on ? 'addEventListener' : 'removeEventListener'](type, leave, true);
-}
-/** It closes when one goes on elsewhere, with a finger, the mouse or the keyboard */
-function leave(e) {
-  if (e.type === 'keydown') {
-    if (e.key !== 'Escape') return;
-    open(false);
-    cog.focus();
-  } else if (!panel.contains(e.target) && !cog.contains(e.target)) open(false);
-}
-
-export default function toggle(button) {
+/** hang: how a panel hangs from its sign in the bar (public/site.js) */
+export default function toggle(cog, hang) {
   if (!panel) {
-    cog = button;
     build(JSON.parse(cog.dataset.words));
     cog.after(panel);
     cog.setAttribute('aria-controls', panel.id);
+    open = hang(cog, panel);
   }
   if (panel.hidden) show();
   open(panel.hidden);

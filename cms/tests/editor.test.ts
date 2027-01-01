@@ -1423,6 +1423,11 @@ async function main() {
       await tell({ ...homepage, turn: 5, formKey: 1 });
       check(!marked().length, 'and nothing on the page itself');
 
+      // (some of the settings stand nowhere as words: what is for Google to read, the address of a link, what is behind the cog)
+      await tell({ ...menus, turn: 5, formKey: 2, locked: true, changed: [['languages', 'clearer', 3, 'to'], ['view', 'letters'], ['footer', 'columns', 0, 'links', 0, 'href']] });
+      const at = (selector: string) => frameWin.document.querySelector(selector)?.hasAttribute('data-cms-changed');
+      check(at('.header-globe') && at('.header-view') && marked().filter(Boolean).join() === util.letters(site.footer.columns[0].links[0].label) && toEditor.filter((m) => m.type === 'broken').length === 1, `in the settings of the site, too, each where it belongs (${marked().join()}; ${JSON.stringify(toEditor.filter((m) => m.type === 'broken').slice(1))})`);
+
       const stories = { type: 'doc', kind: 'site', docId: 'settings.site', data: site, home, view: 'stories' };
       const cards = () => Array.from(frameWin.document.querySelectorAll('.story-card :is(h2, h3)') as any[]).map(text).join();
       await tell({ ...stories, turn: 6 });
@@ -1471,6 +1476,55 @@ async function main() {
       const [asked] = toEditor.slice(-1);
       check(asked.type === 'open' && asked.docId === 'settings.site' && asked.menus === true && asked.focus === 'look', `the cog on the site's name asks for that one (${JSON.stringify(asked)})`);
 
+      // the words that Google gets wrong are many
+      const entries = () => (Array.from($('.cms-drawer').querySelectorAll('.cms-list-toggle')) as any[]).map(text);
+      const press = (name: string, within = '') => click((Array.from($(`.cms-drawer ${within}`).querySelectorAll('button')) as any[]).find((one) => text(one) === name || one.getAttribute('aria-label') === name));
+      const clearer = Array.from({ length: 30 }, (_, i) => ({ from: i === 29 ? 'A family’s “home”' : `Word ${i}`, to: i === 17 ? 'Plainer' : 'Same' }));
+      await tell({ ...settings, data: { ...site, languages: { ...site.languages, offered: [{ language: 'gu' }], clearer, names: [{ name: 'Taqreeb', ur: 'تقریب' }], corrections: [{ language: 'ur', from: 'سلح کل', to: 'صلح کل' }] } }, turn: 4, focus: 'languages' });
+      check(entries().join() === 'Gujarati,Taqreeb,Word 0,Word 1,Word 2,Word 3,Word 4,Word 5,سلح کل', `a language has its name, and of a long list there are the first ones (${entries()})`);
+      const parts = (Array.from($('.cms-drawer').querySelectorAll('.cms-part')) as any[]).map((el) => el.getAttribute('data-group')).join();
+      check(parts === 'offered,words,names,clearer,corrections', `what puts a translation right comes after what there is to fill in (${parts})`);
+      await press('Taqreeb');
+      const written = (Array.from($('.cms-drawer').querySelectorAll('.cms-field')) as any[]).map((el) => `${text(el.querySelector('label'))}: ${el.querySelector('input').value}`);
+      check(written.join() === 'In English: Taqreeb,Hindi: ,Marathi: ,Gujarati: ,Urdu: تقریب,Arabic: ' && !$('.cms-drawer .cms-field input:not([dir="auto"])'), `a name has a box for each language, which is read from where its letters begin (${written})`);
+      await press('Languages');
+      await press('Gujarati');
+      const choice = (Array.from($('.cms-drawer [data-field~="language"] select').querySelectorAll('option')) as any[]).find((one) => one.selected);
+      check(choice && text(choice) === 'Gujarati', `it is chosen from a plain list (${panel()})`);
+      await press('Add another');
+      const { type: does, op, path: list } = toEditor.filter((m) => m.type !== 'active').pop();
+      check(does === 'list' && op === 'add' && list.join('.') === 'languages.offered', `and another one can be added (${does} ${op} ${list})`);
+      await tell({ type: 'go', path: ['languages', 'title'] });
+      await press('All');
+      const seek: any = $('.cms-drawer input[type="search"]');
+      check(entries().length === 30 && !!seek, 'the others are behind "All", with a box to look for one');
+      const search = (words: string) => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(seek), 'value')!.set!.call(seek, words); // (React does not hear of what a script writes into it)
+        return act(async () => void seek.dispatchEvent(new win.Event('input', { bubbles: true })));
+      };
+      await search(`family's "home"`);
+      check(entries().join() === 'A family’s “home”', `the marks on a keyboard find the ones of the page (${entries()})`);
+      await search('plainer');
+      check(entries().join() === 'Word 17', `which finds it by any of its words (${entries()})`);
+      await press('Word 17');
+      check($('.cms-drawer [data-field~="to"] :is(input, textarea)')?.value === 'Plainer', `and leads to that one (${panel()})`);
+      await press('Languages');
+      check(entries().join() === 'Word 17' && $('.cms-drawer input[type="search"]').value === 'plainer', 'on the way back the words are still in the box');
+      await tell({ type: 'go', path: ['languages', 'note'] });
+      check(!$('.cms-typing') && !$('.cms-drawer input[type="search"]') && $('.cms-drawer [data-field~="note"] textarea')?.value === site.languages.note, `whoever is led to the line under the names finds it in the drawer, not in the closed list nor behind "All" (${panel()})`);
+
+      // a section of the homepage has its cards without a heading: "All" is there as well
+      const programs = Array.from({ length: 13 }, (_, i) => ({ ...home.programs[0], title: `Program ${i}` }));
+      await tell({ type: 'doc', turn: 5, formKey: 0, ack: 0, kind: 'home', docId: 'settings.home', data: { ...home, programs }, site });
+      await tell({ type: 'go', path: ['look', 'programs'] });
+      const title = text($('.cms-drawer h2'));
+      check(!!title && entries().join() === [0, 1, 2, 3, 4, 5].map((i) => `Program ${i}`).join(), `of thirteen cards there are the first ones (${panel()})`);
+      await press('All', '[data-group="programs"]');
+      check(entries().length === 13 && text($('.cms-drawer h2')) === title, `and all of them behind "All" (${panel()})`);
+
+      // the names of the languages stand at the end of the menu, and are no entries of it, however short that is
+      await tell({ ...settings, data: { ...site, nav: site.nav.slice(0, 1) }, turn: 6, focus: 'menus' });
+      check(frameWin.document.querySelectorAll('#mainNav .languages li').length > 2 && !$('#mainNav .languages .cms-gear') && !!$('#mainNav .menu > li > .cms-gear') && !toEditor.some((m) => m.type === 'broken'), `no cog of the menu stands at a language (${JSON.stringify(toEditor.filter((m) => m.type === 'broken'))})`);
     });
     // (the text of a story cannot be drawn in here, so its panel is drawn without it)
     const { FieldForm, Forms } = await import('../admin/FieldForm');
@@ -1502,6 +1556,7 @@ async function main() {
     };
     check((await write(' education ')) === 'Education', `one that is there already is written as it is there (${tags})`);
     check((await write('Water')) === 'Education,Water' && on() === 'Education,Water' && !place.querySelector('input'), `a new one is typed behind the plus (${tags}; ${on()})`);
+
     await act(async () => root.unmount());
     place.remove();
   });
@@ -1560,6 +1615,10 @@ async function main() {
       await send($('.header-view'), 'click');
       const { type: asks, docId, focus } = toEditor[toEditor.length - 1];
       check(asks === 'open' && docId === 'settings.site' && focus === 'view' && !$('.view-panel'), 'the cog in the bar leads to its words');
+      await tell({ ...homepage, turn: 1, ack: 1, formKey: 1 });
+      await send($('.header-globe'), 'click');
+      const globe = toEditor[toEditor.length - 1];
+      check(globe.type === 'open' && globe.docId === 'settings.site' && globe.focus === 'languages' && $('#languages').hidden, 'and so does the globe beside it');
 
       const email = site.footer.contactEmail;
       await tell({ type: 'doc', turn: 2, formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'footer.contactEmail' });
@@ -1574,6 +1633,38 @@ async function main() {
         await tell({ type: 'doc', turn, formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'button.label' });
         check(copies.length === 2 && !!box() && copies[seen].contains(box()), `its words are typed where it is seen (${seen ? 'bar' : 'menu'})`);
       }
+
+      // in there the signs in the bar open their drawers, too, each time
+      await tell({ type: 'doc', turn: 7, formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'languages' });
+      const heading = () => $('.cms-drawer h2') && text($('.cms-drawer h2'));
+      const title = heading();
+      await send($('.cms-drawer'), 'keydown', { key: 'Escape' });
+      check(!!title && !heading(), `the drawer of the languages is closed (${title})`);
+      await send($('.header-globe'), 'click');
+      check(heading() === title, `the globe opens it again (${heading()})`);
+      await send($('.header-view'), 'click');
+      const cog = heading();
+      await send($('#languages button'), 'click');
+      check(!!cog && cog !== title && heading() === title, `and the cog its own, and so does a language (${cog}, ${heading()})`);
+      await send((Array.from($('.cms-drawer').querySelectorAll('button')) as any[]).find((one) => text(one) === 'All'), 'click');
+      const whole = heading();
+      await send($('.header-globe'), 'click');
+      check(!!whole && whole !== title && heading() === title, `also from the whole list of the words that Google gets wrong (${whole}, ${heading()})`);
+
+      // on a phone the menu unfolds for its drawer, and stays so for whoever types in it
+      const [toggle, folded] = [$('.nav-toggle'), () => !frameWin.document.documentElement.classList.contains('nav-open')];
+      Object.defineProperty(toggle, 'offsetWidth', { value: 44, configurable: true });
+      toggle.addEventListener('click', () => frameWin.document.documentElement.classList.toggle('nav-open')); // (public/site.js)
+      const menus = { type: 'doc', formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'menus' };
+      await tell({ ...menus, turn: 8 });
+      check(!!heading() && !folded(), `it is unfolded (${heading()})`);
+      await send($('.cms-drawer'), 'keydown', { key: 'Escape' });
+      check(!heading() && folded(), 'and folded again after that');
+      await tell({ ...menus, turn: 9 });
+      await send($('#mainNav .menu > li > a'), 'click');
+      check(box()?.textContent === site.nav[0].label && !folded(), `but not while a name in it is typed (${box()?.textContent}, ${folded()})`);
+      frameWin.document.documentElement.classList.remove('nav-open');
+      Object.defineProperty(toggle, 'offsetWidth', { value: 0, configurable: true });
 
       await tell({ type: 'doc', turn: 3, formKey: 0, ack: 0, kind: 'site', docId: 'settings.site', data: site, home, menus: true, focus: 'siteTitle' });
       const sent = patches().length;
@@ -2153,6 +2244,7 @@ async function main() {
       ahead += 60_000;
     }
     await typeOnPage('Not published.');
+    await act(async () => new Promise((r) => setTimeout(r, 450))); // until it is kept on this computer
     const mine = shownText();
     const marked = () => (shown().changed || []).map((path: any[]) => path.join('.')).join();
     await press('Earlier versions');

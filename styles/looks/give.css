@@ -38,7 +38,7 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
   .page-hero--joined .page-hero-inner { max-width: none; margin: 0; }
   .page-hero--joined p { max-width: 44rem; margin-inline: auto; }
   /* in the middle, as its words do, or with them on one side */
-  .page-hero--joined:has(+ .page-main .part:is(.part--left, .part--right):first-child) { text-align: left; }
+  .page-hero--joined:has(+ .page-main .part:is(.part--left, .part--right):first-child) { text-align: start; }
   .page-hero--joined:has(+ .page-main .part:is(.part--left, .part--right):first-child) .hero-divider { margin-inline: 0; background: var(--orn-lozenge-dark) left / 36px 12px no-repeat, linear-gradient(to right, var(--color-accent), transparent) right / 110px 1px no-repeat; }
   .page-hero--joined:has(+ .page-main .part:is(.part--left, .part--right):first-child) p { margin-inline: 0; }
   .page-hero--joined:is(.page-hero--mid, .page-hero--long):has(+ .page-main .part:is(.part--left, .part--right):first-child) h1 { max-width: 62vw; margin-inline: 0; }
@@ -154,7 +154,7 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
   font: 500 1.35rem / 1.2 var(--font-display);
   counter-increment: line;
 }
-.art--rope > .part-words > .prose > ol > li::before { content: counter(line, lined); flex: none; width: 2rem; font-size: 2.6rem; font-variant-numeric: lining-nums; line-height: 1; color: var(--color-accent-deep); }
+.art--rope > .part-words > .prose > ol > li::before { content: counter(line, var(--numbers, lined)); flex: none; width: 2rem; font-size: 2.6rem; font-variant-numeric: lining-nums; line-height: 1; color: var(--color-accent-deep); }
 .art--rope.on-dark > .part-words > .prose > ol > li::before { color: var(--color-accent-pale); }
 .art--rope > .part-words > .prose > ol > li::after { content: ''; position: absolute; z-index: -1; inset: auto var(--long) 0 0; height: 1px; background: var(--gold-line); -webkit-mask: linear-gradient(90deg, rgba(0, 0, 0, 0.6), #000); mask: linear-gradient(90deg, rgba(0, 0, 0, 0.6), #000); }
 /* (These steps are in the reader's own letters: the larger they are, the more room the words have.) No words run into the rope;
@@ -246,7 +246,7 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
   color: #fdf7e8;
   font: 500 1.75rem / 1.1 var(--font-display);
   letter-spacing: 0;
-  text-align: left;
+  text-align: start;
   text-transform: none;
   white-space: normal;
 }
@@ -306,8 +306,8 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
   .part--left > .part-words:has(> .portal) > * { grid-column: 1; }
   .part--right > .part-words:has(> .portal) > * { grid-column: 2; }
   .page-content .part-words > .portal { padding: 0; border-image: none; }
-  .part-words > .portal > .portal-head { text-align: left; }
-  .page-content .part-words > .portal + .prose { grid-row: 1 / span 3; align-self: start; position: sticky; top: calc(var(--header-height) + 1.5rem); margin: 0 0 432px; text-align: left; text-wrap: balance; font: 500 clamp(1.3rem, 0.7rem + 1vw, 1.6rem) / 1.45 var(--font-display); }
+  .part-words > .portal > .portal-head { text-align: start; }
+  .page-content .part-words > .portal + .prose { grid-row: 1 / span 3; align-self: start; position: sticky; top: calc(var(--header-height) + 1.5rem); margin: 0 0 432px; text-align: start; text-wrap: balance; font: 500 clamp(1.3rem, 0.7rem + 1vw, 1.6rem) / 1.45 var(--font-display); }
   .page-content .part-words > .portal--used + .prose { margin-bottom: calc(272px + 37.5rem); }  /* the form has grown (pieces.css): they rest where they did */
   .page-content .part--left > .part-words > .portal + .prose { grid-column: 2; margin-right: var(--clear, 0); }
   .page-content .part--right > .part-words > .portal + .prose { grid-column: 1; margin-left: var(--clear, 0); }
@@ -345,7 +345,7 @@ main:has(> .page-hero--joined) { overflow: clip visible; }
    All of one size: pictures that grew would read as amounts. The heading stands large in the room over the first ones
    (components/Related.tsx, .related--tall in pieces.css). They grow with the window for as long as their row does. */
 @media (min-width: 60em) {
-  .related--rising { text-align: left; }
+  .related--rising { text-align: start; }
   .related--rising .related-title { display: grid; align-content: end; min-height: 2.1em; max-width: 9em; margin: 0; font-size: min(5vw, clamp(2.6rem, 1.4rem + 2.6vw, 4.1rem)); line-height: 1.05; }
   .related.related--rising .related-links { --step: min(3.2vw, 2.9rem); flex-wrap: nowrap; align-items: flex-start; gap: 1rem; margin-top: calc(1.5rem - var(--rise) * var(--step)); }
   .related--rising .related-links--3 { --rise: 1; }

@@ -22,7 +22,7 @@
 .page-content .list > li { position: relative; margin: 0; padding: 0.35rem 0 1.6rem calc(var(--ring) + 0.9rem); counter-increment: step; }
 .page-content .list > li:last-child { min-height: var(--ring); padding-bottom: 0; }
 .list > li::before {
-  content: counter(step, lined);
+  content: counter(step, var(--numbers, lined));
   position: absolute;
   left: 0;
   top: 0;
@@ -80,7 +80,7 @@ ul.list > li::before { content: '\25C6'; font-size: 0.45rem; }
   .page-content .art > .list--beside { grid-row-end: span 2; }
   .part.art:has(> .list--beside)::before, .part.art:has(> .list--beside)::after { grid-row: 2 / auto; }
   .part.art:has(> .list--beside + *)::before, .part.art:has(> .list--beside + *)::after { grid-row-end: 3; }
-  .part-words > .prose--lead { font-size: clamp(2rem, 3.9vw, 3.5rem); line-height: 1.12; text-align: left; }
+  .part-words > .prose--lead { font-size: clamp(2rem, 3.9vw, 3.5rem); line-height: 1.12; text-align: start; }
 
   /* side by side: an even grid, its last row filled. After the last step of a row the thread runs out at the edge of the
      window, and it comes in again before the first of the next: --out and --in are how far it reaches beyond its place */

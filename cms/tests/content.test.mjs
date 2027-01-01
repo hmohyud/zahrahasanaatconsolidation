@@ -634,6 +634,31 @@ for (const [kind, doc] of Object.entries(poisoned)) {
 }
 // a Section after some words begins a part there: every word is drawn once, in its order
 const pageOf = (...pieces) => draw(ContentView, { kind: 'page', site, doc: { title: 'x', body: parse(pieces.join(LF + LF)) } });
+// the words that Google gets wrong may be many, other lists not as many
+const entriesOf = (n) => Array.from({ length: n }, () => ({ from: 'x', label: 'x', href: 'about.html' }));
+const clearerOf = (n) => validateDoc('site', { ...site, languages: { ...site.languages, clearer: entriesOf(n).map(({ from }) => ({ from })) } });
+const menuOf = (n) => validateDoc('site', { ...site, nav: entriesOf(n).map(({ label, href }) => ({ label, href })) });
+if (clearerOf(1000).length || !clearerOf(1001).length || menuOf(300).length || !menuOf(301).length) fail(`a list holds as many entries as it may: ${[clearerOf(1000), clearerOf(1001), menuOf(300), menuOf(301)].map((said) => said.join(' | ').slice(0, 120)).join(' / ')}`);
+// an entry that is half filled in is no use: the problem is where the words are missing, so that the editor can lead there
+const lacking = (languages) => checks.problemsOf('site', { ...site, languages: { ...site.languages, ...languages } }).map(({ at, what }) => `${at.join('.')} ${what}`)[0];
+for (const [entry, at] of [[{ to: 'x' }, 'from'], [{ from: '' }, 'from'], [{}, 'from']]) if (lacking({ clearer: [{ from: 'x' }, entry] }) !== `languages.clearer.1.${at} is required`) fail(`clearer English for nothing: ${lacking({ clearer: [{ from: 'x' }, entry] })}`);
+for (const [one, at] of [[{ from: 'x', to: 'y' }, 'language'], [{ language: 'hi', to: 'x' }, 'from'], [{ language: 'hi', from: 'x', to: '' }, 'to']]) if (lacking({ corrections: [one] }) !== `languages.corrections.0.${at} is required`) fail(`a correction of nothing, by nothing, or in no language: ${lacking({ corrections: [one] })}`);
+if (lacking({ names: [{ hi: 'x' }] }) !== 'languages.names.0.name is required' || lacking({ names: [{ name: 'x' }], corrections: [{ language: 'hi', from: 'x', to: 'y' }] })) fail(`how a name is written, without the name: ${lacking({ names: [{ hi: 'x' }] })}`);
+if (lacking({ offered: [{}] }) !== 'languages.offered.0.language is required') fail(`a language that is none: ${lacking({ offered: [{}] })}`);
+// the number under a row of photos belongs to public/site.js, which writes into it: Google's translator would put its own in that place
+if (!/<p class="carousel-count"[^>]* translate="no">/.test(draw(ContentView, { kind: 'page', site, doc: { title: 'x', body: parse(`<Carousel>${LF}  ![one](/assets/a.webp)${LF}${LF}  ![two](/assets/b.webp)${LF}</Carousel>`) } }))) fail('the number under a row of photos is for no translator');
+// a verse or a hadith is not for a translator either, whether its Arabic stands above it or only its source below it. A quotation of somebody else is
+for (const [words, stays] of [
+  [`قل هو الله احد${LF}${LF}> “Say: He is Allah, the One.”`, true], [`> “He is Allah, the One.”${LF}>${LF}> — Qur’an 112:1`, true], [`> “Fast and you will be healthy.”${LF}>${LF}> — Rasulullah SA`, true],
+  [`> “Knowledge is better than wealth.”${LF}>${LF}> — Maulana Ali AS`, true], [`> “We thank all who came.”${LF}>${LF}> — Syedna Taher Fakhruddin TUS`, false], [`> “It is as good as home.”${LF}>${LF}> — Ali, a student`, false],
+]) {
+  const quotation = /<blockquote[^]*<[/]blockquote>/.exec(draw(ContentView, { kind: 'page', site, doc: { title: 'x', body: parse(`Some words first.${LF}${LF}${words}`) } }))?.[0] || '';
+  if (!quotation || quotation.includes('translate="no"') !== stays) fail(`a quotation that ${stays ? 'stays as it is' : 'may be translated'}: ${quotation}`);
+}
+// a page that stays in English: Google leaves all of its words alone, and says nothing of it itself (public/languages.js)
+const mainOf = (kind, english) => /<main [^>]*>/.exec(draw(ContentView, { kind, site: { ...site, languages: { english: 'It "stays"' } }, doc: { title: 'x', body: emptyBody, english } }))[0];
+if (mainOf('page', true) !== '<main id="main" tabindex="-1" translate="no" data-english="It &quot;stays&quot;">' || mainOf('story', true) !== mainOf('page', true)) fail(`a page that stays in English says so: ${mainOf('page', true)}`);
+if ([undefined, null, false].some((not) => mainOf('page', not) !== '<main id="main" tabindex="-1">')) fail(`every other page is translated: ${mainOf('page')}`);
 const inOrder = (drawn, words) => {
   const html = drawn.replaceAll('\u00a0', ' '); // words that stay on one line
   return words.every((w, i) => html.split(w).length === 2 && (!i || html.indexOf(words[i - 1]) < html.indexOf(w)));
@@ -678,8 +703,8 @@ for (const kind of ['page', 'story', 'home', 'site']) {
   const full = filled(KINDS[kind].fields);
   if (full.body) full.body = { type: 'root', children: [p(t('First words.')), ...words, twoThings] };
   if (full.related) full.related[0].links = Array(3).fill(full.related[0].links[0]);
-  // (the look of a header without a photo needs a page that has none)
-  for (const [where, values] of choicesIn(KINDS[kind].fields)) tried.push([kind, `${kind}: ${where.join('.')}`, values, [full, ...(full.heroImage ? [{ ...full, heroImage: undefined }] : [])].map((doc) => (value) => changed(doc, where, value))]);
+  // (the look of a header without a photo needs a page that has none. And what is put right in a translation shows on no page of ours)
+  for (const [where, values] of choicesIn(KINDS[kind].fields)) if (!where.includes('corrections')) tried.push([kind, `${kind}: ${where.join('.')}`, values, [full, ...(full.heroImage ? [{ ...full, heroImage: undefined }] : [])].map((doc) => (value) => changed(doc, where, value))]);
 }
 if (onlyChanged) tried.length = 0;
 let choices = 0;

@@ -11,6 +11,7 @@
   'use strict';
 
   var KEY = 'zahra-hasanaat:view'; // it remembers for a whole address, and on github.io that is shared with other sites
+  var LANGUAGE = 'zahra-hasanaat:language';
   var WORDS = /^(large|larger|largest|contrast|colours|plain|still)$/;
   var LETTERS = { large: 1.15, larger: 1.3, largest: 1.5 };
   var LOOKS = { colours: 'colours--indigo', plain: 'titles--inter' }; // blue beside gold is told apart by every eye
@@ -22,6 +23,16 @@
   var read = []; // the sheets that were looked through, and every condition in them: [the rule, as it was written, as it was asked last]
   var conditions = [];
   var plain; // the typeface of the text, cut to the size of that of the titles
+
+  /* The language that was chosen under the globe. Google translates the page (public/languages.js), and until its words are
+     there the English ones are not seen, but never for long */
+  function language() {
+    try { return (/^[a-z]{2,3}$/.exec(localStorage.getItem(LANGUAGE)) || [''])[0]; } catch (e) { return ''; }
+  }
+  if (language()) {
+    html.classList.add('words-turn');
+    setTimeout(function () { html.classList.remove('words-turn'); }, 4000);
+  }
 
   function has(word) { return chosen.indexOf(word) >= 0; }
   function larger() { return LETTERS[chosen.filter(function (word) { return LETTERS[word]; })[0]] || 1; }
@@ -101,6 +112,7 @@
     has: has,
     any: function () { return chosen.length > 0; },
     apply: apply,
+    language: language,
     set: function (words) {
       choose(words);
       try { if (chosen.length) localStorage.setItem(KEY, chosen.join(' ')); else localStorage.removeItem(KEY); } catch (e) { /* then it is for this page only */ }

@@ -99,7 +99,7 @@
 .highlight-card--points :where(.highlight-grid > *) > li { padding-left: 1.5rem; line-height: 1.65; text-wrap: pretty; }
 .highlight-card--points :where(.highlight-grid > *) > li + li { margin-top: 0.65rem; }
 .highlight-card--points :where(.highlight-grid) > ul > li::before { content: ''; position: absolute; left: 0.2rem; top: 0.58em; width: 6px; height: 6px; background: var(--gold-ink); transform: rotate(45deg); }
-.highlight-card--points :where(.highlight-grid) > ol > li::before { content: counter(step, lined); position: absolute; left: 0; font: 600 1.3em / 1.25 var(--font-display); font-variant-numeric: lining-nums; color: var(--gold-ink); }
+.highlight-card--points :where(.highlight-grid) > ol > li::before { content: counter(step, var(--numbers, lined)); position: absolute; left: 0; font: 600 1.3em / 1.25 var(--font-display); font-variant-numeric: lining-nums; color: var(--gold-ink); }
 @container card (min-width: 40rem) {
   .highlight-card--points :where(.highlight-grid > *) > li { padding: 0.85rem 0 0; border-top: 1px solid var(--hair); font: 500 1.35rem / 1.34 var(--font-display); }
   .highlight-card--points :where(.highlight-grid > *) > li + li { margin-top: 0; }
@@ -357,7 +357,7 @@
 :is(.highlight-card--steps :where(.highlight-grid > *) > li, .topics--steps .topic):not(:last-child) { min-height: 5.75rem; }   /* room for the thread, also under a single line */
 :is(.highlight-card--steps :where(.highlight-grid > *) > li, .topics--steps .topic):last-child { padding-bottom: 0; }
 .highlight-card--steps :where(.highlight-grid > *) > li::before, .topics--steps .topic::before {
-  content: counter(step, lined);
+  content: counter(step, var(--numbers, lined));
   position: absolute;
   inset: 0 auto auto 0;
   height: auto;

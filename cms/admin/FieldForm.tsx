@@ -488,7 +488,7 @@ function Text({ id, value, placeholder, onChange }: { id: string; value: string;
   }, [value]);
   // whoever comes into it goes on after the words that are there (a press puts the cursor elsewhere after this)
   const toEnd = ({ target }: React.FocusEvent<HTMLTextAreaElement>) => target.setSelectionRange(target.value.length, target.value.length);
-  return <textarea ref={box} id={id} className="cms-input" rows={2} value={value} placeholder={placeholder} onFocus={toEnd} onChange={(e) => onChange(e.target.value)} />;
+  return <textarea ref={box} id={id} className="cms-input" dir="auto" rows={2} value={value} placeholder={placeholder} onFocus={toEnd} onChange={(e) => onChange(e.target.value)} />;
 }
 
 function Field({ field, value, onChange, onPage }: { field: FieldDef; value: any; onChange: (v: any) => void; onPage: LinkProps['onPage'] }) {
@@ -501,7 +501,7 @@ function Field({ field, value, onChange, onPage }: { field: FieldDef; value: any
   let control: React.ReactNode;
   switch (field.type) {
     case 'string':
-      control = <input id={id} className="cms-input" value={value ?? ''} placeholder={example} {...needed} onChange={(e) => typed(e.target.value)} />;
+      control = <input id={id} className="cms-input" dir="auto" value={value ?? ''} placeholder={example} {...needed} onChange={(e) => typed(e.target.value)} />;
       break;
     case 'text':
       control = <Text id={id} value={value ?? ''} placeholder={example} onChange={typed} />;
@@ -516,7 +516,7 @@ function Field({ field, value, onChange, onPage }: { field: FieldDef; value: any
     case 'select':
       control = (
         <select id={id} className="cms-input" value={value ?? ''} onChange={(e) => typed(e.target.value)}>
-          <option value="">Automatic</option>
+          <option value="">{field.plain ? 'Choose' : 'Automatic'}</option>
           {field.options.map((o: any) => (
             <option key={o.value} value={o.value}>
               {o.label}
